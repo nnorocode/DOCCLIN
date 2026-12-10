@@ -1848,6 +1848,14 @@ function TableCard({
   );
 }
 
+function mergeCatalogRecords(...sources: Array<string[][]>) {
+  const records = sources.flat().filter(row =>
+    Array.isArray(row) && row.length > 0 && row.every(cell => typeof cell === "string")
+  );
+  return [...new Map(records.map(row => [row[0], row])).values()];
+}
+
+
 function SettingsView({
   dark,
   setDark,
@@ -1900,11 +1908,19 @@ function SettingsView({
   useEffect(()=>{if(isRemoteStorage()&&access.member)void getSupabase()!.from("businesses").select("plan").eq("id",access.member.businessId).single().then(({data})=>{if(data)setCurrentPlan(({standard:"Standard",plus:"Plus",pro:"Pro",consultoria:"Consultoria"} as Record<string,string>)[data.plan]??"Pro");});},[access.member?.businessId]);
   const [resetConfirmOpen,setResetConfirmOpen]=useState(false);
   const [emailSummary,setEmailSummary]=useStoredData("gest-email-summary",true);
+  const [clients] = useStoredData<unknown[]>("gest-clients", []);
+  const [catalog] = useStoredData<string[][]>("gest-catalog-records", []);
+  const [pricedCatalog] = useStoredData<string[][]>("gest-priced-catalog", []);
+  const usage = {
+    users: access.members.filter(member => member.active).length,
+    clients: clients.length,
+    catalog: mergeCatalogRecords(catalog, pricedCatalog).length,
+  };
   const stats = [
     [Crown, "Plano atual", isRemoteStorage()?currentPlan:"Standard", isRemoteStorage()?"Acesso concedido pela administração":"23 dias de teste", "amber"],
-    [Users, "Usuários", isRemoteStorage()?String(access.members.filter(member=>member.active).length):"3 de 10", isRemoteStorage()?"Contas ativas":"30% da capacidade", "blue"],
-    [UserRound, "Clientes", isRemoteStorage()?String(JSON.parse(appStorage.getItem("gest-clients")??"[]").length):"1.248", isRemoteStorage()?"Clientes cadastrados":"25% da capacidade", "teal"],
-    [Package, "Catálogo", isRemoteStorage()?String(JSON.parse(appStorage.getItem("gest-catalog-records")??"[]").length)+" itens":"230 itens", isRemoteStorage()?"Itens cadastrados":"12% da capacidade", "violet"],
+    [Users, "Usuários", isRemoteStorage()?usage.users.toLocaleString("pt-BR"):"3 de 10", isRemoteStorage()?"Contas ativas":"30% da capacidade", "blue"],
+    [UserRound, "Clientes", isRemoteStorage()?usage.clients.toLocaleString("pt-BR"):"1.248", isRemoteStorage()?"Clientes cadastrados":"25% da capacidade", "teal"],
+    [Package, "Catálogo", isRemoteStorage()?usage.catalog.toLocaleString("pt-BR")+" itens":"230 itens", isRemoteStorage()?"Itens cadastrados":"12% da capacidade", "violet"],
   ] as const;
   const tabs = [
     [BriefcaseBusiness, "Negócio"],
@@ -2116,7 +2132,7 @@ function SettingsView({
           <article className="v2-card settings-section-card settings-side-card"><small>ACESSOS</small><h2><Settings size={18} />Sessão atual</h2><p>Você está usando este dispositivo agora.</p><span className="settings-status">● Sessão neste dispositivo</span><button type="button" onClick={() => notify("Use Sair no menu da conta para encerrar a sessão deste dispositivo.")}>Gerenciar sessões</button></article>
         </section>
       ) : tab === "Plano" ? (
-        <SettingsPlans onCompare={onPlans} />
+        <SettingsPlans usage={usage} onCompare={onPlans} />
       ) : tab === "Segurança" ? (
         <section className="settings-content-grid"><article className="v2-card settings-section-card"><header className="settings-section-head"><div><small>PROTEÇÃO DA CONTA</small><h2><Settings size={18} />Segurança e acesso</h2></div><CheckCircle2 size={21} /></header><p>A autenticação em duas etapas exige configuração e validação pelo provedor de acesso. Não está ativada nesta versão.</p><a className="lab-create-activity" href="/entrar">Gerenciar acesso e recuperação de senha</a></article><article className="v2-card settings-section-card settings-side-card"><small>AMBIENTE</small><h2>{access.mode === "demo" ? "Demonstração local" : "Autenticação Supabase"}</h2><p>{access.mode === "demo" ? "Não utilize informações reais de clientes neste ambiente. Os perfis locais servem para testar os acessos." : "As permissões são carregadas do empreendimento vinculado à sua conta."}</p></article></section>
       ) : tab === "Dados" ? (
@@ -4346,7 +4362,7 @@ function EnhancedModuleView({ view }: { view: View }) {
     }
     let savedDocuments: string[][] | null = null;
     if (view === "Documentos") { try { savedDocuments = JSON.parse(appStorage.getItem("gest-document-records") ?? "null"); } catch { /* Mantém demonstração. */ } }
-    setRecords(view === "Documentos" ? savedDocuments ?? [] : view === "Estoque" ? savedStock : view === "Catálogo" ? [...new Map(savedCatalog.map(row => [row[0], row])).values()] : readData<string[][]>(moduleKey(view), []));
+    setRecords(view === "Documentos" ? savedDocuments ?? [] : view === "Estoque" ? savedStock : view === "Catálogo" ? mergeCatalogRecords(savedCatalog) : readData<string[][]>(moduleKey(view), []));
     setSelected(null);
     setForm(null);
     setFilterValues({});
