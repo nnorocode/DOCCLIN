@@ -42,7 +42,8 @@ export default defineConfig(async () => {
   process.env.MINIFLARE_REGISTRY_PATH ??= ".wrangler/registry";
 
   // Render runs the Node server; local/Sites builds keep the existing Worker runtime.
-  const nodeRuntime = process.env.DOCCLIN_RUNTIME === "node";
+  const nodeRuntime =
+    process.env.RENDER === "true" || process.env.DOCCLIN_RUNTIME === "node";
   // Wrangler snapshots its log path while the Cloudflare plugin is imported.
   const workerPlugins = nodeRuntime ? [] : [
     (await import("@cloudflare/vite-plugin")).cloudflare({
