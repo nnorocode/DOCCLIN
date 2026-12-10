@@ -29,6 +29,15 @@ type SignupStep = 1 | 2 | 3 | 4;
 const businessTypes = ["Serviços", "Comércio", "Clínica", "Pet shop", "Consultoria", "Outro"];
 const states = ["AM", "SP", "RJ", "MG", "PR", "SC", "RS", "BA", "PE", "GO", "DF"];
 
+const signupPasswordMessage = "Use pelo menos 8 caracteres, com uma letra maiúscula, um número e um símbolo, como !, @ ou #.";
+
+function isValidSignupPassword(password: string) {
+  return Array.from(password).length >= 8
+    && /\p{Lu}/u.test(password)
+    && /[0-9]/.test(password)
+    && /[\p{P}\p{S}]/u.test(password);
+}
+
 const emptySignup = {
   name: "",
   email: "",
@@ -236,7 +245,12 @@ function LoginForms({ view, setView }: { view: LoginView; setView: (view: LoginV
         const db = getSupabase()!;
         setSessionPersistence(keepConnected);
         const { data, error } = await db.auth.signInWithPassword({ email: email.trim(), password });
-        if (error || !data.user) { setMessage("Não foi possível entrar. Confira suas credenciais."); return; }
+        if (error || !data.user) {
+          if (error?.code === "email_not_confirmed") setMessage("Confirme seu e-mail antes de entrar.");
+          else if (error?.code === "invalid_credentials") setMessage("E-mail ou senha incorretos.");
+          else setMessage("Não foi possível entrar agora. Tente novamente.");
+          return;
+        }
         const { data: memberships, error: membershipError } = await db.from("business_members").select("id").eq("user_id", data.user.id).limit(1);
         if (membershipError) { setMessage("Não foi possível consultar o vínculo com o empreendimento."); return; }
         if (!memberships?.length && data.user.user_metadata.business_name) {
@@ -299,7 +313,7 @@ function LoginForms({ view, setView }: { view: LoginView; setView: (view: LoginV
       {message ? <div className={errors.length ? "auth-toast warning" : "auth-toast"}>{message}</div> : null}
 
       {view === "login" ? (
-        <form className="modern-auth-form" onSubmit={(event) => event.preventDefault()}>
+        <form className="modern-auth-form" onSubmit={(event) => { event.preventDefault(); void submitLogin(); }}>
           <Field label="E-mail" type="email" placeholder="seu@email.com" icon={<Mail size={17} />} required value={email} onChange={setEmail} error={errors.includes("email")} />
           <Field label="Senha" type="password" placeholder="Digite sua senha" icon={<Lock size={17} />} required value={password} onChange={setPassword} error={errors.includes("password")} />
           <div className="auth-form-row">
@@ -311,7 +325,7 @@ function LoginForms({ view, setView }: { view: LoginView; setView: (view: LoginV
               Esqueci minha senha
             </button>
           </div>
-          <button className="modern-submit" type="button" onClick={submitLogin}>
+          <button className="modern-submit" type="submit" disabled={busy}>
             Entrar <ArrowRight size={17} />
           </button>
           <p className="modern-switch">
@@ -356,12 +370,15 @@ function SignupForms({ step, setStep }: { step: SignupStep; setStep: (step: Sign
 
   function validateUserStep() {
     const missing = ["name", "email", "phone", "password", "confirmPassword"].filter((key) => !form[key as keyof typeof form]);
-    if (form.password.length < 8) missing.push("password");
+    const weakPassword = Boolean(form.password) && !isValidSignupPassword(form.password);
+    if (weakPassword) missing.push("password");
     if (form.password && form.confirmPassword && form.password !== form.confirmPassword) missing.push("confirmPassword");
     if (!form.terms) missing.push("terms");
     setErrors(missing);
     if (missing.length) {
-      setMessage(form.password !== form.confirmPassword && form.confirmPassword ? "As senhas precisam ser iguais." : "Preencha os obrigatórios e aceite os termos para continuar.");
+      if (weakPassword) setMessage(signupPasswordMessage);
+      else if (form.password && form.confirmPassword && form.password !== form.confirmPassword) setMessage("As senhas precisam ser iguais.");
+      else setMessage("Preencha os obrigatórios e aceite os termos para continuar.");
       return false;
     }
     setMessage("");
@@ -388,7 +405,9 @@ function SignupForms({ step, setStep }: { step: SignupStep; setStep: (step: Sign
   }
 
   async function finishSignup() {
-    if (busy || !validateUserStep() || !validateCompanyStep()) return;
+    if (busy) return;
+    if (!validateUserStep()) { setStep(1); return; }
+    if (!validateCompanyStep()) { setStep(2); return; }
     if (!supabaseConfigured && !demoAllowed) { setMessage("Configure o acesso seguro antes de utilizar o aplicativo."); return; }
     if (supabaseConfigured) {
       setBusy(true);
