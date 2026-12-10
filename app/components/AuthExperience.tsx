@@ -29,13 +29,15 @@ type SignupStep = 1 | 2 | 3 | 4;
 const businessTypes = ["Serviços", "Comércio", "Clínica", "Pet shop", "Consultoria", "Outro"];
 const states = ["AM", "SP", "RJ", "MG", "PR", "SC", "RS", "BA", "PE", "GO", "DF"];
 
-const signupPasswordMessage = "Use pelo menos 8 caracteres, com uma letra maiúscula, um número e um símbolo, como !, @ ou #.";
+const passwordSymbols = `!@#$%^&*()_+-=[]{};':"|<>?,./\`~`;
+const signupPasswordMessage = "Use pelo menos 8 caracteres, com uma letra maiúscula, uma minúscula, um número e um símbolo, como !, @ ou #.";
 
 function isValidSignupPassword(password: string) {
   return Array.from(password).length >= 8
-    && /\p{Lu}/u.test(password)
+    && /[A-Z]/.test(password)
+    && /[a-z]/.test(password)
     && /[0-9]/.test(password)
-    && /[\p{P}\p{S}]/u.test(password);
+    && Array.from(password).some((character) => passwordSymbols.includes(character));
 }
 
 const emptySignup = {
