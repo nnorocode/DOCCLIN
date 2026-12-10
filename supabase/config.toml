@@ -1,0 +1,17 @@
+project_id = "docclin"
+
+[functions.resend-test]
+# Internal diagnostic checks the service credential itself. No browser access.
+verify_jwt = false
+
+[functions.whatsapp-webhook]
+# Meta GET uses the verify token; POST uses X-Hub-Signature-256.
+verify_jwt = false
+
+[functions.assistant]
+# JWT is validated with auth.getUser(), then business authorization in the DB.
+verify_jwt = false
+
+[functions.assistant-worker]
+# Internal scheduler uses its dedicated secret; no browser/service key accepted.
+verify_jwt = false

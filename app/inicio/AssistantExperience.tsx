@@ -1,44 +1,29 @@
 "use client";
 
-import { useState } from "react";
+import { isRemoteStorage } from "../../lib/local-store";
+import {evidenceLabel} from "../../lib/assistant-evidence";
+import {useAssistant} from "../../lib/use-assistant";
+import {useAccess} from "./AccessControl";
+import { useEffect, useState } from "react";
 import { ClientSelect, StandardModuleTop } from "./ClientsExperience";
 import { InformativeMetricCardPreview, InsightActionCardPreview, type CardTone } from "../laboratorio/page";
 import {
   ArrowUpRight,
   Bot,
-  Boxes,
   CheckCircle2,
-  ChevronDown,
   ChevronLeft,
   ChevronRight,
   CalendarDays,
   CircleAlert,
-  Gift,
   Lightbulb,
   Megaphone,
   ShieldCheck,
   Sparkles,
   Target,
   TrendingUp,
-  UsersRound,
-  WalletCards,
   X,
 } from "lucide-react";
 
-const insights = [
-  { icon: TrendingUp, tone: "green", title: "Seu faturamento cresceu 18,6% nos últimos 30 dias.", detail: "Eu comparei o resultado com o período anterior e identifiquei uma evolução acima da média.", action: "Ir para Vendas", view: "Vendas" },
-  { icon: UsersRound, tone: "orange", title: "3 clientes importantes não compram há mais de 60 dias.", detail: "Eu estimei que esses clientes representaram R$ 29.450 em vendas no último semestre.", action: "Ir para Clientes", view: "Clientes" },
-  { icon: Boxes, tone: "purple", title: "12 produtos estão próximos do estoque mínimo.", detail: "Minha sugestão é antecipar a reposição para evitar rupturas e perda de vendas.", action: "Ir para Estoque", view: "Estoque" },
-  { icon: WalletCards, tone: "blue", title: "As contas a pagar desta semana somam R$ 8.430,20.", detail: "Eu encontrei vencimentos concentrados nos próximos três dias.", action: "Ir para Financeiro", view: "Financeiro" },
-];
-
-const priorities = [
-  { id: "estoque", title: "Regularizar 12 produtos em estoque baixo", detail: "Risco de rupturas nos próximos 15 dias", level: "Alta", area: "Estoque", tone: "high" },
-  { id: "clientes", title: "Reativar 3 clientes inativos", detail: "Última compra há mais de 60 dias", level: "Alta", area: "Clientes", tone: "high" },
-  { id: "financeiro", title: "Atenção com contas a pagar", detail: "R$ 8.430,20 vencem esta semana", level: "Média", area: "Financeiro", tone: "medium" },
-  { id: "vendas", title: "Aproveitar produtos mais vendidos", detail: "Oportunidade de aumentar o ticket médio", level: "Média", area: "Vendas", tone: "medium" },
-  { id: "agenda", title: "Revisar agenda desta semana", detail: "2 compromissos importantes hoje", level: "Média", area: "Agenda", tone: "medium" },
-];
 
 function easterSunday(year: number) {
   const a = year % 19, b = Math.floor(year / 100), c = year % 100, d = Math.floor(b / 4), e = b % 4;
@@ -75,11 +60,6 @@ function commercialDates(year: number, month: number) {
   return events.sort((a, b) => a.date.getTime() - b.date.getTime());
 }
 
-const opportunities = [
-  { icon: Megaphone, tone: "green", title: "Campanha de reativação", text: "Eu posso preparar uma mensagem personalizada para clientes inativos.", value: "Potencial: R$ 12.450,00", action: "Criar campanha", view: "Clientes" },
-  { icon: Gift, tone: "purple", title: "Promoção de kits", text: "Eu reuni produtos que vendem bem juntos e podem elevar o ticket médio.", value: "Potencial: +18%", action: "Abrir Catálogo", view: "Catálogo" },
-  { icon: WalletCards, tone: "orange", title: "Lembrete de cobrança", text: "Eu posso organizar lembretes para clientes com contas em aberto.", value: "Potencial: R$ 9.230,00", action: "Abrir Financeiro", view: "Financeiro" },
-];
 
 const managerQuestions = [
   ["Por que o lucro caiu?", "Compare receita, custos e margem com o período anterior.", "Financeiro"],
@@ -90,9 +70,18 @@ const managerQuestions = [
 ] as const;
 
 export default function AssistantExperience({ onNavigate }: { onNavigate?: (view: string) => void }) {
-  const [selected, setSelected] = useState(priorities[0]);
+  const remote=isRemoteStorage();
+  const access=useAccess();
+  const assistant=useAssistant(access.member?.businessId,access.member?.userId??access.member?.id);
+  const [question,setQuestion]=useState("");
+  const insights=(assistant.status?.insight?.cards??[]).map(card=>({...card,icon:Sparkles,tone:card.priority==="Alta"?"orange":"blue",action:`Ir para ${card.view}`}));
+  const priorities=insights.map((item,index)=>({id:String(index),title:item.title,detail:item.detail,level:item.priority,area:item.view,tone:item.priority==="Alta"?"high":"medium"}));
+  const opportunities=[] as Array<{icon:typeof TrendingUp;tone:string;title:string;text:string;value:string;action:string;view:string}>;
+  const [selected, setSelected] = useState({id:"general",title:"Assistente de gestão",detail:"",area:"",level:"",tone:""});
   const [conversationOpen, setConversationOpen] = useState(false);
-  const [approved, setApproved] = useState<string[]>([]);
+  const draftKey=`docclin-assistant-draft:${access.member?.businessId}:${access.member?.userId??access.member?.id}`;
+  useEffect(()=>{let active=true;const restore=async()=>{const draft=await Promise.resolve(window.sessionStorage.getItem(draftKey));if(active&&draft){window.sessionStorage.removeItem(draftKey);setQuestion(draft);setConversationOpen(true);}};void restore();return()=>{active=false;};},[draftKey]);
+  
   const [scope, setScope] = useState("Visão geral");
   const [calendarStart, setCalendarStart] = useState(() => { const now = new Date(); return new Date(now.getFullYear(), now.getMonth(), 1); });
   const calendarMonths = Array.from({ length: 4 }, (_, index) => {
@@ -109,10 +98,10 @@ export default function AssistantExperience({ onNavigate }: { onNavigate?: (view
         action={<ClientSelect compact hideLabel label="Visão" value={scope} onChange={setScope} options={["Visão geral", "Prioridades", "Oportunidades"]} />}
       >
         {[
-          ["Insights gerados", "18", "+12,5%", Lightbulb, "blue"],
-          ["Alertas críticos", "4", "+33,3%", CircleAlert, "rose"],
-          ["Oportunidades", "9", "+20,6%", Target, "teal"],
-          ["Ações recomendadas", "12", "Novas recomendações", CheckCircle2, "violet"],
+          ["Insights gerados", String(insights.length), "Dos registros", Lightbulb, "blue"],
+          ["Alertas críticos", String(priorities.filter(item=>item.level==="Alta").length), "Dos registros", CircleAlert, "rose"],
+          ["Oportunidades", String(opportunities.length), "Dos registros", Target, "teal"],
+          ["Ações recomendadas", String(priorities.length), "Dos registros", CheckCircle2, "violet"],
         ].map(([label, value, detail, Icon, tone]) => (
           <InformativeMetricCardPreview key={String(label)} title={label as string} value={value as string} change={detail as string} icon={Icon as typeof Lightbulb} tone={tone as CardTone} />
         ))}
@@ -122,8 +111,10 @@ export default function AssistantExperience({ onNavigate }: { onNavigate?: (view
         {(scope === "Visão geral") && <div className="assistant-pro-column assistant-pro-left">
           <article className="v2-card assistant-summary-card">
             <header><i><Sparkles size={17} /></i><div><h2>Resumo inteligente</h2><p>Principais sinais que encontrei para o seu negócio.</p></div></header>
+            <p role="status">{assistant.status?.insight ? `Última análise: ${new Date(assistant.status.insight.generatedAt).toLocaleString("pt-BR",{timeZone:assistant.status.timezone})}${assistant.status.insight.stale?" · Desatualizada":""}` : "Aguardando a primeira análise automática. Não há sugestões geradas pela IA."}</p>
+            <button type="button" className="lab-create-activity" onClick={()=>{setSelected({id:"general",title:"Assistente de gestão",detail:"",area:"",level:"",tone:""});setConversationOpen(true);}}>Perguntar ao Assistente</button>
             <div className="assistant-insight-list assistant-modern-insights">
-              {insights.map((item) => <InsightActionCardPreview key={item.title} tone={item.tone === "green" ? "teal" : item.tone === "orange" ? "amber" : item.tone === "purple" ? "violet" : "blue"} classification="INSIGHT" title={item.title} description={item.detail} action={item.action} onAction={() => onNavigate?.(item.view)} />)}
+              {insights.map((item) => <InsightActionCardPreview key={item.title} tone={item.tone === "green" ? "teal" : item.tone === "orange" ? "amber" : item.tone === "purple" ? "violet" : "blue"} classification="INSIGHT" title={item.title} description={`${item.detail} · Indicadores: ${item.evidence.map(path=>evidenceLabel(path,assistant.status?.insight?.indicators)).join("; ")}`} action={item.action} onAction={() => onNavigate?.(item.view)} />)}
             </div>
           </article>
         </div>}
@@ -132,19 +123,26 @@ export default function AssistantExperience({ onNavigate }: { onNavigate?: (view
           <article className="v2-card assistant-priority-card">
             <header><i><Target size={17} /></i><div><h2>Prioridades do assistente</h2><p>Eu ordenei as ações por criticidade e impacto.</p></div></header>
             <div className="assistant-priority-list">
-              {priorities.map((item, index) => <article className={selected.id === item.id ? "selected" : ""} key={item.id}><b>{index + 1}</b><div><strong>{item.title}</strong><small>{item.detail}</small></div><span className={item.tone}>{item.level}</span><em>{item.area}</em><button onClick={() => { setSelected(item); setConversationOpen(true); }}>Conversar</button></article>)}
+              {priorities.map((item, index) => <article className={selected.id === item.id ? "selected" : ""} key={item.id}><b>{index + 1}</b><div><strong>{item.title}</strong><small>{item.detail}</small></div><span className={item.tone}>{item.level}</span><em>{item.area}</em><button onClick={() => { setSelected(item); setQuestion(`Explique a sugestão: ${item.title}. ${item.detail}`.slice(0,2000));setConversationOpen(true); }}>Conversar</button></article>)}
             </div>
           </article>
           {conversationOpen && <aside className="v2-card assistant-conversation-card">
             <header>
               <div className="assistant-ai-brand"><i><Bot size={21} /></i><div><span>CONVERSA COM A GEST IA</span><h2>{selected.title}</h2></div></div>
-              <div className="assistant-ai-status"><ShieldCheck size={14} />Você confirma antes de qualquer ação.</div>
+              <div className="assistant-ai-status"><ShieldCheck size={14} />Somente análise; nenhuma alteração automática.</div>
               <button className="close" onClick={() => setConversationOpen(false)} aria-label="Fechar conversa"><X size={17} /></button>
             </header>
             <div className="assistant-conversation-body">
-              <div className="assistant-ai-message"><i><Bot size={16} /></i><div><b>Gest IA <span>agora</span></b><p>Eu identifiquei que <strong>{selected.detail.toLowerCase()}</strong>. Minha sugestão é começar por esta ação porque ela combina urgência com impacto direto no negócio. Posso preparar os próximos passos e organizar tudo na área correta. Nada será executado sem a sua confirmação.</p></div></div>
-              <button className={`assistant-user-message ${approved.includes(selected.id) ? "approved" : ""}`} onClick={() => setApproved((items) => items.includes(selected.id) ? items : [...items, selected.id])}>{approved.includes(selected.id) ? <><CheckCircle2 size={15} />Ação preparada</> : <>Preparar esta ação <ArrowUpRight size={15} /></>}</button>
-              {approved.includes(selected.id) && <div className="assistant-ai-message assistant-ai-confirmation"><i><Bot size={16} /></i><div><b>Gest IA <span>agora</span></b><p>Perfeito. Eu preparei esta ação para sua revisão. Você ainda poderá confirmar ou cancelar antes de qualquer alteração.</p></div></div>}
+              <p>Respostas sobre indicadores agregados. A pergunta é convertida em tópicos de gestão antes do envio à IA. Não envie nomes, contatos, prontuários ou documentos.</p>
+              {assistant.status && <p role="status">{assistant.status.monthlyRemaining}/{assistant.status.monthlyLimit} respostas restantes no mês · {assistant.status.dailyRemaining}/{assistant.status.dailyLimit} hoje.<br/>Renovação diária: {new Date(assistant.status.dailyReset).toLocaleString("pt-BR",{timeZone:assistant.status.timezone})} · Mensal: {new Date(assistant.status.monthlyReset).toLocaleString("pt-BR",{timeZone:assistant.status.timezone})}</p>}
+              {!assistant.status?.enabled&&<p>A IA aguarda configuração e ativação. Nenhuma resposta simulada é apresentada.</p>}
+              {assistant.history.map(message=><div className="assistant-ai-message" key={message.id}><i><Bot size={16}/></i><div><b>Você</b><p>{message.question}</p><b>DocClin IA</b><p style={{whiteSpace:"pre-wrap"}}>{message.answer}</p></div></div>)}
+              {assistant.error&&<p role="alert">{assistant.error}</p>}
+              <form onSubmit={async event=>{event.preventDefault();if(await assistant.ask(question))setQuestion("");}}>
+                <input aria-label="Pergunta ao Assistente" placeholder="Pergunte sobre a gestão do negócio…" value={question} onChange={event=>setQuestion(event.target.value)} maxLength={2000} disabled={assistant.busy}/>
+                <button aria-label={assistant.busy?"Analisando pergunta":"Enviar pergunta"} title={assistant.busy?"Analisando pergunta":"Enviar pergunta"} type="submit" disabled={assistant.busy||!assistant.status?.enabled||!assistant.status.dailyRemaining||!assistant.status.monthlyRemaining||!question.trim()}>{assistant.busy?"…":"→"}</button>
+              </form>
+              <button type="button" className="lab-create-activity" onClick={()=>void assistant.refresh().catch(()=>{})}>Atualizar histórico</button>
             </div>
           </aside>}
         </div>}
@@ -159,9 +157,9 @@ export default function AssistantExperience({ onNavigate }: { onNavigate?: (view
         </article>}
         {(scope === "Visão geral" || scope === "Oportunidades") && <section className="v2-card assistant-opportunities-card">
           <header><i><Megaphone size={17} /></i><div><h2>Oportunidades sugeridas</h2><p>Ideias que eu preparei para impulsionar seus resultados.</p></div></header>
-          <div>{opportunities.map((item) => { const Icon = item.icon; return <article key={item.title}><i className={item.tone}><Icon size={21} /></i><div><strong>{item.title}</strong><p>{item.text}</p><b>{item.value}</b></div><button onClick={() => onNavigate?.(item.view)}>{item.action}</button></article>; })}</div>
+          <div>{opportunities.map((item) => { const Icon = item.icon; return <article key={item.title}><i className={item.tone}><Icon size={21} /></i><div><strong>{item.title}</strong><p>{item.text}</p><b>{remote ? "Aguardando análise" : item.value}</b></div><button onClick={() => onNavigate?.(item.view)}>{item.action}</button></article>; })}</div>
         </section>}
-        {scope === "Visão geral" && <section className="v2-card assistant-proactive-questions"><header><i><Lightbulb size={17} /></i><div><h2>Perguntas que o assistente acompanha</h2><p>Leituras atualizadas diariamente para antecipar decisões do negócio.</p></div></header><div>{managerQuestions.map(([title, detail, view]) => <button type="button" key={title} onClick={() => onNavigate?.(view)}><span><strong>{title}</strong><small>{detail}</small></span><ArrowUpRight size={16} /></button>)}</div></section>}
+        {scope === "Visão geral" && <section className="v2-card assistant-proactive-questions"><header><i><Lightbulb size={17} /></i><div><h2>Perguntas que o assistente acompanha</h2><p>Leituras atualizadas diariamente para antecipar decisões do negócio.</p></div></header><div>{managerQuestions.map(([title, detail]) => <button type="button" key={title} onClick={() => {setSelected({id:"general",title:"Assistente de gestão",detail:"",area:"",level:"",tone:""});setQuestion(title);setConversationOpen(true);setScope("Visão geral");}}><span><strong>{title}</strong><small>{detail}</small></span><ArrowUpRight size={16} /></button>)}</div></section>}
       </section>
     </section>
   );

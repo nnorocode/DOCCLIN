@@ -1,0 +1,1 @@
+create policy app_files_delete on storage.objects for delete to authenticated using (bucket_id='app-files' and private.app_file_allowed(name) and private.member_role(split_part(name,'/',1)::uuid) in ('owner','admin'));

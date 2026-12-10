@@ -41,15 +41,21 @@ export default defineConfig(async () => {
   process.env.WRANGLER_LOG_PATH ??= ".wrangler/logs";
   process.env.MINIFLARE_REGISTRY_PATH ??= ".wrangler/registry";
 
+  // Render runs the Node server; local/Sites builds keep the existing Worker runtime.
+  const nodeRuntime = process.env.DOCCLIN_RUNTIME === "node";
   // Wrangler snapshots its log path while the Cloudflare plugin is imported.
-  const { cloudflare } = await import("@cloudflare/vite-plugin");
+  const workerPlugins = nodeRuntime ? [] : [
+    (await import("@cloudflare/vite-plugin")).cloudflare({
+      viteEnvironment: { name: "rsc", childEnvironments: ["ssr"] },
+      config: localBindingConfig,
+    }),
+  ];
 
   return {
     server: {
       headers: securityHeaders,
-      // Escuta em IPv4 e IPv6 para que localhost não oscile entre um endereço
-      // disponível e outro recusado durante as sessões de preview.
-      host: "0.0.0.0",
+      // Local previews are private by default; LAN exposure requires an explicit override.
+      host: "127.0.0.1",
       ...(isCodexSeatbeltSandbox
         ? { watch: { useFsEvents: false, usePolling: true } }
         : {}),
@@ -57,10 +63,7 @@ export default defineConfig(async () => {
     plugins: [
       vinext(),
       sites(),
-      cloudflare({
-        viteEnvironment: { name: "rsc", childEnvironments: ["ssr"] },
-        config: localBindingConfig,
-      }),
+      ...workerPlugins,
     ],
   };
 });

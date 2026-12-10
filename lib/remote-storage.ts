@@ -1,0 +1,53 @@
+import type { ModuleId } from './access-control';
+import { emptyRemoteCollections, storageModule } from './storage-contract.ts';
+
+export type StateRow = { state_key: string; value: string | null; version: number };
+export type StateTransport = {
+  load(): Promise<StateRow[]>;
+  write(key: string, module: ModuleId, value: string | null, version: number): Promise<StateRow>;
+};
+
+// One queue per key preserves event order. Version checks reject stale overwrites
+// from another browser instead of silently replacing its work.
+export class RemoteStorage {
+  private values = new Map<string, string | null>();
+  private versions = new Map<string, number>();
+  private queues = new Map<string, Promise<void>>();
+  private failure: Error | null = null;
+  private closed = false;
+  private transport: StateTransport;
+  private onError: (error: Error) => void;
+  constructor(transport: StateTransport, onError: (error: Error) => void) { this.transport = transport; this.onError = onError; }
+  async hydrate() {
+    const rows = await this.transport.load();
+    if (this.closed) throw new Error('Sessão de dados encerrada.');
+    this.values.clear(); this.versions.clear();
+    for (const row of rows) { this.values.set(row.state_key, row.value); this.versions.set(row.state_key, row.version); }
+  }
+  handles(key: string) { return storageModule(key) !== undefined; }
+  getItem(key: string) { return this.values.has(key) ? this.values.get(key) ?? null : emptyRemoteCollections[key] ?? null; }
+  keys() { return [...this.values.keys()].filter(key => this.values.get(key) !== null); }
+  setItem(key: string, value: string | null) {
+    if (this.closed) throw new Error('Sessão de dados encerrada.');
+    const module = storageModule(key);
+    if (!module) throw new Error('Chave de dados não reconhecida.');
+    if (this.values.has(key) && this.values.get(key) === value) return;
+    this.values.set(key, value);
+    const previous = this.queues.get(key) ?? Promise.resolve();
+    const pending = previous.then(async () => {
+      if (this.closed) return;
+      if (this.failure) throw this.failure;
+      const saved = await this.transport.write(key, module, value, this.versions.get(key) ?? 0);
+      this.versions.set(key, saved.version);
+    });
+    this.queues.set(key, pending);
+    void pending.catch(cause => {
+      if (this.closed || this.failure) return;
+      this.failure = cause instanceof Error ? cause : new Error('Não foi possível salvar no banco.');
+      this.onError(this.failure);
+    });
+  }
+  async flush() { await Promise.all([...this.queues.values()]); if (this.failure) throw this.failure; }
+  async refresh() { await this.flush(); await this.hydrate(); }
+  close() { this.closed = true; this.values.clear(); this.versions.clear(); }
+}

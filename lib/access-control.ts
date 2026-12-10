@@ -25,8 +25,9 @@ export function defaultPermissions(role: AccessRole): ModulePermissions {
   return Object.fromEntries(appModules.map(([id]) => [id, allowed.includes(id)]));
 }
 export function canAccess(member: BusinessMember | null, view: string): boolean {
-  const module = moduleForView(view);
-  return !!member?.active && !!module && (member.role === "owner" || member.permissions[module] === true);
+  const targetModule = moduleForView(view);
+  if(targetModule === "assistant")return !!member?.active && (member.role === "owner" || member.role === "admin");
+  return !!member?.active && !!targetModule && (member.role === "owner" || member.permissions[targetModule] === true);
 }
 export function canManageAccess(member: BusinessMember | null): boolean {
   return !!member?.active && (member.role === "owner" || member.role === "admin");

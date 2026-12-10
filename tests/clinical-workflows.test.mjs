@@ -9,7 +9,7 @@ function clinicalModule(storage = new Map(), db = null) {
   const exports = {};
   const context = {
     exports, structuredClone, Map, Set,
-    require: name => name.includes('supabase') ? { getSupabase: () => db } : { appStorage: { getItem: key => storage.get(key) ?? null, setItem: (key, value) => storage.set(key, value), keys: () => [...storage.keys()] } },
+    require: name => name.endsWith('/files') ? {storeFiles:async value=>value,resolveFiles:async value=>value} : name.includes('supabase') ? { getSupabase: () => db } : {trackStorageWork:work=>work, appStorage: { getItem: key => storage.get(key) ?? null, setItem: (key, value) => storage.set(key, value), keys: () => [...storage.keys()] } },
   };
   const source = readFileSync(new URL('../lib/clinical-records.ts', import.meta.url), 'utf8');
   vm.runInNewContext(ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText, context);
@@ -55,7 +55,17 @@ test('alerts only include affirmative clinical conditions', () => {
 });
 test('failed database save rejects without populating the local cache', async () => {
   const storage = new Map();
-  const module = clinicalModule(storage, { from: () => ({ upsert: async () => ({ error: new Error('Fixture: denied') }) }) });
+  const module = clinicalModule(storage, { rpc: async () => ({ error: new Error('Fixture: denied') }) });
   await assert.rejects(module.saveClinicalRecord('fixture-business', module.emptyClinicalRecord('fixture-patient', 'Teste')), /denied/);
   assert.equal(storage.size, 0);
+});
+test('loading another clinical view cannot replace the revision of an open editor',async()=>{
+ let version=1,stored={patientId:'fixture',patientName:'Fixture',encounters:[],documents:[]};
+ const query={select:()=>query,eq:()=>query,maybeSingle:async()=>({data:{data:structuredClone(stored),version},error:null})};
+ const db={from:()=>query,rpc:async(_name,body)=>body.expected_version!==version?{error:{message:'Concurrent update'}}:{data:{data:body.document,version:++version},error:null}};
+ const module=clinicalModule(new Map(),db);
+ const editor=await module.loadClinicalRecord('business','fixture','Fixture');
+ version=2;stored={...stored,patientName:'Updated elsewhere'};
+ await module.loadClinicalRecord('business','fixture','Fixture');
+ await assert.rejects(module.saveClinicalRecord('business',{...editor,anamnesis:'Old editor'}),/Concurrent update/);
 });

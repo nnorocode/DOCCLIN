@@ -505,7 +505,7 @@ function LegacyAgendaExperience() {
   );
 }
 
-export default function AgendaExperience({ onOpenClinical }: { onOpenClinical?: (event: { id: string; patientName: string; service: string; coverage: { kind: "Particular" | "Plano"; insurer: string; category: string; authorization: string } }) => void }) {
+export default function AgendaExperience({ onOpenClinical }: { onOpenClinical?: (event: { id: string; patientId?: string; patientName: string; service: string; coverage: { kind: "Particular" | "Plano"; insurer: string; category: string; authorization: string } }) => void }) {
   return (
     <section className="approved-agenda-page">
       <div className="v2-intro client-compact-intro">

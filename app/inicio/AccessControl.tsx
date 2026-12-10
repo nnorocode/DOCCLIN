@@ -4,8 +4,10 @@ import { AccessContext } from "./AccessContext";
 import { ShieldCheck, Users, Plus } from "lucide-react";
 import { ClientSelect } from "./ClientsExperience";
 import { appModules, canAccess, canManageAccess, defaultPermissions, roleLabels, validatePermissions, type AccessRole, type BusinessMember, type ModulePermissions } from "../../lib/access-control";
-import { appStorage, setStorageScope } from "../../lib/local-store";
-import { clearLocalAuthSession, getSupabase, supabaseConfigured } from "../../lib/supabase/client";
+import { appStorage, setStorageScope, connectStorage, flushStorage } from "../../lib/local-store";
+import { businessStorage } from "../../lib/supabase/storage";
+import { clearFileCache } from '../../lib/supabase/files';
+import { clearLocalAuthSession, demoAllowed, getSupabase, supabaseConfigured } from "../../lib/supabase/client";
 
 const demoMembers: BusinessMember[] = [
   { id: "owner", businessId: "demo", name: "Mariana Oliveira", email: "mariana@bellagestao.com.br", role: "owner", active: true, permissions: defaultPermissions("owner") },
@@ -23,6 +25,7 @@ export function AccessProvider({ children }: { children: ReactNode }) {
   const requestId = useRef(0);
   const established = useRef(false);
   const currentBusiness = useRef<string | undefined>(undefined);
+  const storageIdentity = useRef<string | undefined>(undefined);
   const mode = supabaseConfigured ? "supabase" : "demo";
   const load = async (businessId?: string, showLoading = true) => {
     const request = ++requestId.current;
@@ -32,29 +35,43 @@ export function AccessProvider({ children }: { children: ReactNode }) {
       const db = getSupabase();
       if (!db) return;
       const { data: { user }, error: authError } = await db.auth.getUser();
-      if (authError || !user) { if (request === requestId.current) { setMember(null); setMembers([]); } return; }
-      const { data: memberships, error: membershipError } = await db.from("business_members").select("*, businesses(name)").eq("user_id", user.id).eq("active", true);
+      if (authError || !user) { if (request === requestId.current) { connectStorage(null); storageIdentity.current = undefined; setStorageScope("signed-out","none"); setMember(null); setMembers([]); } return; }
+      const { data: memberships, error: membershipError } = await db.from("business_members").select("*, businesses(name,status,trial_ends_at)").eq("user_id", user.id).eq("active", true);
       if (membershipError) throw membershipError;
       const rows = memberships ?? [];
       const current = rows.find((row) => row.business_id === (businessId ?? currentBusiness.current)) ?? rows[0];
       if (!current) throw new Error("Sua conta ainda não está vinculada a um empreendimento. Solicite acesso ao administrador.");
+      if (current.businesses?.status !== 'approved') throw new Error('Sua empresa aguarda aprovação ou está suspensa. Entre em contato com a administração.');
+      if (current.businesses?.trial_ends_at && Date.parse(current.businesses.trial_ends_at) <= Date.now()) throw new Error('O período de acesso da empresa terminou. Entre em contato com a administração.');
       const { data: grants, error: grantsError } = await db.from("module_permissions").select("*").eq("business_id", current.business_id);
       if (grantsError) throw grantsError;
       const normalize = (row: typeof current): BusinessMember => ({ id: row.id, userId: row.user_id, businessId: row.business_id, name: row.display_name, email: row.email, role: row.role, active: row.active, permissions: (row.role === "owner" || row.role === "admin") ? defaultPermissions(row.role) : Object.fromEntries((grants ?? []).filter((grant) => grant.member_id === row.id).map((grant) => [grant.module, grant.allowed === true])) });
       const activeMember = normalize(current);
       const { data: colleagues, error: colleaguesError } = await db.from("business_members").select("*").eq("business_id", current.business_id);
       if (colleaguesError) throw colleaguesError;
+      const identity = `${current.business_id}:${user.id}`;
+      if (storageIdentity.current !== identity) {
+        await flushStorage();
+        clearFileCache();
+        const storage = businessStorage(current.business_id);
+        await storage.hydrate();
+        if (request !== requestId.current) { storage.close(); return; }
+        setStorageScope(current.business_id, user.id);
+        connectStorage(storage);
+        storageIdentity.current = identity;
+      }
       if (request !== requestId.current) return;
       setStorageScope(current.business_id, user.id);
       currentBusiness.current = current.business_id;
       established.current = true;
       setMember(activeMember); setMembers((colleagues ?? []).map(normalize));
       setBusinesses(rows.map((row) => ({ id: row.business_id, name: row.businesses?.name ?? "Empreendimento" })));
-    } catch (cause) { if (request === requestId.current) { setMember(null); setError(cause instanceof Error ? cause.message : "Não foi possível carregar suas permissões."); } }
+    } catch { if (request === requestId.current) { setStorageScope("signed-out","none"); setMember(null); setMembers([]); setError("Não foi possível carregar suas permissões. Entre novamente ou contate o administrador."); } }
     finally { if (request === requestId.current) setLoading(false); }
   };
   useEffect(() => {
     if (!supabaseConfigured) {
+      if (!demoAllowed) { setMember(null); setMembers([]); setError("Configure o acesso seguro antes de utilizar o aplicativo."); setLoading(false); return; }
       setStorageScope("demo", "owner");
       let saved = demoMembers;
       try { const value = JSON.parse(appStorage.getItem("gest-demo-members") ?? "null"); if (Array.isArray(value)) saved = value.filter((row) => row && typeof row.id === "string" && typeof row.name === "string" && typeof row.email === "string" && row.role in roleLabels).map((row) => ({ ...row, businessId: "demo", active: row.active === true, permissions: validatePermissions(row.permissions) })); } catch { /* Perfis padrão. */ }
@@ -66,8 +83,10 @@ export function AccessProvider({ children }: { children: ReactNode }) {
     let cleanup = () => {};
     try { const subscription = getSupabase()!.auth.onAuthStateChange(() => { window.setTimeout(() => void load(), 0); }); cleanup = () => subscription.data.subscription.unsubscribe(); } catch { /* load exibe o erro de configuração. */ }
     const refresh = () => { if (document.visibilityState === "visible") void load(); };
-    window.addEventListener("focus", refresh);
-    return () => { requestId.current++; cleanup(); window.removeEventListener("focus", refresh); };
+    window.addEventListener("focus", refresh); window.addEventListener("gest-access-refresh",refresh);
+    document.addEventListener("visibilitychange",refresh);
+    const refreshTimer=window.setInterval(refresh,5*60*1000);
+    return () => { requestId.current++; cleanup(); window.removeEventListener("gest-access-refresh",refresh); window.clearInterval(refreshTimer); window.removeEventListener("focus", refresh); document.removeEventListener("visibilitychange",refresh); };
   }, []);
   const saveMember = async (next: BusinessMember) => {
     const original = members.find((row) => row.id === next.id);
@@ -98,7 +117,7 @@ export function AccessProvider({ children }: { children: ReactNode }) {
     }
   };
   const preview = (id: string) => { if (mode !== "demo") return; const next = members.find((row) => row.id === id && row.active); if (next) { setStorageScope("demo", next.id); setMember(next); } };
-  const signOut = async () => { requestId.current++; try { if (mode === "supabase") await getSupabase()!.auth.signOut({ scope: "local" }); } finally { clearLocalAuthSession(); setMember(null); setStorageScope("signed-out", "none"); window.location.assign("/entrar"); } };
+  const signOut = async () => { try { await flushStorage(); } catch { /* Always clear identity on logout. */ } requestId.current++; try { if (mode === "supabase") await getSupabase()!.auth.signOut({ scope: "local" }); } finally { connectStorage(null); storageIdentity.current = undefined; clearLocalAuthSession(); setMember(null); setStorageScope("signed-out", "none"); window.location.assign("/entrar"); } };
   return <AccessContext.Provider value={{ mode, loading, error, member, members, businesses, allowed: (view) => canAccess(member, view), manage: canManageAccess(member), saveMember, invite, preview, switchBusiness: load, signOut }}>{children}</AccessContext.Provider>;
 }
 
