@@ -2414,7 +2414,7 @@ button {
 }
 
 /* Ajustes finais de hierarquia visual. */
-.v2-detail-head > div:last-child button:first-child {
+.v2-detail-head > div:last-child button:first-child:not(.proposal-convert-button) {
   display: none;
 }
 .v2-agenda-tools > button:first-of-type {

@@ -2887,7 +2887,7 @@ function FullDetailView({
         </div>
         <div>
           {canConvert ? (
-            <button type="button" className="lab-create-activity" disabled={converted || converting} onClick={() => setConversionOpen(true)}>
+            <button type="button" className="lab-create-activity proposal-convert-button" disabled={converted || converting} onClick={() => setConversionOpen(true)}>
               {converted ? "Proposta convertida" : "Converter em venda"}
             </button>
           ) : null}
