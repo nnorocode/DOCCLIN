@@ -6,7 +6,7 @@ import { getSupabase } from "../../lib/supabase/client";
 import { loadClinicalRecord, type ClinicalEncounter } from "../../lib/clinical-records";
 import { clinicalPatientId } from "../../lib/patient-identity";
 import { usePersistentState } from '../../lib/use-persistent-state';
-import { isRemoteStorage, flushStorage } from '../../lib/local-store';
+import { isRemoteStorage, flushStorage, refreshStorage } from '../../lib/local-store';
 import EmptyTableBody from "./EmptyTableBody";
 import "./ui-consistency.css";
 import "./workflow-refinement.css";
@@ -2502,6 +2502,42 @@ function FullDetailView({
   const [editOpen, setEditOpen] = useState(false);
   const [editedValues, setEditedValues] = usePersistentState<Record<string, string>>(`state:${view}:detail:${record[0]}`, {});
   const [detailDraft,setDetailDraft]=useState<Record<string,string>>({});
+  const [conversionOpen, setConversionOpen] = useState(false);
+  const [converting, setConverting] = useState(false);
+  const [converted, setConverted] = useState(record[5] === "Convertida");
+  const canConvert = view === "Propostas" && access.mode === "supabase" && access.allowed("Vendas")
+    && !/^(cancelad[oa]|recusad[oa]|rejeitad[oa]|inativ[oa])$/i.test(record[5]);
+
+  async function convertProposal(values: Record<string, string>) {
+    if (converting || converted || !access.member) return;
+    const installments = Number(values.Parcelas);
+    if (!Number.isInteger(installments) || installments < 1 || installments > 24) {
+      showAppToast("Informe de 1 a 24 parcelas.");
+      return;
+    }
+    setConverting(true);
+    try {
+      await flushStorage();
+      const { data, error } = await getSupabase()!.rpc("convert_proposal_to_sale", {
+        business: access.member.businessId, proposal_id: record[0], expected_value: record[4],
+        customer: values.Cliente, payment_method: values["Forma de pagamento"], installments,
+      });
+      if (error) throw new Error(error.message);
+      setConverted(true);
+      setConversionOpen(false);
+      try {
+        await refreshStorage();
+        window.dispatchEvent(new Event("gest-finance-refresh"));
+        showAppToast(data?.already_converted ? "Esta proposta já foi convertida." : "Venda e lançamento financeiro registrados.");
+      } catch {
+        showAppToast("A venda foi registrada. Recarregue a página para atualizar os dados.");
+      }
+    } catch (cause) {
+      showAppToast(cause instanceof Error ? cause.message : "Não foi possível converter a proposta.");
+    } finally {
+      setConverting(false);
+    }
+  }
   const contents: Record<
     string,
     { title: string; description: string; items: [string, string][] }
@@ -2850,6 +2886,11 @@ function FullDetailView({
           </p>
         </div>
         <div>
+          {canConvert ? (
+            <button type="button" className="lab-create-activity" disabled={converted || converting} onClick={() => setConversionOpen(true)}>
+              {converted ? "Proposta convertida" : "Converter em venda"}
+            </button>
+          ) : null}
           {view === "Clientes" && onOpenClinical && access.allowed("Prontuário") ? <button type="button" className="lab-create-activity" onClick={() => onOpenClinical(record)}><Heart size={16} />Abrir prontuário</button> : null}
           <button className="danger" onClick={async()=>{if(!window.confirm(`Excluir ${record[1]}?`))return;const key=view === "Clientes"?"gest-clients":view === "Estoque"?"gest-stock-records":view === "Catálogo"?"gest-catalog-records":view === "Documentos"?"gest-document-records":`state:${view}:records`;try{const rows=JSON.parse(appStorage.getItem(key)??"[]");appStorage.setItem(key,JSON.stringify(rows.filter((row:any)=>(Array.isArray(row)?row[0]:row.id)!==(view==="Clientes"?(record[7]??record[0]):record[0]))));await flushStorage();showAppToast("Registro excluído.");onBack();}catch(cause){showAppToast(cause instanceof Error?cause.message:"Não foi possível excluir.");}}}>
             <Trash2 size={17} />
@@ -2863,7 +2904,7 @@ function FullDetailView({
       <section className="v2-metrics detail-metrics client-overview-metrics">
         <Metric
           label="Status atual"
-          value={record[5]}
+          value={view === "Propostas" && converted ? "Convertida" : record[5]}
           detail="registro atualizado"
           tone={
             /Ativo|Paga|Pago|Recebido|Concluída|Normal/.test(record[5])
@@ -2912,6 +2953,17 @@ function FullDetailView({
         </dl>
       </DetailPanel>
       )}
+      {conversionOpen ? (
+        <RecordDialog
+          title={`Converter em venda · ${money(numberValue(record[4]))}`}
+          fields={["Cliente", "Forma de pagamento", "Parcelas"]}
+          initialValues={{ Cliente: originalInputs.Cliente ?? "", "Forma de pagamento": "Pix", Parcelas: "1" }}
+          submitLabel={converting ? "Convertendo…" : "Confirmar conversão"}
+          busy={converting}
+          onClose={() => setConversionOpen(false)}
+          onSave={values => void convertProposal(values)}
+        />
+      ) : null}
       {editOpen ? <div className="v2-record-drawer" onMouseDown={(event) => { if (event.target === event.currentTarget) setEditOpen(false); }}>
         <section className="v2-dialog detail-edit-dialog" role="dialog" aria-modal="true" aria-label={`Editar ${tab.toLowerCase()}`}>
           <header><div><small>{view.toUpperCase()}</small><h2>Editar {tab.toLowerCase()}</h2><p>Atualize os dados deste registro.</p></div><button type="button" className="v2-icon-button" onClick={() => setEditOpen(false)} aria-label="Fechar"><X size={17} /></button></header>
@@ -3327,6 +3379,7 @@ function RecordDialog({
   fields,
   initialValues,
   submitLabel = "Salvar alterações",
+  busy = false,
 }: {
   title: string;
   onClose: () => void;
@@ -3334,6 +3387,7 @@ function RecordDialog({
   fields: string[];
   initialValues?: Record<string, string>;
   submitLabel?: string;
+  busy?: boolean;
 }) {
   const [values, setValues] = useState<Record<string, string>>(initialValues ?? Object.fromEntries(fields.filter(field=>["Data","Desconto (%)","Taxa (%)","Custo direto","Parcelas","Status"].includes(field)).map(field=>[field,field==="Data"?new Date().toLocaleDateString("en-CA"):field==="Parcelas"?"1":field==="Status"?"Ativo":"0"])));
   return (
@@ -3342,11 +3396,12 @@ function RecordDialog({
         className="v2-dialog"
         onSubmit={(e) => {
           e.preventDefault();
+          if (busy) return;
           const formData = new FormData(e.currentTarget);
           onSave({ ...values, ...Object.fromEntries(fields.flatMap(field => { const value = formData.get(field); return typeof value === "string" ? [[field, value]] : []; })) });
         }}
       >
-        <button type="button" className="close" onClick={onClose}>
+        <button type="button" className="close" disabled={busy} onClick={onClose}>
           <X />
         </button>
         <small>CADASTRO</small>
@@ -3364,10 +3419,10 @@ function RecordDialog({
           ))}
         </div>
         <footer>
-          <button type="button" onClick={onClose}>
+          <button type="button" disabled={busy} onClick={onClose}>
             Cancelar
           </button>
-          <button className="v2-primary" type="submit">
+          <button className="v2-primary" type="submit" disabled={busy}>
             {submitLabel}
           </button>
         </footer>
@@ -4672,7 +4727,7 @@ function EnhancedModuleView({ view }: { view: View }) {
             setForm(null);
             if (selected) setSelected(null);
           }}
-          initialValues={view === "Estoque" && form === "edit" && selected ? { "Nome do produto": selected[1], "Tipo": selected[2], "Quantidade": selected[3], "Lote": selected[7], "Validade": selected[8], "Preço unitário": selected[5], "Status": selected[6] } : selected ? readData<Record<string,string>>(`gest-record-inputs-${view}-${selected[0]}`, {"Nome / título":selected[1],"Tipo":selected[2],"Forma de pagamento":selected[2],"Data":selected[3]?.slice(0,10),"Valor":selected[4],"Preço de venda":selected[4],"Status":selected[5]}) : undefined}
+          initialValues={view === "Estoque" && form === "edit" && selected ? { "Nome do produto": selected[1], "Tipo": selected[2], "Quantidade": selected[3], "Lote": selected[7], "Validade": selected[8], "Preço unitário": selected[5], "Status": selected[6] } : selected ? readData<Record<string,string>>(`gest-record-inputs-${view}-${selected[0]}`, {"Nome / título":selected[1],"Tipo":selected[2],"Forma de pagamento":selected[2],"Data":selected[3]?.slice(0,10),"Valor":selected[4],"Preço de venda":selected[4],"Status":selected[5],...readRecordFields(selected)}) : undefined}
           onSave={(values) => {
             if (view === "Estoque") {
               const next = [form === "edit" && selected ? selected[0] : crypto.randomUUID(), values["Nome do produto"] || selected?.[1] || "Novo produto", values["Tipo"] || selected?.[2] || "Produto", values["Quantidade"] || selected?.[3] || "0 unidades", new Date().toISOString(), values["Preço unitário"] || selected?.[5] || "R$ 0,00", values["Status"] || selected?.[6] || "Ativo", values["Lote"] ?? selected?.[7] ?? "", values["Validade"] ?? selected?.[8] ?? ""];
