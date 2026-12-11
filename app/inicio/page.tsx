@@ -3342,7 +3342,8 @@ function RecordDialog({
         className="v2-dialog"
         onSubmit={(e) => {
           e.preventDefault();
-          onSave(values);
+          const formData = new FormData(e.currentTarget);
+          onSave({ ...values, ...Object.fromEntries(fields.flatMap(field => { const value = formData.get(field); return typeof value === "string" ? [[field, value]] : []; })) });
         }}
       >
         <button type="button" className="close" onClick={onClose}>
@@ -3355,9 +3356,9 @@ function RecordDialog({
             <label key={field}>
               {field}
               {field === "Descrição" ? (
-                <textarea required placeholder={`Informe ${field.toLowerCase()}`} value={values[field] ?? ""} onChange={(event) => setValues((current) => ({ ...current, [field]: event.target.value }))} />
+                <textarea name={field} required placeholder={`Informe ${field.toLowerCase()}`} value={values[field] ?? ""} onChange={(event) => setValues((current) => ({ ...current, [field]: event.target.value }))} />
               ) : (
-                <input type={field === "Validade" || field === "Data" ? "date" : "text"} required={!field.includes("opcional") && !["Lote", "Validade"].includes(field)} placeholder={field.includes("Duração") ? "Ex.: 60 minutos" : field} value={values[field] ?? ""} onChange={(event) => setValues((current) => ({ ...current, [field]: event.target.value }))} />
+                <input name={field} type={field === "Validade" || field === "Data" ? "date" : "text"} required={!field.includes("opcional") && !["Lote", "Validade"].includes(field)} placeholder={field.includes("Duração") ? "Ex.: 60 minutos" : field} value={values[field] ?? ""} onChange={(event) => setValues((current) => ({ ...current, [field]: event.target.value }))} />
               )}
             </label>
           ))}
@@ -4674,7 +4675,7 @@ function EnhancedModuleView({ view }: { view: View }) {
           initialValues={view === "Estoque" && form === "edit" && selected ? { "Nome do produto": selected[1], "Tipo": selected[2], "Quantidade": selected[3], "Lote": selected[7], "Validade": selected[8], "Preço unitário": selected[5], "Status": selected[6] } : selected ? readData<Record<string,string>>(`gest-record-inputs-${view}-${selected[0]}`, {"Nome / título":selected[1],"Tipo":selected[2],"Forma de pagamento":selected[2],"Data":selected[3]?.slice(0,10),"Valor":selected[4],"Preço de venda":selected[4],"Status":selected[5]}) : undefined}
           onSave={(values) => {
             if (view === "Estoque") {
-              const next = [form === "edit" && selected ? selected[0] : crypto.randomUUID(), values["Nome do produto"] || selected?.[1] || "Novo produto", values["Tipo"] || selected?.[2] || "Produto", values["Quantidade"] || selected?.[3] || "0 unidades", new Date().toISOString(), values["Preço unitário"] || selected?.[5] || "R$ 0,00", values["Status"] || selected?.[6] || "Ativo", values["Lote"] || selected?.[7] || "", values["Validade"] || selected?.[8] || ""];
+              const next = [form === "edit" && selected ? selected[0] : crypto.randomUUID(), values["Nome do produto"] || selected?.[1] || "Novo produto", values["Tipo"] || selected?.[2] || "Produto", values["Quantidade"] || selected?.[3] || "0 unidades", new Date().toISOString(), values["Preço unitário"] || selected?.[5] || "R$ 0,00", values["Status"] || selected?.[6] || "Ativo", values["Lote"] ?? selected?.[7] ?? "", values["Validade"] ?? selected?.[8] ?? ""];
               next.push("__fields:"+JSON.stringify(values));
               setRecords((current) => { const updated = form === "edit" && selected ? current.map((row) => row[0] === selected[0] ? next : row) : [next, ...current]; appStorage.setItem("gest-stock-records", JSON.stringify(updated.filter((row) => !config.rows.some((sample) => sample[0] === row[0])))); return updated; });
               setForm(null);
