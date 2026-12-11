@@ -3,7 +3,7 @@ import { useBusinessMetrics } from "../../lib/business-metrics";
 import { statusOf,brl } from "../inicio/finance-model";
 import { patientIdForName } from "../../lib/patient-identity";
 import { usePersistentState } from '../../lib/use-persistent-state';
-import { appStorage, isRemoteStorage } from "../../lib/local-store";
+import { appStorage, flushStorage, isRemoteStorage } from "../../lib/local-store";
 import { agendaRecordDate } from "../../lib/operational-data";
 
 import InfoHint from "../inicio/InfoHint";
@@ -518,7 +518,7 @@ function EventTimePicker({ openPicker, setOpenPicker,initialStart="",initialEnd=
 
 type EventDraft = {responsible:string;location:string;note:string;tone:"blue"|"peach"|"green"|"violet";videoUrl:string;eventType:"reuniao"|"consulta"|"compromisso";date:string; startMinutes:number;durationSlots:number; status: TimelineStatus; title: string; priority: "Alta" | "Média" | "Leve"; reminder: string; repeat: string; service: string; client: string; coverageKind: "Particular" | "Plano"; insurer: string; category: string; authorization: string };
 
-function EventCardPreview({ heading = "Adicionar à agenda", initialStatus = "pending", initialTitle = "", initialPriority = "Média", initialReminder = "15 minutos antes", initialRepeat = "Não se repete", initialService = "", initialClient = "", initialCoverageKind = "Particular", initialInsurer = "", initialCategory = "", initialAuthorization = "", initialDate,initialStart,initialEnd,initialResponsible="",initialLocation="",initialNote="",initialTone="blue",initialVideoUrl="",initialEventType="reuniao",onClose, onCancel, onSave, onDelete }: { heading?: string; initialStatus?: TimelineStatus; initialTitle?: string; initialPriority?: "Alta" | "Média" | "Leve"; initialReminder?: string; initialRepeat?: string; initialService?: string; initialClient?: string; initialCoverageKind?: "Particular" | "Plano"; initialInsurer?: string; initialCategory?: string; initialAuthorization?: string;initialDate?:string;initialStart?:string;initialEnd?:string;initialResponsible?:string;initialLocation?:string;initialNote?:string;initialTone?:"blue"|"peach"|"green"|"violet";initialVideoUrl?:string;initialEventType?:"reuniao"|"consulta"|"compromisso"; onClose?: () => void; onCancel?: () => void; onSave?: (draft: EventDraft) => void; onDelete?: () => void }) {
+function EventCardPreview({ heading = "Adicionar à agenda", initialStatus = "pending", initialTitle = "", initialPriority = "Média", initialReminder = "15 minutos antes", initialRepeat = "Não se repete", initialService = "", initialClient = "", initialCoverageKind = "Particular", initialInsurer = "", initialCategory = "", initialAuthorization = "", initialDate,initialStart,initialEnd,initialResponsible="",initialLocation="",initialNote="",initialTone="blue",initialVideoUrl="",initialEventType="reuniao",onClose, onCancel, onSave, onDelete, onReview }: { heading?: string; initialStatus?: TimelineStatus; initialTitle?: string; initialPriority?: "Alta" | "Média" | "Leve"; initialReminder?: string; initialRepeat?: string; initialService?: string; initialClient?: string; initialCoverageKind?: "Particular" | "Plano"; initialInsurer?: string; initialCategory?: string; initialAuthorization?: string;initialDate?:string;initialStart?:string;initialEnd?:string;initialResponsible?:string;initialLocation?:string;initialNote?:string;initialTone?:"blue"|"peach"|"green"|"violet";initialVideoUrl?:string;initialEventType?:"reuniao"|"consulta"|"compromisso"; onClose?: () => void; onCancel?: () => void; onSave?: (draft: EventDraft) => void; onDelete?: () => void; onReview?: () => void }) {
   const [eventStatus,setEventStatus]=useState<TimelineStatus>(initialStatus);
   const [eventDate,setEventDate]=useState(initialDate||new Date().toLocaleDateString("en-CA"));
   const [eventStart,setEventStart]=useState(initialStart||"09:00");
@@ -599,7 +599,7 @@ function EventCardPreview({ heading = "Adicionar à agenda", initialStatus = "pe
         <EventSelect id="reminder" icon={BellRing} label="Lembrete" initial={reminder} placeholder="Selecionar lembrete" options={["15 minutos antes", "30 minutos antes", "1 hora antes", "1 dia antes"]} openPicker={openPicker} setOpenPicker={setOpenPicker} onValueChange={setReminder} />
         <EventSelect editable wide id="service" icon={Sparkles} label="Serviço" initial={service} placeholder="Digitar ou selecionar serviço" options={["Clareamento dental", "Consulta de avaliação", "Limpeza", "Manutenção de aparelho"]} openPicker={openPicker} setOpenPicker={setOpenPicker} onValueChange={setService} />
         <EventSelect editable wide id="location" icon={MapPin} label="Local" initial={location} onValueChange={setLocation} placeholder="Digitar local" options={["Clínica · Sala 2", "Sala de reunião", "Atendimento externo", "Online"]} openPicker={openPicker} setOpenPicker={setOpenPicker} />
-<EventSelect id="status" icon={Check} label="Status" placeholder="A confirmar" initial={eventStatus==="confirmed"?"Confirmado":eventStatus==="canceled"?"Cancelado":"A confirmar"} options={["A confirmar","Confirmado","Cancelado"]} openPicker={openPicker} setOpenPicker={setOpenPicker} onValueChange={v=>setEventStatus(v==="Confirmado"?"confirmed":v==="Cancelado"?"canceled":"pending")}/>
+<EventSelect id="status" icon={Check} label="Status" placeholder="A confirmar" initial={agendaStatusLabels[eventStatus]} options={eventStatus === "completed" ? ["Concluído"] : ["A confirmar","Confirmado","Cancelado"]} openPicker={openPicker} setOpenPicker={setOpenPicker} onValueChange={v=>setEventStatus(v==="Concluído"?"completed":v==="Confirmado"?"confirmed":v==="Cancelado"?"canceled":"pending")}/>
         <EventSelect id="coverage" icon={ShieldCheck} label="Atendimento" initial={coverageKind} placeholder="Particular ou plano" options={["Particular", "Plano"]} openPicker={openPicker} setOpenPicker={setOpenPicker} onValueChange={(value) => setCoverageKind(value as "Particular" | "Plano")} />
         {coverageKind === "Plano" ? <><EventSelect editable id="insurer" icon={ShieldCheck} label="Plano / convênio" initial={insurer} placeholder="Selecionar plano" options={["Unimed", "Bradesco Saúde", "Amil", "SulAmérica", "Outro"]} openPicker={openPicker} setOpenPicker={setOpenPicker} onValueChange={setInsurer} /><label className="lab-event-title">Categoria<input value={category} onChange={(event) => setCategory(event.target.value)} /></label><label className="lab-event-title">Autorização<input value={authorization} onChange={(event) => setAuthorization(event.target.value)} /></label></> : null}
       </div>
@@ -626,6 +626,7 @@ function EventCardPreview({ heading = "Adicionar à agenda", initialStatus = "pe
       <footer>
         <button type="button" onClick={onCancel}>Cancelar</button>
         <button type="button" className="primary" onClick={() => onSave?.({responsible,location,note,videoUrl,eventType,tone:tagColor, date:eventDate,startMinutes:Number(eventStart.slice(0,2))*60+Number(eventStart.slice(3)),durationSlots:Math.max(1,(Number(eventEnd.slice(0,2))*60+Number(eventEnd.slice(3))-Number(eventStart.slice(0,2))*60-Number(eventStart.slice(3)))/15),status:eventStatus, title, priority, reminder, repeat, service, client, coverageKind, insurer, category, authorization })}>Salvar evento</button>
+        {onReview ? <button type="button" onClick={onReview}>Registrar resultado</button> : null}
         {onDelete ? <button type="button" className="danger" onClick={onDelete}>Excluir atividade</button> : null}
       </footer>
     </article>
@@ -674,7 +675,17 @@ function UserMenuPreview() {
 }
 
 type TimelineFilter = "all" | "event" | "task" | "project";
-type TimelineStatus = "confirmed" | "canceled" | "postponed" | "pending";
+type TimelineStatus = "confirmed" | "canceled" | "postponed" | "pending" | "completed" | "missed";
+
+const agendaStatusLabels: Record<TimelineStatus, string> = {
+  confirmed: "Confirmado", canceled: "Cancelado", postponed: "Postergado",
+  pending: "A confirmar", completed: "Concluído", missed: "Não realizado",
+};
+
+function displayedAgendaStatus(event: AgendaEvent): TimelineStatus {
+  if (event.status === "completed" || event.status === "canceled") return event.status;
+  return event.attendanceOutcome ?? event.status ?? "pending";
+}
 type TimelineItem = {
   id: number;
   time: string;
@@ -686,6 +697,7 @@ type TimelineItem = {
   status: TimelineStatus;
   patientName?: string;
   patientId?: string;
+  coverage?: { kind: "Particular" | "Plano"; insurer: string; category: string; authorization: string };
 };
 
 const timelineItems: TimelineItem[] = [
@@ -727,14 +739,14 @@ const timelineItemsByDay: Record<number, TimelineItem[]> = {
   ],
 };
 
-export function TimelinePreview({ onOpenAgenda, onOpenClinical, dayOffset=0, appointmentsOnly=false }: { dayOffset?:number; appointmentsOnly?:boolean; onOpenAgenda?: () => void; onOpenClinical?: (event: { id: string; patientId?: string; patientName: string; service: string; coverage: { kind: "Particular"; insurer: string; category: string; authorization: string } }) => void } = {}) {
+export function TimelinePreview({ onOpenAgenda, onOpenClinical, dayOffset=0, appointmentsOnly=false }: { dayOffset?:number; appointmentsOnly?:boolean; onOpenAgenda?: () => void; onOpenClinical?: (event: { id: string; patientId?: string; patientName: string; service: string; coverage: { kind: "Particular" | "Plano"; insurer: string; category: string; authorization: string } }) => void } = {}) {
   const [filter, setFilter] = useState<TimelineFilter>("all");
   const [selectedOffset, setSelectedOffset] = useState(dayOffset);
   const today = new Date();
   const selectedDate = new Date(today.getFullYear(), today.getMonth(), today.getDate() + selectedOffset);
   const [agendaItems] = usePersistentState<AgendaEvent[]>('gest-agenda-events',initialAgendaEvents,[]);
   const monday = new Date(today.getFullYear(),today.getMonth(),today.getDate()-((today.getDay()+6)%7));
-  const selectedItems: TimelineItem[] = agendaItems.filter(event=>{const date=event.date ? new Date(event.date+"T12:00:00") : new Date(monday);if(!event.date)date.setDate(monday.getDate()+event.column-2);return date.toDateString()===selectedDate.toDateString();}).map(event=>({id:event.id,time:agendaTime(event.startMinutes),title:event.title,detail:event.person,patientName:event.client,patientId:event.patientId,service:event.service,type:"event",state:"next",status:event.status??"pending"}));
+  const selectedItems: TimelineItem[] = agendaItems.filter(event=>{const date=event.date ? new Date(event.date+"T12:00:00") : new Date(monday);if(!event.date)date.setDate(monday.getDate()+event.column-2);return date.toDateString()===selectedDate.toDateString();}).map(event=>({id:event.id,time:agendaTime(event.startMinutes),title:event.title,detail:event.person,patientName:event.client,patientId:event.patientId,service:event.service,coverage:{kind:event.coverageKind ?? "Particular",insurer:event.insurer ?? "",category:event.category ?? "",authorization:event.authorization ?? ""},type:"event",state:displayedAgendaStatus(event)==="completed"?"done":"next",status:displayedAgendaStatus(event)}));
   const filteredItems = appointmentsOnly?selectedItems.filter(item=>item.type==="event"&&item.patientName):selectedItems;
   const visibleItems = filter === "all" ? filteredItems : filteredItems.filter((item) => item.type === filter);
   const days = Array.from({ length: 7 }, (_, index) => {
@@ -792,8 +804,8 @@ export function TimelinePreview({ onOpenAgenda, onOpenClinical, dayOffset=0, app
               <small>{item.service}</small>
             </div>
             <div className="lab-timeline-actions">
-              {item.status !== "canceled" && onOpenClinical ? <button type="button" className="lab-timeline-clinical" aria-label={`Abrir atendimento de ${item.patientName}`} onClick={() => {if(!item.patientName){window.dispatchEvent(new CustomEvent("gest-app-toast",{detail:"Vincule um paciente a este evento na Agenda para abrir o atendimento."}));onOpenAgenda?.();return;}onOpenClinical({ id: String(item.id), patientName: item.patientName, patientId: item.patientId, service: item.service, coverage: { kind: "Particular", insurer: "", category: "", authorization: "" } });}}><HeartPulse size={15} />Atendimento</button> : null}
-              <em className={`status-${item.status}`}>{item.status === "confirmed" ? "Confirmado" : item.status === "canceled" ? "Cancelado" : item.status === "pending" ? "A confirmar" : "Postergado"}</em>
+              {item.status !== "canceled" && onOpenClinical ? <button type="button" className="lab-timeline-clinical" aria-label={`Abrir atendimento de ${item.patientName}`} onClick={() => {if(!item.patientName){window.dispatchEvent(new CustomEvent("gest-app-toast",{detail:"Vincule um paciente a este evento na Agenda para abrir o atendimento."}));onOpenAgenda?.();return;}onOpenClinical({ id: String(item.id), patientName: item.patientName, patientId: item.patientId, service: item.service, coverage: item.coverage ?? { kind: "Particular", insurer: "", category: "", authorization: "" } });}}><HeartPulse size={15} />Atendimento</button> : null}
+              <em className={`status-${item.status === "completed" ? "confirmed" : item.status}`}>{agendaStatusLabels[item.status]}</em>
             </div>
           </article>
         ))}
@@ -805,6 +817,8 @@ export function TimelinePreview({ onOpenAgenda, onOpenClinical, dayOffset=0, app
 
 type AgendaEvent = {
   status?: TimelineStatus;
+  attendanceOutcome?: "completed" | "missed";
+  attendanceReview?: object;
   id: number;
   column: number;
   date?: string;
@@ -850,13 +864,13 @@ export function AgendaPreview({ onOpenClinical }: { onOpenClinical?: (event: { i
   const [miniMonthOffset, setMiniMonthOffset] = useState(0);
   const [weekOffset, setWeekOffset] = useState(0);
   const [events, setEvents] = usePersistentState<AgendaEvent[]>('gest-agenda-events', initialAgendaEvents, []);
-  const [completedEvents, setCompletedEvents] = useState<Set<number>>(() => new Set());
+  const [savingOutcome, setSavingOutcome] = useState(false);
   const [editingEvent, setEditingEvent] = useState<AgendaEvent | null>(null);
   const [creatingEvent, setCreatingEvent] = useState(false);
-  const [completedPriorities, setCompletedPriorities] = useState<Set<number>>(() => new Set());
+
   const [otherCalendarsOpen, setOtherCalendarsOpen] = useState(false);
   const [currentMinutes, setCurrentMinutes] = useState(12 * 60);
-  const [reviewOpen, setReviewOpen] = useState(false);
+  const [reviewEvent, setReviewEvent] = useState<AgendaEvent | null>(null);
   const [reviewOutcome, setReviewOutcome] = useState<"pending" | "completed" | "missed">("pending");
   const [reviewMissReason, setReviewMissReason] = useState("");
   const [reviewServices, setReviewServices] = useState<string[]>(["Clareamento dental"]);
@@ -896,7 +910,7 @@ export function AgendaPreview({ onOpenClinical }: { onOpenClinical?: (event: { i
   const visibleDays = view === "day" ? [agendaWeek.find((day) => day.today) ?? agendaWeek[0]] : agendaWeek;
   const weekEvents=events.filter(event=>{const date=new Date(agendaRecordDate(event)+"T12:00:00");return agendaWeek.some(day=>day.year===date.getFullYear()&&day.month===date.getMonth()&&day.date===date.getDate());}).map(event=>({...event,column:agendaWeek.findIndex(day=>new Date(day.year,day.month,day.date).toLocaleDateString("en-CA")===agendaRecordDate(event))+2}));
   const visibleEvents = view === "day" ? weekEvents.filter(event=>event.column===agendaWeek.findIndex(day=>day.date===visibleDays[0].date&&day.month===visibleDays[0].month)+2) : weekEvents;
-  const priorityEvents = events.filter((event) => event.priority === "Alta" && !completedPriorities.has(event.id));
+  const priorityEvents = events.filter((event) => event.priority === "Alta" && ["pending", "confirmed", "postponed"].includes(displayedAgendaStatus(event)));
   const monthEventCounts = events.reduce<Record<number, number>>((counts, event) => {
     const date=new Date(agendaRecordDate(event)+"T12:00:00");if(date.getFullYear()!==miniDate.getFullYear()||date.getMonth()!==miniDate.getMonth())return counts;const day=date.getDate();
     counts[day] = (counts[day] ?? 0) + 1;
@@ -914,34 +928,47 @@ export function AgendaPreview({ onOpenClinical }: { onOpenClinical?: (event: { i
     return () => globalThis.clearInterval(timer);
   }, []);
 
-  useEffect(() => {
+  function openAttendanceReview(event: AgendaEvent) {
+    setReviewEvent(event);
+    setReviewOutcome("pending");
+    setReviewMissReason("");
+    setReviewServices(event.service ? [event.service] : []);
+    setReviewProducts("");
+    setReviewCustomService("");
+    setReviewAddingService(false);
+    setReviewCoverage(event.coverageKind ?? "Particular");
+    setReviewInsurer(event.insurer ?? "");
+    setReviewCategory(event.category ?? "");
+    setReviewAuthorization(event.authorization ?? "");
+    setReviewResponsible(event.responsible === "Sem responsável" ? "" : event.responsible);
+    setReviewResponsibleConfirmed(false);
+    setReviewHasThirdParty("Não");
+    setReviewThirdParty("");
+    setReviewThirdPartyRole("");
+    setReviewTotal("");
+    setReviewInstallments("1x");
+    setReviewCustomInstallments("");
+    setReviewPaymentMethod("Pix");
+    setReviewCardBrand("");
+    setReviewReturnAmount("");
+    setReviewReturnUnit("dias");
+  }
+
+  async function saveAttendanceOutcome(id: number, outcome?: "completed" | "missed", review?: object) {
+    if (savingOutcome) return;
+    setSavingOutcome(true);
     try {
-      const saved = JSON.parse(appStorage.getItem("gest-agenda-event-review") || "null") as { outcome?: "completed" | "missed"; coverage?: {kind?:string;insurer?:string;category?:string;authorization?:string}; responsible?: {name?:string;confirmed?:boolean}; thirdParty?: {name?:string;role?:string} | null } | null;
-      if (saved?.coverage) {
-        setReviewCoverage(saved.coverage.kind === "Plano" ? "Plano" : "Particular");
-        setReviewInsurer(typeof saved.coverage.insurer === "string" ? saved.coverage.insurer : "");
-        setReviewCategory(typeof saved.coverage.category === "string" ? saved.coverage.category : "");
-        setReviewAuthorization(typeof saved.coverage.authorization === "string" ? saved.coverage.authorization : "");
-      }
-      if (saved?.responsible) {
-        setReviewResponsible(typeof saved.responsible.name === "string" ? saved.responsible.name : "");
-        setReviewResponsibleConfirmed(saved.responsible.confirmed === true);
-      }
-      if (saved?.thirdParty) {
-        setReviewHasThirdParty("Sim");
-        setReviewThirdParty(typeof saved.thirdParty.name === "string" ? saved.thirdParty.name : "");
-        setReviewThirdPartyRole(typeof saved.thirdParty.role === "string" ? saved.thirdParty.role : "");
-      }
-      if (saved?.outcome === "completed" || saved?.outcome === "missed") {
-        setReviewOutcome(saved.outcome);
-        if (saved.outcome === "completed") setCompletedEvents((current) => new Set(current).add(1));
-      } else {
-        setReviewOpen(true);
-      }
+      setEvents(current => current.map(item => item.id === id && item.status !== "completed" && item.status !== "canceled"
+        ? { ...item, attendanceOutcome: outcome, attendanceReview: review }
+        : item));
+      await flushStorage();
+      setReviewEvent(null);
     } catch {
-      setReviewOpen(true);
+      announceAppAction("Não foi possível salvar o resultado da atividade. Recarregue a agenda antes de tentar novamente.");
+    } finally {
+      setSavingOutcome(false);
     }
-  }, []);
+  }
 
   useEffect(() => {
     if (view === "month" || weekOffset !== 0 || !boardRef.current) return;
@@ -1019,7 +1046,7 @@ export function AgendaPreview({ onOpenClinical }: { onOpenClinical?: (event: { i
               <strong>{event.title}</strong>
               <p>{agendaTime(event.startMinutes)} · {event.client}</p>
               <small className="lab-priority-service">{event.service}</small>
-              <footer><span className="lab-priority-avatar">{event.initials}</span><button type="button" onClick={() => { setCompletedPriorities((current) => new Set(current).add(event.id)); announceAppAction("Atividade finalizada com sucesso."); }}><Check size={15} /> Concluir</button></footer>
+              <footer><span className="lab-priority-avatar">{event.initials}</span><button type="button" onClick={() => { openAttendanceReview(event); }}><Check size={15} /> Concluir</button></footer>
             </article>
           ))}
           {priorityEvents.length === 0 ? <div className="lab-priority-empty"><Check size={16} /> Prioridades concluídas</div> : null}
@@ -1082,33 +1109,32 @@ export function AgendaPreview({ onOpenClinical }: { onOpenClinical?: (event: { i
                 {weekOffset === 0 && (view === "day" || agendaWeek.some((day) => day.today)) ? <div className="lab-agenda-today-column" style={{ gridColumn: view === "day" ? 2 : agendaWeek.findIndex((day) => day.today) + 2, gridRow: "1 / -1" }} /> : null}
                 {weekOffset === 0 ? <div className="lab-agenda-now-line" style={{ top: currentTop }}><span>{currentLabel}</span><i /></div> : null}
                 {visibleEvents.map((event) => {
+                  const status = displayedAgendaStatus(event);
+                  const isComplete = status === "completed";
+                  const canChangeOutcome = event.status !== "completed" && event.status !== "canceled";
                   const eventColumn = view === "day" ? 2 : event.column;
                   const eventTime = `${agendaTime(event.startMinutes)} – ${agendaTime(event.startMinutes + event.durationSlots * 15)}`;
                   return (
-                    <article key={event.id} className={`tone-${event.tone} ${event.durationSlots < 5 ? "is-compact" : ""} ${completedEvents.has(event.id) ? "is-complete" : ""}`} style={{ gridColumn: `${eventColumn} / span ${view === "day" ? 1 : event.daySpan}`, gridRow: `${Math.floor(event.startMinutes / 15) + 1} / span ${event.durationSlots}` }} onDoubleClick={() => setEditingEvent(event)}>
+                    <article key={event.id} className={`tone-${event.tone} ${event.durationSlots < 5 ? "is-compact" : ""} ${isComplete ? "is-complete" : ""}`} style={{ gridColumn: `${eventColumn} / span ${view === "day" ? 1 : event.daySpan}`, gridRow: `${Math.floor(event.startMinutes / 15) + 1} / span ${event.durationSlots}` }} onDoubleClick={() => setEditingEvent(event)}>
                       <button
                         type="button"
                         className="lab-agenda-event-check"
-                        aria-label={completedEvents.has(event.id) ? `Marcar ${event.title} como pendente` : `Marcar ${event.title} como concluído`}
-                        aria-pressed={completedEvents.has(event.id)}
+                        aria-label={isComplete ? `Marcar ${event.title} como pendente` : `Marcar ${event.title} como concluído`}
+                        aria-pressed={isComplete}
+                        disabled={!canChangeOutcome || savingOutcome}
                         onClick={(pointerEvent) => {
                           pointerEvent.stopPropagation();
-                          setCompletedEvents((current) => {
-                            const next = new Set(current);
-                            if (next.has(event.id)) next.delete(event.id);
-                            else next.add(event.id);
-                            return next;
-                          });
+                          void saveAttendanceOutcome(event.id, isComplete ? undefined : "completed");
                         }}
                         onDoubleClick={(pointerEvent) => pointerEvent.stopPropagation()}
                       >
-                        {completedEvents.has(event.id) ? <Check size={9} strokeWidth={2.6} /> : null}
+                        {isComplete ? <Check size={9} strokeWidth={2.6} /> : null}
                       </button>
                       <footer className="agenda-patient-heading"><i>{event.initials}</i><strong>{event.client || event.person}</strong></footer>
                       <span className="agenda-service-label">{event.service}</span>
                       <span><Clock3 size={12} /> {eventTime}</span>
                       <small className="agenda-event-kind">{event.title}</small>
-                      <em className={`agenda-status-badge status-${event.status??"postponed"}`}>{event.status==="confirmed"?"Confirmado":event.status==="canceled"?"Cancelado":"A confirmar"}</em>
+                      <em className={`agenda-status-badge status-${status === "completed" ? "confirmed" : status}`}>{agendaStatusLabels[status]}</em>
                       {onOpenClinical ? <button type="button" className="agenda-clinical-open" aria-label={`Abrir atendimento de ${event.client}`} title="Abrir atendimento" onClick={(pointerEvent) => { pointerEvent.stopPropagation(); onOpenClinical({ id: String(event.id), patientName: event.client, patientId: event.patientId, service: event.service, coverage: { kind: event.coverageKind ?? "Particular", insurer: event.insurer ?? "", category: event.category ?? "", authorization: event.authorization ?? "" } }); }}><HeartPulse size={16} /></button> : null}
                       <div className="lab-agenda-event-tooltip">
                         <strong>{event.title}</strong>
@@ -1130,11 +1156,19 @@ export function AgendaPreview({ onOpenClinical }: { onOpenClinical?: (event: { i
           )}
         </div>
       </div>
-      {reviewOpen ? (
-        <div className="lab-agenda-modal" role="dialog" aria-modal="true" aria-label="Confirmar atividade realizada" onClick={() => setReviewOpen(false)}>
-          <form className="agenda-confirm-card" onClick={(event) => event.stopPropagation()} onSubmit={(event) => { event.preventDefault(); if (reviewOutcome === "pending" || (reviewOutcome === "missed" && !reviewMissReason)) return; if (reviewOutcome === "completed" && (!reviewResponsible.trim() || !reviewResponsibleConfirmed || (reviewCoverage === "Plano" && !reviewInsurer.trim()) || (reviewHasThirdParty === "Sim" && (!reviewThirdParty.trim() || !reviewThirdPartyRole.trim())))) { announceAppAction("Preencha e confirme o responsável, o plano e os terceiros quando aplicáveis."); return; } if (reviewOutcome === "completed") setCompletedEvents((current) => new Set(current).add(1)); try { appStorage.setItem("gest-agenda-event-review", JSON.stringify({ outcome: reviewOutcome, missedReason: reviewOutcome === "missed" ? reviewMissReason : null, services: reviewServices, products: reviewProducts, coverage: { kind: reviewCoverage, insurer: reviewCoverage === "Plano" ? reviewInsurer : "", category: reviewCoverage === "Plano" ? reviewCategory : "", authorization: reviewCoverage === "Plano" ? reviewAuthorization : "" }, responsible: { name: reviewResponsible.trim(), confirmed: reviewResponsibleConfirmed }, thirdParty: reviewHasThirdParty === "Sim" ? { name: reviewThirdParty.trim(), role: reviewThirdPartyRole.trim() } : null, total: reviewTotal, installments: reviewInstallments === "+ Personalizar" ? `${reviewCustomInstallments || "1"}x` : reviewInstallments, paymentMethod: reviewPaymentMethod, cardBrand: reviewCardBrand, returnAmount: reviewReturnAmount, returnUnit: reviewReturnUnit, savedAt: new Date().toISOString() })); } catch { /* The visible agenda remains usable if browser storage is unavailable. */ } announceAppAction(reviewOutcome === "completed" ? "Resultado do evento salvo com sucesso." : "Motivo do evento não realizado salvo com sucesso."); setReviewOpen(false); }}>
-            <header className="agenda-confirm-head"><div><h2>O evento aconteceu?</h2><p>Registre o resultado para atualizar a agenda e os próximos retornos.</p></div><button type="button" aria-label="Fechar" onClick={() => setReviewOpen(false)}><X size={18} /></button></header>
-            <section className="agenda-confirm-summary"><span><CalendarClock size={18} /></span><div><strong>Reunião comercial</strong><small>Ana Martins · Hoje, 09:00 · Clareamento dental</small></div></section>
+      {reviewEvent ? (
+        <div className="lab-agenda-modal" role="dialog" aria-modal="true" aria-label="Confirmar atividade realizada" onClick={() => setReviewEvent(null)}>
+          <form className="agenda-confirm-card" onClick={(event) => event.stopPropagation()} onSubmit={(event) => {
+            event.preventDefault();
+            if (reviewOutcome === "pending" || (reviewOutcome === "missed" && !reviewMissReason)) return;
+            if (reviewOutcome === "completed" && (!reviewResponsible.trim() || !reviewResponsibleConfirmed || (reviewCoverage === "Plano" && !reviewInsurer.trim()) || (reviewHasThirdParty === "Sim" && (!reviewThirdParty.trim() || !reviewThirdPartyRole.trim())))) {
+              announceAppAction("Preencha e confirme o responsável, o plano e os terceiros quando aplicáveis.");
+              return;
+            }
+            void saveAttendanceOutcome(reviewEvent.id, reviewOutcome, { outcome: reviewOutcome, missedReason: reviewOutcome === "missed" ? reviewMissReason : null, services: reviewServices, products: reviewProducts, coverage: { kind: reviewCoverage, insurer: reviewCoverage === "Plano" ? reviewInsurer : "", category: reviewCoverage === "Plano" ? reviewCategory : "", authorization: reviewCoverage === "Plano" ? reviewAuthorization : "" }, responsible: { name: reviewResponsible.trim(), confirmed: reviewResponsibleConfirmed }, thirdParty: reviewHasThirdParty === "Sim" ? { name: reviewThirdParty.trim(), role: reviewThirdPartyRole.trim() } : null, total: reviewTotal, installments: reviewInstallments === "+ Personalizar" ? `${reviewCustomInstallments || "1"}x` : reviewInstallments, paymentMethod: reviewPaymentMethod, cardBrand: reviewCardBrand, returnAmount: reviewReturnAmount, returnUnit: reviewReturnUnit, savedAt: new Date().toISOString() });
+          }}>
+            <header className="agenda-confirm-head"><div><h2>O evento aconteceu?</h2><p>Registre o resultado da atividade na agenda.</p></div><button type="button" aria-label="Fechar" onClick={() => setReviewEvent(null)}><X size={18} /></button></header>
+            <section className="agenda-confirm-summary"><span><CalendarClock size={18} /></span><div><strong>{reviewEvent.title}</strong><small>{reviewEvent.client} · {agendaTime(reviewEvent.startMinutes)} · {reviewEvent.service}</small></div></section>
             <div className="agenda-confirm-choice" role="group" aria-label="Resultado da atividade"><button type="button" className={reviewOutcome === "completed" ? "active" : ""} onClick={() => setReviewOutcome("completed")}><Check size={17} />Sim, aconteceu</button><button type="button" className={reviewOutcome === "missed" ? "active missed" : ""} onClick={() => setReviewOutcome("missed")}><X size={17} />Não aconteceu</button></div>
             {reviewOutcome === "completed" ? <section className="agenda-confirm-body">
               <div className="agenda-confirm-services"><header><strong>Serviços prestados:</strong></header><div>{["Clareamento dental", "Consulta de avaliação", "Limpeza", "Consulta de retorno", ...reviewServices.filter((service) => !["Clareamento dental", "Consulta de avaliação", "Limpeza", "Consulta de retorno"].includes(service))].map((service) => <button type="button" key={service} className={reviewServices.includes(service) ? "active" : ""} onClick={() => setReviewServices((current) => current.includes(service) ? current.filter((item) => item !== service) : [...current, service])}>{reviewServices.includes(service) ? <Check size={14} /> : <Plus size={14} />}{service}</button>)}<button type="button" className="agenda-confirm-add-service" onClick={() => setReviewAddingService(true)}><Plus size={14} />Adicionar serviço</button></div>{reviewAddingService ? <div className="agenda-confirm-custom-service"><input autoFocus value={reviewCustomService} onChange={(event) => setReviewCustomService(event.target.value)} placeholder="Nome do serviço" onKeyDown={(event) => { if (event.key === "Enter") { event.preventDefault(); const service = reviewCustomService.trim(); if (service) setReviewServices((current) => current.includes(service) ? current : [...current, service]); setReviewCustomService(""); setReviewAddingService(false); } }} /><button type="button" onClick={() => { const service = reviewCustomService.trim(); if (service) setReviewServices((current) => current.includes(service) ? current : [...current, service]); setReviewCustomService(""); setReviewAddingService(false); }}>Adicionar</button></div> : null}</div>
@@ -1150,13 +1184,13 @@ export function AgendaPreview({ onOpenClinical }: { onOpenClinical?: (event: { i
               <p className="agenda-confirm-help"><Clock3 size={15} />O prazo de retorno aparecerá automaticamente na lista de próximos retornos do Atendimento.</p>
             </section> : null}
             {reviewOutcome === "missed" ? <section className="agenda-confirm-missed"><div className="agenda-confirm-missed-heading"><TriangleAlert size={18} /><div><strong>Por que não aconteceu?</strong><p>Selecione o motivo para registrar o resultado.</p></div></div><div className="agenda-confirm-reasons" role="group" aria-label="Motivo da atividade não realizada">{["Cliente faltou", "Cliente desmarcou", "Foi postergado", "Foi remarcado", "Outro motivo"].map((reason) => <button type="button" key={reason} className={reviewMissReason === reason ? "active" : ""} aria-pressed={reviewMissReason === reason} onClick={() => setReviewMissReason(reason)}>{reason}</button>)}</div></section> : null}
-            <footer className="agenda-confirm-actions"><button type="button" onClick={() => setReviewOpen(false)}>Decidir depois</button><button type="submit" className="primary" disabled={reviewOutcome === "pending" || (reviewOutcome === "missed" && !reviewMissReason)}>Confirmar e atualizar</button></footer>
+            <footer className="agenda-confirm-actions"><button type="button" onClick={() => setReviewEvent(null)}>Decidir depois</button><button type="submit" className="primary" disabled={savingOutcome || reviewOutcome === "pending" || (reviewOutcome === "missed" && !reviewMissReason)}>Confirmar e atualizar</button></footer>
           </form>
         </div>
       ) : null}
       {editingEvent || creatingEvent ? (
         <div className="lab-agenda-modal" role="dialog" aria-modal="true" aria-label={editingEvent ? "Editar atividade" : "Adicionar à agenda"} onClick={closeEventModal}>
-          <div onClick={(event) => event.stopPropagation()}><EventCardPreview heading={editingEvent ? "Editar atividade" : "Adicionar à agenda"} initialResponsible={editingEvent?.responsible} initialLocation={editingEvent?.location} initialNote={editingEvent?.note} initialTone={editingEvent?.tone === "rose" ? "peach" : editingEvent?.tone} initialVideoUrl={editingEvent?.videoUrl} initialEventType={editingEvent?.eventType} initialDate={editingEvent?.date} initialStart={editingEvent?agendaTime(editingEvent.startMinutes):undefined} initialEnd={editingEvent?agendaTime(editingEvent.startMinutes+editingEvent.durationSlots*15):undefined} initialStatus={editingEvent?.status} initialTitle={editingEvent?.title ?? ""} initialPriority={editingEvent?.priority} initialReminder={editingEvent?.reminder} initialRepeat={editingEvent?.repeat} initialService={editingEvent?.service} initialClient={editingEvent?.client} initialCoverageKind={editingEvent?.coverageKind} initialInsurer={editingEvent?.insurer} initialCategory={editingEvent?.category} initialAuthorization={editingEvent?.authorization} onClose={closeEventModal} onCancel={closeEventModal} onSave={saveEvent} onDelete={editingEvent ? () => { setEvents((current) => current.filter((item) => item.id !== editingEvent.id)); announceAppAction("Atividade excluída com sucesso."); closeEventModal(); } : undefined} /></div>
+          <div onClick={(event) => event.stopPropagation()}><EventCardPreview heading={editingEvent ? "Editar atividade" : "Adicionar à agenda"} initialResponsible={editingEvent?.responsible} initialLocation={editingEvent?.location} initialNote={editingEvent?.note} initialTone={editingEvent?.tone === "rose" ? "peach" : editingEvent?.tone} initialVideoUrl={editingEvent?.videoUrl} initialEventType={editingEvent?.eventType} initialDate={editingEvent?.date} initialStart={editingEvent?agendaTime(editingEvent.startMinutes):undefined} initialEnd={editingEvent?agendaTime(editingEvent.startMinutes+editingEvent.durationSlots*15):undefined} initialStatus={editingEvent?.status} initialTitle={editingEvent?.title ?? ""} initialPriority={editingEvent?.priority} initialReminder={editingEvent?.reminder} initialRepeat={editingEvent?.repeat} initialService={editingEvent?.service} initialClient={editingEvent?.client} initialCoverageKind={editingEvent?.coverageKind} initialInsurer={editingEvent?.insurer} initialCategory={editingEvent?.category} initialAuthorization={editingEvent?.authorization} onClose={closeEventModal} onCancel={closeEventModal} onSave={saveEvent} onReview={editingEvent && !["completed", "canceled"].includes(editingEvent.status ?? "") ? () => { const event = editingEvent; closeEventModal(); openAttendanceReview(event); } : undefined} onDelete={editingEvent && editingEvent.status !== "completed" ? () => { setEvents((current) => current.filter((item) => item.id !== editingEvent.id)); announceAppAction("Atividade excluída com sucesso."); closeEventModal(); } : undefined} /></div>
         </div>
       ) : null}
     </section>
