@@ -22,7 +22,7 @@ export function businessStorage(businessId: string) {
     async write(state_key, module, value, version) {
       let storedValue = value;
       if (value !== null && value.includes('data:')) {
-        try { storedValue = JSON.stringify(await storeFiles(JSON.parse(value),businessId,module)); }
+        try { storedValue = JSON.stringify(await storeFiles(JSON.parse(value),businessId,state_key.startsWith("gest-client-documents-") ? "clinical" : module)); }
         catch (error) { if (!(error instanceof SyntaxError)) throw error; }
       }
       const { data, error } = await db.rpc('write_business_state',{business:businessId,state_key,value:storedValue,expected_version:version});
