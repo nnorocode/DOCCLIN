@@ -27,6 +27,7 @@
 .finance-experience .finance-area-list>header { padding:0 0 16px; border-bottom:1px solid #edf1f4; }
 .finance-experience .finance-area-list>div { padding:14px 0; }
 .finance-experience .finance-status { padding:5px 10px; font-size:12px; border-radius:16px; }
+.gest-redesign .v2-content:has(.finance-modal-backdrop) { z-index:1201; }
 .finance-experience .finance-dialog { box-sizing:border-box; max-height:100%; border-radius:24px; color:var(--finance-text); }
 .finance-experience .finance-dialog>footer { display:flex; gap:10px; padding-top:20px; }
 .finance-experience .finance-closing-hero p { margin:8px 0 0; font-size:13px; color:var(--finance-muted); }
