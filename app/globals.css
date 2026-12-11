@@ -2417,6 +2417,16 @@ button {
 .v2-detail-head > div:last-child button:first-child:not(.proposal-convert-button) {
   display: none;
 }
+@media (max-width: 680px) {
+  .module-detail-page .v2-detail-head:has(.proposal-convert-button) {
+    flex-wrap: wrap;
+  }
+  .module-detail-page .v2-detail-head > div:last-child:has(.proposal-convert-button) {
+    flex-wrap: wrap;
+    margin-left: 0;
+    max-width: 100%;
+  }
+}
 .v2-agenda-tools > button:first-of-type {
   display: none;
 }
