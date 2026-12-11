@@ -5,7 +5,7 @@ import DataChartContainer from "./DataChartContainer";
 import "./finance-modern.css";
 import "./finance-table-layout.css";
 import { chartTooltipStyle } from "./chart-presentation";
-import { appStorage } from "../../lib/local-store";
+import { appStorage, flushStorage, refreshStorage } from "../../lib/local-store";
 import { useStoredData, monthRanges, availableCash } from "../../lib/operational-data";
 import FinanceRegisters from "./FinanceRegisters";
 import FinanceMetric from "./FinanceMetric";
@@ -397,7 +397,7 @@ export default function FinanceExperience() {
   const flash = (message: string) => window.dispatchEvent(new CustomEvent("gest-app-toast", { detail: message }));
   const save = async (transaction: FinanceTransaction) => { if (remote) { try { await ledger.save(transaction); setDialog(null); flash("Transação salva e indicadores atualizados."); } catch (cause) { flash(cause instanceof Error ? cause.message : "Falha ao salvar transação."); } return; } if (transaction.source === "clinical") { flash("Edite o atendimento no prontuário."); setDialog(null); return; } setTransactions((current) => current.some((item) => item.id === transaction.id) ? current.map((item) => item.id === transaction.id ? transaction : item) : [transaction, ...current]); setDialog(null); flash("Transação salva e indicadores atualizados."); };
   const updateInstallment = async (transactionId: string, installmentId: string, action: "settle" | "cancel" | "reopen") => {
-    if (remote) { try { await ledger.settle(transactionId, installmentId, action); flash(action === "settle" ? "Parcela liquidada com sucesso." : "Parcela atualizada."); } catch (cause) { flash(cause instanceof Error ? cause.message : "Falha ao salvar pagamento."); } return; }
+    if (remote) { try { await flushStorage(); await ledger.settle(transactionId, installmentId, action); if (action !== "settle") await refreshStorage(); flash(action === "settle" ? "Parcela liquidada com sucesso." : "Parcela atualizada."); } catch (cause) { flash(cause instanceof Error ? cause.message : "Falha ao salvar pagamento."); } return; }
     const linkedTransaction=transactions.find(row=>row.id===transactionId);
     if (linkedTransaction?.source==="clinical") {
       if (!access.member || !access.allowed("Prontuário")) { flash("Sem acesso ao prontuário."); return; }

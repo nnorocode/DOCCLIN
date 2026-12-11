@@ -25,7 +25,7 @@ export function BusinessMetricsProvider({children}:{children:ReactNode}){
   const collections:Record<string,any[]>={clientes:clients,estoque:stock,'catálogo':readCollection('gest-catalog-records'),agenda:readCollection('gest-agenda-events'),crm:readCollection('state:CRM:leads'),vendas:readCollection('state:Vendas:records'),'manutenção':readCollection('state:Manutenção:records'),atendimento:readCollection('state:Atendimento:conversations'),compras:readCollection('gest-purchase-watchlist'),equipe:access.members.filter(member=>member.active)};
   const values=(label:string)=>months.map((month,index)=>{
    const text=label.toLocaleLowerCase('pt-BR'),s=summary(index);
-   if(text.startsWith('financeiro')){if(/receita|faturamento/.test(text))return s.grossCents/100;if(text.includes('lucro'))return s.profitCents/100;return (s.expensesCents+s.directCostsCents+s.feesCents+s.taxesCents)/100;}
+   if(text.startsWith('financeiro')){if(text.includes('receita'))return summarize(transactions, month, 'cash').receivedCents/100;if(text.includes('faturamento'))return s.grossCents/100;if(text.includes('lucro'))return s.profitCents/100;return (s.expensesCents+s.directCostsCents+s.feesCents+s.taxesCents)/100;}
    const group=Object.keys(collections).find(key=>text.startsWith(key));if(!group)return 0;
    if(/bom preço|economia|faixa etária|sexo|horas trabalhadas|atrasos/.test(text))return 0;
    const rows=collections[group].filter(row=>{const date=String(fieldDate(row)).slice(0,10);return date ? date>=month.start&&date<=month.end:index===months.length-1;});

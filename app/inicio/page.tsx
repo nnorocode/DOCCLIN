@@ -3466,6 +3466,8 @@ function reportDisplayLabel(label: string, category: string) {
 }
 
 function ReportsView() {
+  const metrics = useBusinessMetrics();
+  const reportValues = isRemoteStorage() ? metrics.values : indicatorSeries;
   useDataRevision();
   const [period, setPeriod] = useStoredData("gest-report-period", "6 meses");
   const [primaryMode, setPrimaryMode] = useStoredData<ChartMode>("gest-report-primary-mode", "Padrão");
@@ -3529,7 +3531,7 @@ function ReportsView() {
   const chartLabels: Record<string, string> = { principal: "Comparativo de indicadores", colunas: "Receita, despesas e lucro", servicos: "Quantidade por serviço", origem: "Origem da receita", agenda: "Agenda, clientes e CRM", ...Object.fromEntries(chartOrder.filter((key) => key.startsWith("extra:")).map((key) => [key, key.slice(6)])) };
   const moveChart = (target: string) => { if (!draggedChart || draggedChart === target) return; const next = [...chartOrder]; next.splice(next.indexOf(target), 0, ...next.splice(next.indexOf(draggedChart), 1)); setChartOrder(next); setDraggedChart(null); };
   const primaryLabel = slots[0];
-  const primaryValues = reportValues(primaryLabel);
+  const primaryValues = primaryLabel === "Financeiro · Receita" ? reportValues(primaryLabel) : indicatorSeries(primaryLabel);
   const visibleCount = period === "Últimos 30 dias" ? 1 : period === "3 meses" ? 3 : period === "6 meses" ? 6 : 12;
   const currentValue = primaryValues.slice(-visibleCount).reduce((sum,value)=>sum+value,0);
   const isCurrency = reportIsCurrency(primaryLabel);
@@ -3541,7 +3543,7 @@ function ReportsView() {
         action={<div className="reports-top-actions"><button className="lab-create-activity is-secondary" onClick={() => setInsertMenu(insertMenu === "cards" ? null : "cards")}><Plus size={16} />Inserir indicador</button><button className="lab-create-activity" onClick={() => window.print()}><FileText size={16} />Exportar PDF</button><button type="button" className="module-settings-trigger" aria-label="Personalizar relatórios" title="Personalizar relatórios" onClick={() => { setCategory("Personalizados"); setSlots(categoryDefaults.Personalizados); }}><Settings size={17}/></button></div>}
         beforeCards={<ScrollableTabBar className="v2-settings-tabs settings-modern-tabs reports-category-tabs" label="Categorias de relatórios">{categories.map((item) => { const Icon = categoryIcons[item]; return <button type="button" key={item} className={category === item ? "active" : ""} onClick={() => { setCategory(item); if (categoryDefaults[item]) setSlots(categoryDefaults[item]); }}><Icon size={15} />{item}</button>; })}</ScrollableTabBar>}
       >
-        {cards.map((label, index) => { const values = reportValues(label); const value = values.at(-1) ?? 0; const previous = values.at(-2) ?? value; const change = previous ? (value - previous) / Math.abs(previous) * 100 : 0; return <div className="reports-summary-card" key={label} draggable onDragStart={(event) => { setDraggedCard(label); setExactDragPreview(event); }} onDragEnd={() => setDraggedCard(null)} onDragOver={(event) => event.preventDefault()} onDrop={() => { if (!draggedCard || draggedCard === label) return; const next = [...cards]; next.splice(next.indexOf(label), 0, ...next.splice(next.indexOf(draggedCard), 1)); setCustomCards({ ...customCards, [category]: next }); setDraggedCard(null); }}><Metric label={reportDisplayLabel(label, category)} value={reportIsCurrency(label) ? value.toLocaleString("pt-BR", { style: "currency", currency: "BRL", maximumFractionDigits: 0 }) : value.toLocaleString("pt-BR")} detail={`${change >= 0 ? "+" : ""}${change.toLocaleString("pt-BR", { maximumFractionDigits: 1 })}%`} tone={["blue", "green", "violet", "orange"][index % 4]} /></div>; })}
+        {cards.map((label, index) => { const revenue = label === "Financeiro · Receita"; const values = revenue ? reportValues(label) : indicatorSeries(label); const value = revenue ? values.slice(-visibleCount).reduce((sum, month) => sum + month, 0) : values.at(-1) ?? 0; const latestMonth = values.at(-1) ?? 0; const previous = values.at(-2) ?? latestMonth; const change = previous ? (latestMonth - previous) / Math.abs(previous) * 100 : 0; return <div className="reports-summary-card" key={label} draggable onDragStart={(event) => { setDraggedCard(label); setExactDragPreview(event); }} onDragEnd={() => setDraggedCard(null)} onDragOver={(event) => event.preventDefault()} onDrop={() => { if (!draggedCard || draggedCard === label) return; const next = [...cards]; next.splice(next.indexOf(label), 0, ...next.splice(next.indexOf(draggedCard), 1)); setCustomCards({ ...customCards, [category]: next }); setDraggedCard(null); }}><Metric label={reportDisplayLabel(label, category)} value={reportIsCurrency(label) ? value.toLocaleString("pt-BR", { style: "currency", currency: "BRL", maximumFractionDigits: 0 }) : value.toLocaleString("pt-BR")} detail={`${change >= 0 ? "+" : ""}${change.toLocaleString("pt-BR", { maximumFractionDigits: 1 })}%`} tone={["blue", "green", "violet", "orange"][index % 4]} /></div>; })}
       </StandardModuleTop>
       {draggedCard ? <div className="gest-widget-trash reports-card-trash" onDragOver={(event) => event.preventDefault()} onDrop={(event) => { event.preventDefault(); setCustomCards({ ...customCards, [category]: cards.filter((item) => item !== draggedCard) }); setDraggedCard(null); showAppToast("Indicador removido."); }}><Trash2 size={18} />Solte para remover o indicador</div> : null}
       {insertMenu === "cards" ? <div className="reports-insert-menu" aria-label="Inserir indicador">{indicatorOptions.filter((item) => !cards.includes(item)).map((item) => <button type="button" key={item} onClick={() => { setCustomCards({ ...customCards, [category]: [...cards, item] }); setInsertMenu(null); }}>{item}</button>)}</div> : null}
@@ -3584,7 +3586,7 @@ function reportIsCurrency(label: string) {
   return /(faturamento|lucro|receita|despesa|custo|valor|economia)/i.test(label);
 }
 
-function reportValues(label: string) { return indicatorSeries(label); }
+
 
 function ReportTrend({ label }: { label: string }) {
   const metrics = useBusinessMetrics();

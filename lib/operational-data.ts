@@ -160,9 +160,12 @@ export function indicatorBreakdown(label:string):Array<{name:string;value:number
   return null;
 }
 export function revenueSources() {
-  const rows = financeRows().filter(row => row.kind === "income" && !row.cancelled && row.competenceDate >= periods.month.range.start && row.competenceDate <= periods.month.range.end);
+  const rows = financeRows().filter(row => row.kind === "income" && !row.cancelled);
   const groups = new Map<string,number>();
-  for (const row of rows) groups.set(row.category, (groups.get(row.category) ?? 0) + transactionValues(row).afterDiscountCents/100);
+  for (const row of rows) {
+    const received = summarize([row], periods.month.range, "cash").receivedCents / 100;
+    if (received) groups.set(row.category, (groups.get(row.category) ?? 0) + received);
+  }
   return [...groups].map(([name,value],index) => ({name,value,color:["#70bce5","#73c0a5","#e8b16d","#a895d8"][index%4]}));
 }
 export function serviceCounts() {

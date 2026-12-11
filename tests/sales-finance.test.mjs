@@ -1,3 +1,4 @@
+import { readFile } from 'node:fs/promises';
 import test from 'node:test';import assert from 'node:assert/strict';import {databaseFixture} from './database-fixture.mjs';
 test('enabled sales integration posts once and protects settled sale values',async()=>{
  const f=await databaseFixture();try{
@@ -34,5 +35,34 @@ test('sales finance respects discount, installments and unchanged settlements',a
   sale[7]='2';
   await assert.rejects(f.writeState(key,[sale]),/Estorne/);
   assert.equal((await read()).data.installments.length,3);
+ } finally { await f.db.close(); }
+});
+
+test('reversing a settlement invalidates only its reconciliation, including same-day re-settlement', async () => {
+ const f = await databaseFixture();
+ try {
+  await f.db.exec('reset role');
+  await f.db.exec(await readFile(new URL('../supabase/migrations/20261211185650_invalidate_reconciliation_on_reversal.sql', import.meta.url), 'utf8'));
+  await f.asUser(f.owner);
+  await f.writeState('state:Configurações:integrations', {sales:true});
+  await f.writeState('state:Vendas:records', [['reconcile-sale','Venda fictícia','Pix','2026-12-11','100','Ativo','0','2']]);
+  const key = 'state:Financeiro:bank-reconciled';
+  const transactionId = 'SALE-reconcile-sale';
+  const [first, second] = [1,2].map(number => transactionId + '-' + number);
+  const settle = async (part, action) => {
+   const { rows: [row] } = await f.db.query('select version from public.financial_transactions where id=$1', [transactionId]);
+   return f.db.query('select public.settle_financial_installment($1,$2,$3,$4,$5)', [f.business, transactionId, part, action, row.version]);
+  };
+  const marked = async () => (await f.db.query('select value::jsonb as value from public.business_state where business_id=$1 and state_key=$2', [f.business,key])).rows[0].value;
+  await settle(first,'settle');
+  await settle(second,'settle');
+  await f.writeState(key, [first, second]);
+  await settle(first,'cancel');
+  assert.deepEqual(await marked(),[second]);
+  await settle(first,'settle');
+  assert.deepEqual(await marked(),[second]);
+  await f.writeState(key,[first,second]);
+  await settle(first,'reopen');
+  assert.deepEqual(await marked(),[second]);
  } finally { await f.db.close(); }
 });
