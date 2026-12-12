@@ -83,11 +83,89 @@ const dated = (rows: InputRow[], start: string, end: string) => rows.filter(row 
   const date = String(row.createdAt ?? row.date ?? row.updatedAt ?? "").slice(0,10);
   return date >= start && date <= end;
 });
-export function stockIsCritical(row: string[]) {
-  const settings = readData<{threshold?:string|number}>("gest-stock-alert-settings", {});
-  const minimum = Math.max(0, numberValue(settings.threshold));
-  return numberValue(row[3]) <= minimum || /crítico|sem estoque/i.test(row[6] ?? "");
+export const moduleAlertDefaults = {
+  Estoque: { threshold: "10", warning: "5", frequency: "Diariamente" },
+  Manutenção: { threshold: "30", warning: "7", frequency: "Diariamente" },
+};
+
+export function moduleAlertKey(view: keyof typeof moduleAlertDefaults) {
+  return view === "Estoque" ? "gest-stock-alert-settings" : "gest-maintenance-alert-settings";
 }
+
+export function readModuleAlertSettings(view: keyof typeof moduleAlertDefaults) {
+  return { ...moduleAlertDefaults[view], ...readData(moduleAlertKey(view), {}) };
+}
+
+function alertLimit(value: string, fallback: string) {
+  const limit = value == null || String(value).trim() === "" ? NaN : Number(value);
+  return Number.isFinite(limit) && limit >= 0 ? limit : Number(fallback);
+}
+
+function calendarDay(value: string) {
+  const br = /^(\d{2})\/(\d{2})\/(\d{4})$/.exec(value);
+  const date = br ? `${br[3]}-${br[2]}-${br[1]}` : value.slice(0, 10);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return NaN;
+  const timestamp = Date.parse(`${date}T00:00:00Z`);
+  return Number.isFinite(timestamp) && new Date(timestamp).toISOString().startsWith(date) ? timestamp / 86_400_000 : NaN;
+}
+
+function localDateKey(now: Date) {
+  return now.toLocaleDateString("en-CA");
+}
+
+export function stockQuantityStatus(row: string[], settings = readModuleAlertSettings("Estoque")) {
+  const status = row[6] || "Ativo";
+  if (/^inativ[oa]$/i.test(status)) return status;
+  const quantity = numberValue(row[3]);
+  const minimum = alertLimit(settings.threshold, moduleAlertDefaults.Estoque.threshold);
+  const warning = alertLimit(settings.warning, moduleAlertDefaults.Estoque.warning);
+  if (quantity <= 0 || /sem estoque/i.test(status)) return "Sem estoque";
+  if (quantity <= minimum || /crítico/i.test(status)) return "Crítico";
+  return quantity <= minimum + warning ? "Estoque baixo" : status;
+}
+
+export function stockValidityStatus(row: string[], now = new Date()) {
+  if (/^inativ[oa]$/i.test(row[6] ?? "")) return "";
+  const remaining = calendarDay(row[8] ?? "") - calendarDay(localDateKey(now));
+  return remaining < 0 ? "Vencido" : remaining === 0 ? "Vence hoje" : "";
+}
+
+export function stockIsCritical(row: string[]) {
+  return /^(Crítico|Sem estoque)$/.test(stockQuantityStatus(row));
+}
+
+export function maintenanceStatus(row: string[], now = new Date(), settings = readModuleAlertSettings("Manutenção")) {
+  const status = row[5] || "Ativo";
+  if (/^(concluíd[oa]|inativ[oa]|cancelad[oa])$/i.test(status)) return status;
+  const remaining = calendarDay(row[3] ?? "") - calendarDay(localDateKey(now));
+  const threshold = Math.floor(alertLimit(settings.threshold, moduleAlertDefaults.Manutenção.threshold));
+  const warning = Math.min(threshold, Math.floor(alertLimit(settings.warning, moduleAlertDefaults.Manutenção.warning)));
+  if (!Number.isFinite(remaining)) return "Sem data";
+  if (remaining < 0) return "Atrasada";
+  if (remaining === 0) return "Vence hoje";
+  if (remaining <= warning) return "Prazo próximo";
+  return remaining <= threshold ? "Programada" : "Em dia";
+}
+
+export function maintenanceMetric(label: string, rows: string[][], now = new Date()) {
+  const settings = readModuleAlertSettings("Manutenção");
+  if (label === "Próximas manutenções") {
+    return String(rows.filter(row => /^(Vence hoje|Prazo próximo|Programada)$/.test(maintenanceStatus(row, now, settings))).length);
+  }
+  if (label === "Em dia") {
+    return String(rows.filter(row => /^(Em dia|Concluíd[oa])$/i.test(maintenanceStatus(row, now, settings))).length);
+  }
+  if (label === "Custo no mês") {
+    const month = localDateKey(now).slice(0, 7);
+    const total = rows.reduce((sum, row) => {
+      const day = calendarDay(row[3] ?? "");
+      return Number.isFinite(day) && new Date(day * 86_400_000).toISOString().startsWith(month) ? sum + numberValue(row[4]) : sum;
+    }, 0);
+    return money(total);
+  }
+  return String(rows.length);
+}
+
 export function indicatorValue(label: string, range = periods.month.range): number {
   const key = label.toLocaleLowerCase("pt-BR");
   const transactions = financeRows();

@@ -19,12 +19,21 @@ const context = {
     },
     useState: (...args) => context.hooks.useState(...args),
     useEffect: (...args) => context.hooks.useEffect(...args),
+    useRef: (...args) => context.hooks.useState(() => ({ current: args[0] }))[0],
+    useCallback: (callback, deps) => context.hooks.useCallback(callback, deps),
+    isRemoteStorage: () => false,
     listClinicalRecords: () => { throw new Error('DB access is outside this isolated regression suite'); },
     clinicalTransactions: () => { throw new Error('Clinical synchronization is covered by the clinical suites'); },
   },
 };
 globalThis[token] = context;
-after(() => { delete globalThis[token]; });
+const originalWindow = Object.getOwnPropertyDescriptor(globalThis, 'window');
+Object.defineProperty(globalThis, 'window', { configurable: true, value: { addEventListener() {}, removeEventListener() {} } });
+after(() => {
+  delete globalThis[token];
+  if (originalWindow) Object.defineProperty(globalThis, 'window', originalWindow);
+  else delete globalThis.window;
+});
 beforeEach(() => { store.clear(); writes.length = 0; context.hooks = null; });
 
 const compile = source => ts.transpileModule(source, {
@@ -52,12 +61,13 @@ async function loadIsolated(relative, bindings = {}) {
 }
 
 const finance = await loadIsolated('../app/inicio/finance-model.ts');
-const operational = await loadIsolated('../lib/operational-data.ts', { ...context.bindings, ...finance });
+const { usePersistentState } = await loadIsolated('../lib/use-persistent-state.ts', context.bindings);
+const operational = await loadIsolated('../lib/operational-data.ts', { ...context.bindings, ...finance, usePersistentState });
 const pageSource = await readFile(new URL('../app/inicio/page.tsx', import.meta.url), 'utf8');
 const pageAst = ts.createSourceFile('page.tsx', pageSource, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
 const filterDeclaration = pageAst.statements.find(node => ts.isFunctionDeclaration(node) && node.name?.text === 'moduleFilterValue');
 assert.ok(filterDeclaration, 'Expose the module filter contract if it moves out of page.tsx');
-const moduleFilterValue = vm.runInNewContext(`${compile(filterDeclaration.getText(pageAst))}\nmoduleFilterValue`);
+const moduleFilterValue = vm.runInNewContext(`${compile(filterDeclaration.getText(pageAst))}\nmoduleFilterValue`, operational);
 
 const date = '2026-10-18';
 const range = { start: '2026-10-01', end: '2026-10-31' };
@@ -125,16 +135,42 @@ test('estoque respeita mínimo salvo em métricas e indicadores, sem somar produ
   assert.equal(operational.stockIsCritical(low), false);
 });
 
+test('alertas usam defaults, limites inclusivos e datas locais válidas', () => {
+  const now = new Date(2026, 9, 18, 12);
+  const stock = ['item', 'Material', 'Produto', '10', date, '10', 'Ativo', '', '17/10/2026'];
+  assert.equal(operational.stockQuantityStatus(stock), 'Crítico');
+  assert.equal(operational.stockValidityStatus(stock, now), 'Vencido');
+  stock[3] = '15';
+  stock[8] = '2026-10-18';
+  assert.equal(operational.stockQuantityStatus(stock), 'Estoque baixo');
+  assert.equal(operational.stockValidityStatus(stock, now), 'Vence hoje');
+  stock[8] = '2026-09-31';
+  assert.equal(operational.stockValidityStatus(stock, now), '');
+  const equipment = day => ['equipment', 'Equipamento fictício', 'Geral', day, '15', 'Ativo'];
+  const late = equipment('2026-10-17');
+  const close = equipment('25/10/2026');
+  const due = equipment('2026-11-17');
+  const far = equipment('2026-11-18');
+  assert.equal(operational.maintenanceStatus(late, now), 'Atrasada');
+  assert.equal(operational.maintenanceStatus(close, now), 'Prazo próximo');
+  assert.equal(operational.maintenanceStatus(due, now), 'Programada');
+  assert.equal(operational.maintenanceStatus(far, now), 'Em dia');
+  assert.equal(operational.maintenanceStatus(equipment(''), now), 'Sem data');
+  assert.equal(operational.maintenanceMetric('Próximas manutenções', [late, close, due, far], now), '2');
+  assert.equal(operational.maintenanceMetric('Custo no mês', [late, close, due, far], now), operational.money(30));
+});
+
 test('filtro Estoque lê Status e data, sem confundir validade ou quantidade', () => {
   const row = ['stock', 'Material', 'Produto', '3', date, '10', 'Ativo', 'Lote', '2027-01-01'];
-  assert.equal(moduleFilterValue(row, 'Status', 'Estoque'), 'Ativo');
+  assert.equal(moduleFilterValue(row, 'Status', 'Estoque'), operational.stockValidityStatus(row) || 'Crítico');
+  assert.equal(moduleFilterValue(row, 'Validade', 'Estoque'), '2027-01-01');
   assert.equal(moduleFilterValue(row, 'Período', 'Estoque'), date);
 });
 
 for (const view of ['Vendas', 'Manutenção', 'Catálogo']) {
   test(`filtro ${view} lê Status do contrato expandido, não custo direto`, () => {
     const row = [...sale(), 'Responsável fictício'];
-    assert.equal(moduleFilterValue(row, 'Status', view), 'Ativo');
+    assert.equal(moduleFilterValue(row, 'Status', view), view === 'Manutenção' ? operational.maintenanceStatus(row) : 'Ativo');
     assert.equal(moduleFilterValue(row, 'Data', view), date);
     assert.equal(moduleFilterValue(row, 'Responsável', view), 'Responsável fictício');
   });
@@ -168,8 +204,8 @@ test('serviço cortesia com desconto integral conserva custo real e prejuízo po
 // A deterministic useState/useEffect scheduler exercises the actual storage
 // hook's hydration/write contract. It is not a React/DOM integration test.
 function hookRunner() {
-  const state = [], dependencies = [];
-  let stateCursor, effectCursor, effects, dirty, result;
+  const state = [], dependencies = [], callbacks = [];
+  let stateCursor, effectCursor, callbackCursor, effects, dirty, result;
   context.hooks = {
     useState(initial) {
       const index = stateCursor++;
@@ -178,6 +214,13 @@ function hookRunner() {
         const next = typeof update === 'function' ? update(state[index]) : update;
         if (!Object.is(next, state[index])) { state[index] = next; dirty = true; }
       }];
+    },
+    useCallback(callback, deps) {
+      const index = callbackCursor++;
+      if (!callbacks[index] || deps.some((value, i) => !Object.is(value, callbacks[index].deps[i]))) {
+        callbacks[index] = { callback, deps };
+      }
+      return callbacks[index].callback;
     },
     useEffect(effect, deps) {
       const index = effectCursor++;
@@ -189,7 +232,7 @@ function hookRunner() {
   };
   return key => {
     for (let render = 0; render < 10; render += 1) {
-      stateCursor = effectCursor = 0; effects = []; dirty = false;
+      stateCursor = effectCursor = callbackCursor = 0; effects = []; dirty = false;
       result = operational.useStoredData(key, []);
       for (const effect of effects) effect();
       if (!dirty) return result;

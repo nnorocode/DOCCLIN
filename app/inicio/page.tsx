@@ -15,7 +15,7 @@ import { useHorizontalOverflow } from "./useHorizontalOverflow";
 import DataChartContainer from "./DataChartContainer";
 import { chartTooltipStyle } from "./chart-presentation";
 import { appStorage } from "../../lib/local-store";
-import { useStoredData, useDataRevision, moduleKey, moduleColumns, readData, moduleMetric, numberValue, money, syncClinicalFinance, registerModuleSale, indicatorValue, indicatorBreakdown, indicatorSeries, revenueSources, serviceCounts, monthRanges } from "../../lib/operational-data";
+import { useStoredData, useDataRevision, moduleKey, moduleColumns, readData, moduleMetric, maintenanceMetric, maintenanceStatus, moduleAlertKey, readModuleAlertSettings, stockQuantityStatus, stockValidityStatus, numberValue, money, syncClinicalFinance, registerModuleSale, indicatorValue, indicatorBreakdown, indicatorSeries, revenueSources, serviceCounts, monthRanges } from "../../lib/operational-data";
 import { catalogDefaults } from "../../lib/catalog-defaults";
 import GuidedTour from "./GuidedTour";
 import SettingsPlans from "./SettingsPlans";
@@ -2857,11 +2857,20 @@ function FullDetailView({
   const content=isRemoteStorage()?{...sampleContent,items:sampleContent.items.map(([label])=>[label,fields[label]??({"Nº":record[0],"Nome":record[1],"Categoria / tipo":record[2],"Status":record[5],"Valor":record[4]} as Record<string,string>)[label]??"Não informado"] as [string,string])}:sampleContent;
   const clientRank = view === "Clientes" && !isRemoteStorage() ? getClientRanking(record[0]) : null;
   // Mantém todas as subabas completas, sem repetir o mesmo conteúdo entre módulos.
+  const maintenanceAlert = view === "Manutenção" && tab === "Alertas" ? maintenanceStatus(record) : "";
+  const alertPriority = /^(Atrasada|Vence hoje)$/.test(maintenanceAlert) ? "Alta"
+    : maintenanceAlert === "Prazo próximo" ? "Média" : maintenanceAlert === "Programada" ? "Normal" : "—";
+  const maintenanceItems = [
+    ["Status", maintenanceAlert],
+    ["Alerta atual", alertPriority === "—" ? "Sem alerta" : maintenanceAlert],
+    ["Prioridade", alertPriority],
+    ["Responsável", fields.Responsável || record[11] || "Não informado"],
+  ];
   const detailedItems = [
-    ...content.items,
+    ...(maintenanceAlert ? maintenanceItems : content.items),
     ["Responsável pelo registro", isRemoteStorage()?fields.Responsável ?? "Não informado":"Mariana Oliveira"],
     ["Última sincronização", isRemoteStorage()?"Registro salvo":"Hoje, 09:20"],
-  ].slice(0, 6).map(([label, value]) => [label, editedValues[`${tab}:${label}`] ?? value] as [string, string]);
+  ].slice(0, 6).map(([label, value]) => [label, maintenanceAlert ? value : editedValues[`${tab}:${label}`] ?? value] as [string, string]);
   const originalInputs=readData<Record<string,string>>(`gest-record-inputs-${view}-${record[0]}`,{});
   const responsible=originalInputs.Responsável || fields.Responsável || "Não informado";
   return (
@@ -2904,7 +2913,7 @@ function FullDetailView({
       <section className="v2-metrics detail-metrics client-overview-metrics">
         <Metric
           label="Status atual"
-          value={view === "Propostas" && converted ? "Convertida" : record[5]}
+          value={view === "Manutenção" ? maintenanceStatus(record) : view === "Propostas" && converted ? "Convertida" : record[5]}
           detail="registro atualizado"
           tone={
             /Ativo|Paga|Pago|Recebido|Concluída|Normal/.test(record[5])
@@ -2940,7 +2949,7 @@ function FullDetailView({
       ) : ["Documentos", "Documento", "Comprovantes", "Recibo / PDF"].includes(tab) ? (
         <ClientDetailContent key={`${view}-${record[0]}-${tab}`} tab="Documentos" record={record} documentStorageKey={`gest-record-documents-${view}-${record[0]}-${tab}`} initialDocuments={content.items.filter(([, value]) => /\.(pdf|png|jpe?g|docx?|xlsx?)$/i.test(value)).map(([type, name]) => ({ name, type, date: record[3] }))} />
       ) : (
-      <DetailPanel title={content.title} actions={
+      <DetailPanel title={content.title} actions={!maintenanceAlert &&
           <button type="button" className="lab-create-activity" onClick={() => { setDetailDraft({...editedValues}); setEditOpen(true); }}>
             <Edit3 size={16} />
             Editar {tab.toLowerCase()}
@@ -3432,25 +3441,36 @@ function RecordDialog({
 }
 
 function ModuleSettingsDialog({ view, onClose }: { view: "Estoque" | "Manutenção"; onClose: () => void }) {
-  const storageKey = view === "Estoque" ? "gest-stock-alert-settings" : "gest-maintenance-alert-settings";
-  const [values, setValues] = useState<Record<string, string>>(() => {
-    const defaults = view === "Estoque"
-      ? { threshold: "10", warning: "5", frequency: "Diariamente" }
-      : { threshold: "30", warning: "7", frequency: "Diariamente" };
-    if (typeof window === "undefined") return defaults;
-    try { return { ...defaults, ...JSON.parse(appStorage.getItem(storageKey) || "{}") }; } catch { return defaults; }
-  });
+  const storageKey = moduleAlertKey(view);
+  const [values, setValues] = useState<Record<string, string>>(() => readModuleAlertSettings(view));
+  const [saving, setSaving] = useState(false);
+
+  async function save(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (saving) return;
+    setSaving(true);
+    try {
+      appStorage.setItem(storageKey, JSON.stringify(values));
+      await flushStorage();
+      onClose();
+    } catch (cause) {
+      showAppToast(cause instanceof Error ? cause.message : "Não foi possível salvar os alertas.");
+    } finally {
+      setSaving(false);
+    }
+  }
+
   const fields = view === "Estoque"
     ? [["threshold", "Estoque mínimo", "Quantidade que passa a ser considerada crítica"], ["warning", "Avisar com antecedência", "Unidades antes de atingir o mínimo"], ["frequency", "Frequência da verificação", "Ex.: diariamente ou semanalmente"]]
     : [["threshold", "Antecedência principal (dias)", "Ex.: 30 dias antes da manutenção"], ["warning", "Reforçar alerta (dias)", "Segundo aviso antes do vencimento"], ["frequency", "Frequência da verificação", "Ex.: diariamente ou semanalmente"]];
-  return <aside className="v2-record-drawer module-settings-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}>
-    <form className="v2-dialog module-settings-dialog" onSubmit={(event) => { event.preventDefault(); appStorage.setItem(storageKey, JSON.stringify(values)); onClose(); }}>
-      <button type="button" className="close" onClick={onClose}><X /></button>
+  return <aside className="v2-record-drawer module-settings-backdrop" onMouseDown={(event) => { if (!saving && event.target === event.currentTarget) onClose(); }}>
+    <form className="v2-dialog module-settings-dialog" onSubmit={save}>
+      <button type="button" className="close" disabled={saving} onClick={onClose}><X /></button>
       <small>CONFIGURAÇÃO RÁPIDA</small>
       <h2>Alertas de {view.toLowerCase()}</h2>
-      <p>Defina quando o GEST deve destacar informações que precisam de atenção.</p>
+      <p>Defina os alertas exibidos no módulo. A frequência fica salva para futuras verificações agendadas.</p>
       <div>{fields.map(([key, label, help]) => <label key={key}><span>{label}<small>{help}</small></span><input type={key === "frequency" ? "text" : "number"} min={key === "frequency" ? undefined : "0"} value={values[key]} onChange={(event) => setValues((current) => ({ ...current, [key]: event.target.value }))} required /></label>)}</div>
-      <footer><button type="button" onClick={onClose}>Cancelar</button><button className="v2-primary" type="submit">Salvar configuração</button></footer>
+      <footer><button type="button" disabled={saving} onClick={onClose}>Cancelar</button><button className="v2-primary" type="submit" disabled={saving}>{saving ? "Salvando…" : "Salvar configuração"}</button></footer>
     </form>
   </aside>;
 }
@@ -4212,9 +4232,13 @@ function PricingView() {
 function moduleFilterValue(row: string[], filter: string, view?: string) {
   const key = filter.toLocaleLowerCase("pt-BR");
   const stock = view === "Estoque" || (!view && row.length === 9);
-  if (key.includes("status") || key.includes("etapa")) return row[stock ? 6 : 5] ?? "";
+  if (key.includes("status") || key.includes("etapa")) {
+    if (stock) return stockValidityStatus(row) || stockQuantityStatus(row);
+    if (view === "Manutenção") return maintenanceStatus(row);
+    return row[5] ?? "";
+  }
   if (key.includes("responsável")) return row[11] ?? "Não informado";
-  if (key.includes("período") || key.includes("data") || key.includes("prazo") || key.includes("validade")) return row[stock ? 4 : 3] ?? "";
+  if (key.includes("período") || key.includes("data") || key.includes("prazo") || key.includes("validade")) return row[stock ? (key.includes("validade") ? 8 : 4) : 3] ?? "";
   return row[2] ?? "";
 }
 
@@ -4419,6 +4443,8 @@ function EnhancedModuleView({ view }: { view: View }) {
   const [currentPage, setCurrentPage] = useState(1);
   const [pageSize, setPageSize] = useState(5);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [savingRecord, setSavingRecord] = useState(false);
+  useDataRevision();
   const [purchaseMetrics, setPurchaseMetrics] = useState<Array<[string,string,string,string]>>([]);
   useEffect(() => {
     let savedCatalog: string[][] = [];
@@ -4433,7 +4459,9 @@ function EnhancedModuleView({ view }: { view: View }) {
     }
     let savedDocuments: string[][] | null = null;
     if (view === "Documentos") { try { savedDocuments = JSON.parse(appStorage.getItem("gest-document-records") ?? "null"); } catch { /* Mantém demonstração. */ } }
-    setRecords(view === "Documentos" ? savedDocuments ?? [] : view === "Estoque" ? savedStock : view === "Catálogo" ? mergeCatalogRecords(savedCatalog) : readData<string[][]>(moduleKey(view), []));
+    if (view !== "Manutenção") {
+      setRecords(view === "Documentos" ? savedDocuments ?? [] : view === "Estoque" ? savedStock : view === "Catálogo" ? mergeCatalogRecords(savedCatalog) : readData<string[][]>(moduleKey(view), []));
+    }
     setSelected(null);
     setForm(null);
     setFilterValues({});
@@ -4464,7 +4492,7 @@ function EnhancedModuleView({ view }: { view: View }) {
     return (
       <FullDetailView
         view={view}
-        record={selected}
+        record={view === "Estoque" ? [selected[0], selected[1], selected[2], selected[4], selected[5], [stockQuantityStatus(selected), stockValidityStatus(selected)].filter(Boolean).join(" · ")] : selected}
         onBack={() => setSelected(null)}
       />
     );
@@ -4486,9 +4514,9 @@ function EnhancedModuleView({ view }: { view: View }) {
   const maintenanceValues = reportValues("Manutenção · Custo");
   const maintenanceChange = maintenanceValues.at(-2) ? ((maintenanceValues.at(-1)! - maintenanceValues.at(-2)!) / maintenanceValues.at(-2)!) * 100 : 0;
   const statusTone = (value: string) =>
-    /Ativo|Paga|Pago|Recebido|Concluída|Normal|Respondido|Positivo/.test(value)
+    /Ativo|Paga|Pago|Recebido|Concluída|Normal|Respondido|Positivo|^Em dia$/.test(value)
       ? "active"
-      : /Crítico|Atrasada|Sem estoque|Prioridade/.test(value)
+      : /Crítico|Atrasada|Sem estoque|Prioridade|Vencido|Vence hoje/.test(value)
         ? "inactive"
         : "warn";
   if (view === "CRM") return <CrmKanban onDetails={setSelected} />;
@@ -4559,8 +4587,8 @@ function EnhancedModuleView({ view }: { view: View }) {
           <Metric
             key={metric[0]}
             label={metric[0]}
-            value={moduleMetric(metric[0], readData<string[][]>(moduleKey(view), []), moduleColumns(view))}
-            detail="Registros cadastrados"
+            value={view === "Manutenção" ? maintenanceMetric(metric[0], records) : moduleMetric(metric[0], records, moduleColumns(view))}
+            detail={view === "Manutenção" && metric[0] === "Próximas manutenções" ? "Dentro da antecedência configurada" : "Registros cadastrados"}
             tone={metric[3]}
           />
         ))}
@@ -4626,7 +4654,7 @@ function EnhancedModuleView({ view }: { view: View }) {
               </tr>
             ) : view === "Estoque" ? (
               <tr key={row[0]}>
-                <td>{(currentPage - 1) * pageSize + index + 1}</td><td>{row[1]}</td><td><span className="type">{row[2]}</span></td><td>{row[3]}</td><td>{row[7] || "—"}</td><td>{row[8] ? new Date(`${row[8]}T12:00:00`).toLocaleDateString("pt-BR") : "—"}</td><td>{row[4]}</td><td>{row[5]}</td><td><span className={`status ${statusTone(row[6])}`}>●　{row[6]}</span></td><td><button onClick={() => setSelected([row[0], row[1], row[2], row[4], row[5], row[6]])}>Ver detalhes</button><button className="v2-icon-button" onClick={() => { setSelected(row); setForm("edit"); }} aria-label="Editar"><Edit3 size={16} /></button></td>
+                <td>{(currentPage - 1) * pageSize + index + 1}</td><td>{row[1]}</td><td><span className="type">{row[2]}</span></td><td>{row[3]}</td><td>{row[7] || "—"}</td><td>{row[8] ? (/^\d{4}-\d{2}-\d{2}$/.test(row[8]) ? row[8].split("-").reverse().join("/") : row[8]) : "—"}</td><td>{row[4]}</td><td>{row[5]}</td><td><span className={`status ${statusTone(stockQuantityStatus(row))}`}>●　{stockQuantityStatus(row)}</span>{stockValidityStatus(row) && <div><span className="status inactive">{stockValidityStatus(row)}</span></div>}</td><td><button onClick={() => setSelected(row)}>Ver detalhes</button><button className="v2-icon-button" onClick={() => { setSelected(row); setForm("edit"); }} aria-label="Editar"><Edit3 size={16} /></button></td>
               </tr>
             ) : (
               <tr key={row[0]}>
@@ -4646,8 +4674,8 @@ function EnhancedModuleView({ view }: { view: View }) {
                 <td>{row[3]}</td>
                 <td>{row[4]}</td>
                 <td>
-                  <span className={`status ${statusTone(row[5])}`}>
-                    ●　{row[5]}
+                  <span className={`status ${statusTone(moduleFilterValue(row, "Status", view))}`}>
+                    ●　{moduleFilterValue(row, "Status", view)}
                   </span>
                 </td>
                 <td>
@@ -4672,7 +4700,8 @@ function EnhancedModuleView({ view }: { view: View }) {
         </table> : (
           <section className="client-card-grid" aria-label={`${view} em grade`}>
             {pageRows.map((row, index) => {
-              const recordStatus = moduleFilterValue(row, "Status", view);
+              const recordStatus = view === "Estoque" ? stockQuantityStatus(row) : moduleFilterValue(row, "Status", view);
+              const validity = view === "Estoque" ? stockValidityStatus(row) : "";
               const recordTone = statusTone(recordStatus);
               const cardTone = (["peach", "gray", "blue"] as const)[index % 3];
               return (
@@ -4689,7 +4718,7 @@ function EnhancedModuleView({ view }: { view: View }) {
                     <div><small>Tipo</small><strong>{row[2] || "—"}</strong></div>
                     <div><small>Atualização</small><strong>{row[3] || "—"}</strong></div>
                     <div><small>Referência</small><strong>{row[4] || "—"}</strong></div>
-                    <div><small>Status</small><strong className={`client-grid-status is-${recordTone}`}><i /> {recordStatus || "—"}</strong></div>
+                    <div><small>Status</small><strong className={`client-grid-status is-${recordTone}`}><i /> {recordStatus || "—"}</strong>{validity && <strong className="client-grid-status is-inactive"><i /> {validity}</strong>}</div>
                     <div><small>Número</small><strong>{(currentPage - 1) * pageSize + index + 1}</strong></div>
                     <div><small>Área</small><strong>{view}</strong></div>
                   </div>
@@ -4743,7 +4772,8 @@ function EnhancedModuleView({ view }: { view: View }) {
             if (selected) setSelected(null);
           }}
           initialValues={view === "Estoque" && form === "edit" && selected ? { "Nome do produto": selected[1], "Tipo": selected[2], "Quantidade": selected[3], "Lote": selected[7], "Validade": selected[8], "Preço unitário": selected[5], "Status": selected[6] } : selected ? readData<Record<string,string>>(`gest-record-inputs-${view}-${selected[0]}`, {"Nome / título":selected[1],"Tipo":selected[2],"Forma de pagamento":selected[2],"Data":selected[3]?.slice(0,10),"Valor":selected[4],"Preço de venda":selected[4],"Status":selected[5],...readRecordFields(selected)}) : undefined}
-          onSave={(values) => {
+          busy={savingRecord}
+          onSave={async (values) => {
             if (view === "Estoque") {
               const next = [form === "edit" && selected ? selected[0] : crypto.randomUUID(), values["Nome do produto"] || selected?.[1] || "Novo produto", values["Tipo"] || selected?.[2] || "Produto", values["Quantidade"] || selected?.[3] || "0 unidades", new Date().toISOString(), values["Preço unitário"] || selected?.[5] || "R$ 0,00", values["Status"] || selected?.[6] || "Ativo", values["Lote"] ?? selected?.[7] ?? "", values["Validade"] ?? selected?.[8] ?? ""];
               next.push("__fields:"+JSON.stringify(values));
@@ -4768,6 +4798,20 @@ function EnhancedModuleView({ view }: { view: View }) {
             next[11] = values.Responsável ?? selected?.[11] ?? "";
             appStorage.setItem(`gest-record-inputs-${view}-${next[0]}`,JSON.stringify(values));
             next.push('__fields:' + JSON.stringify({...values,_createdAt:form === 'edit' && selected ? readRecordFields(selected)._createdAt ?? new Date().toISOString() : new Date().toISOString()}));
+            if (view === "Manutenção") {
+              setSavingRecord(true);
+              try {
+                setRecords(current => form === "edit" && selected ? current.map(row => row[0] === next[0] ? next : row) : [next, ...current]);
+                await flushStorage();
+                setForm(null);
+                setSelected(null);
+              } catch (cause) {
+                showAppToast(cause instanceof Error ? cause.message : "Não foi possível salvar o equipamento.");
+              } finally {
+                setSavingRecord(false);
+              }
+              return;
+            }
             setRecords((current) => {
               const updated = form === "edit" && selected ? current.map((row) => row[0] === selected[0] ? next : row) : [next, ...current];
               if (view === "Catálogo" && !isRemoteStorage()) {
