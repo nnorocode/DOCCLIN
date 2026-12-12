@@ -3854,12 +3854,14 @@ const crmSeed = [] as Array<{ id: string; name: string; stage: string; value: st
 function StageSettingsDialog({ title, stages, onClose, onSave, showTaskOptions = false }: { title: string; stages: string[]; onClose: () => void; onSave: (stages: string[], options: {requireOwner:boolean;deadlineAlerts:boolean}, renamed: Record<string,string>) => void; showTaskOptions?: boolean }) {
   const [draft, setDraft] = useState(stages);
   const [origins, setOrigins] = useState(stages);
+  const [stageIds, setStageIds] = useState(() => stages.map((_, index) => index));
+  const nextStageId = useRef(stages.length);
   const [newStage, setNewStage] = useState("");
   const [requireOwner, setRequireOwner] = useState(() => readData("gest-task-options",{requireOwner:true}).requireOwner);
   const [deadlineAlerts, setDeadlineAlerts] = useState(() => readData("gest-task-options",{deadlineAlerts:true}).deadlineAlerts);
   return <div className="lab-agenda-modal" role="dialog" aria-modal="true" aria-label={title} onClick={onClose}><form className="workflow-settings-dialog" onClick={(event) => event.stopPropagation()} onSubmit={(event) => { event.preventDefault(); const clean=draft.map(value=>value.trim()); if (clean.length && clean.every(Boolean) && new Set(clean).size===clean.length) onSave(clean, {requireOwner,deadlineAlerts}, Object.fromEntries(origins.map((old,index)=>[old,clean[index]]).filter(([old])=>Boolean(old)))); }}>
     <header><div><small>CONFIGURAÇÃO</small><h2>{title}</h2><p>Organize as etapas usadas no quadro.</p></div><button type="button" aria-label="Fechar" onClick={onClose}><X size={18} /></button></header>
-    <section><strong>Etapas do fluxo</strong><div className="workflow-stage-list">{draft.map((stage, index) => <label key={`${stage}-${index}`}><span>{index + 1}</span><input value={stage} onChange={(event) => setDraft((current) => current.map((item, itemIndex) => itemIndex === index ? event.target.value : item))} /><button type="button" aria-label={`Remover ${stage}`} disabled={draft.length <= 2} onClick={() => { setDraft((current) => current.filter((_, itemIndex) => itemIndex !== index)); setOrigins(current=>current.filter((_, itemIndex)=>itemIndex!==index)); }}><X size={15} /></button></label>)}</div><div className="workflow-stage-add"><input value={newStage} onChange={(event) => setNewStage(event.target.value)} placeholder="Nova etapa" /><button type="button" onClick={() => { const value = newStage.trim(); if (!value || draft.includes(value)) return; setDraft((current) => [...current, value]); setOrigins(current=>[...current, ""]); setNewStage(""); }}><Plus size={15} />Adicionar</button></div></section>
+    <section><strong>Etapas do fluxo</strong><div className="workflow-stage-list">{draft.map((stage, index) => <label key={stageIds[index]}><span>{index + 1}</span><input value={stage} onChange={(event) => setDraft((current) => current.map((item, itemIndex) => itemIndex === index ? event.target.value : item))} /><button type="button" aria-label={`Remover ${stage}`} disabled={draft.length <= 2} onClick={() => { setDraft((current) => current.filter((_, itemIndex) => itemIndex !== index)); setOrigins(current=>current.filter((_, itemIndex)=>itemIndex!==index)); setStageIds(current => current.filter((_, itemIndex) => itemIndex !== index)); }}><X size={15} /></button></label>)}</div><div className="workflow-stage-add"><input value={newStage} onChange={(event) => setNewStage(event.target.value)} placeholder="Nova etapa" /><button type="button" onClick={() => { const value = newStage.trim(); if (!value || draft.includes(value)) return; setDraft((current) => [...current, value]); setOrigins(current=>[...current, ""]); const id = nextStageId.current++; setStageIds(current => [...current, id]); setNewStage(""); }}><Plus size={15} />Adicionar</button></div></section>
     {showTaskOptions ? <section className="workflow-extra-options"><strong>Parâmetros das tarefas</strong><label><span><b>Responsável obrigatório</b><small>Solicita um responsável ao criar a tarefa.</small></span><button type="button" className={requireOwner ? "switch on" : "switch"} onClick={() => setRequireOwner((value) => !value)}><i /></button></label><label><span><b>Alertas de prazo</b><small>Destaca tarefas próximas do vencimento.</small></span><button type="button" className={deadlineAlerts ? "switch on" : "switch"} onClick={() => setDeadlineAlerts((value) => !value)}><i /></button></label></section> : null}
     <footer><button type="button" onClick={onClose}>Cancelar</button><button type="submit" className="primary">Salvar configuração</button></footer>
   </form></div>;
@@ -3936,7 +3938,7 @@ function WorkflowComposer({ view, projects = [], defaultProjectId = "", initialS
   const [title, setTitle] = useState(initialCard?.title ?? "");
   const [detail, setDetail] = useState(initialCard?.detail ?? "");
   const [owner, setOwner] = useState(initialCard?.owner ?? "");
-  const [due, setDue] = useState(initialCard?.due && /^\d{4}-\d{2}-\d{2}$/.test(initialCard.due) ? initialCard.due : "");
+  const [due, setDue] = useState(initialCard?.due ?? "");
   const [priority, setPriority] = useState(initialCard?.priority ?? "Média");
   const [projectId, setProjectId] = useState(initialCard?.projectId ?? defaultProjectId);
 
@@ -3950,7 +3952,7 @@ function WorkflowComposer({ view, projects = [], defaultProjectId = "", initialS
       title: title.trim(),
       detail: detail.trim() || `Novo ${singular}`,
       owner: owner.trim() || "Sem responsável",
-      due: due || initialCard?.due || "Sem prazo",
+      due: due || "Sem prazo",
       priority,
       stage: firstStage,
       progress: initialCard?.progress ?? 0,
@@ -3975,7 +3977,7 @@ function WorkflowComposer({ view, projects = [], defaultProjectId = "", initialS
       <div className="workflow-composer-grid">
         <label className="workflow-composer-field">
           <CalendarDays size={18} />
-          <span><small>Prazo</small><input type="date" value={due} onChange={(event) => setDue(event.target.value)} /></span>
+          <span><small>Prazo</small><input type="date" value={/^\d{4}-\d{2}-\d{2}$/.test(due) ? due : ""} onChange={(event) => setDue(event.target.value)} /></span>
         </label>
         <label className="workflow-composer-field">
           <UserRound size={18} />
