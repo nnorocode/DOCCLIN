@@ -80,7 +80,6 @@ for (const scenario of [
   { name: 'invalid JWT', config: { invalidJwt: true }, status: 401 },
   { name: 'employee', config: { role: 'employee' }, status: 403 },
   { name: 'foreign business', config: { foreignBusiness: true }, status: 403 },
-  { name: 'admin inviting admin', config: { role: 'admin' }, request: { body: { ...draft, role: 'admin' } }, status: 403 },
   { name: 'owner role requested', request: { body: { ...draft, role: 'owner' } }, status: 400 },
 ]) test(`invite rejects ${scenario.name} before privileged client`, async () => {
   const f = fixture(scenario.config);
@@ -130,4 +129,11 @@ for (const [option, expected] of [['inviteError', 400], ['saveError', 500], ['th
 test('invite rejects a foreign Origin before loading any client', async () => {
   const f = fixture(); const { response } = await f.run({ headers: { origin: 'https://foreign.example.invalid' } });
   assert.equal(response.status, 403); assert.deepEqual(f.calls, []); assert.equal(response.headers.get('access-control-allow-origin'), null);
+});
+
+test('administrator may invite another administrator', async () => {
+  const f = fixture({ role: 'admin' });
+  const { response } = await f.run({ body: { ...draft, role: 'admin' } });
+  assert.equal(response.status, 200);
+  assert.ok(f.calls.includes('register'));
 });

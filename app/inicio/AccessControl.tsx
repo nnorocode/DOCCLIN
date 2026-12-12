@@ -90,7 +90,7 @@ export function AccessProvider({ children }: { children: ReactNode }) {
   }, []);
   const saveMember = async (next: BusinessMember) => {
     const original = members.find((row) => row.id === next.id);
-    if (!canManageAccess(member) || !original || next.businessId !== member?.businessId || next.role === "owner" || original.role === "owner" || next.id === member.id || (member.role === "admin" && (original.role === "admin" || next.role === "admin"))) throw new Error("Sem permissão para alterar este usuário.");
+    if (!canManageAccess(member) || !original || next.businessId !== member?.businessId || next.role === "owner" || original.role === "owner" || next.id === member.id) throw new Error("Sem permissão para alterar este usuário.");
     if (mode === "supabase") {
       const { error: saveError } = await getSupabase()!.rpc("set_member_permissions", { target_member: next.id, target_role: next.role, target_active: next.active, grants: validatePermissions(next.permissions) });
       if (saveError) throw saveError;
@@ -102,7 +102,7 @@ export function AccessProvider({ children }: { children: ReactNode }) {
     }
   };
   const invite = async (name: string, email: string, role: AccessRole) => {
-    if (!canManageAccess(member) || role === "owner" || (member?.role === "admin" && role === "admin")) throw new Error("Sem permissão para cadastrar este perfil.");
+    if (!canManageAccess(member) || role === "owner") throw new Error("Sem permissão para cadastrar este perfil.");
     if (!name.trim() || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new Error("Preencha nome e e-mail válido.");
     if (members.some((row) => row.email.toLowerCase() === email.trim().toLowerCase())) throw new Error("Este e-mail já está vinculado ao empreendimento.");
     if (mode === "supabase") {
@@ -133,14 +133,14 @@ export function AccessSettings() {
   if (!access.manage || !draft) return <section className="client-record-panel"><header><h2>Meu acesso</h2></header><p>Seu administrador define quais áreas você pode utilizar.</p></section>;
   return <section className="access-settings client-record-panel">
     <header><h2><ShieldCheck size={18} />Usuários e acessos</h2></header>
-    <p>Selecione uma pessoa cadastrada, marque ou desmarque as abas e salve para atualizar o acesso. O dono mantém acesso completo.</p>
+    <p>Selecione uma pessoa cadastrada, marque ou desmarque as abas e salve para atualizar o acesso. O diretor mantém acesso completo.</p>
     <div className="access-settings-controls">
       <div className="access-control-select"><ClientSelect label="Usuário" value={`${person.name} · ${person.email}`} onChange={(value) => setSelected(access.members.find((row) => `${row.name} · ${row.email}` === value)?.id ?? person.id)} options={access.members.map((row) => `${row.name} · ${row.email}`)} /></div>
       <div className="access-control-select">{draft.role === "owner" ? <label>Perfil<strong>{roleLabels.owner}</strong></label> : <ClientSelect label="Perfil" value={roleLabels[draft.role]} onChange={(value) => { const nextRole = (Object.entries(roleLabels).find(([, label]) => label === value)?.[0] ?? draft.role) as AccessRole; setDraft({ ...draft, role: nextRole, permissions: defaultPermissions(nextRole) }); }} options={Object.entries(roleLabels).filter(([id]) => id !== "owner").map(([, label]) => label)} />}</div>
       <label className="access-check"><input type="checkbox" checked={draft.active} disabled={draft.role === "owner"} onChange={(event) => setDraft({ ...draft, active: event.target.checked })} />Acesso ativo</label>
     </div>
     <div className="access-module-grid">{appModules.map(([id, label, group]) => <label key={id}><input type="checkbox" checked={draft.role === "owner" || draft.role === "admin" || draft.permissions[id] === true} disabled={draft.role === "owner" || draft.role === "admin"} onChange={(event) => setDraft({ ...draft, permissions: { ...draft.permissions, [id]: event.target.checked } })} /><span>{label}<small>{group}</small></span></label>)}</div>
-    <footer className="client-record-footer access-settings-actions"><button className="lab-create-activity" disabled={busy || draft.role === "owner"} onClick={() => void act(() => access.saveMember(draft), "Permissões salvas.")}>Salvar acessos</button>{access.mode === "demo" && person.active ? <button className="lab-create-activity is-secondary" onClick={() => access.preview(person.id)}>Visualizar como {person.name}</button> : null}</footer>
+    <footer className="client-record-footer access-settings-actions"><button className="lab-create-activity" disabled={busy || person.role === "owner" || person.id === access.member?.id} onClick={() => void act(() => access.saveMember(draft), "Permissões salvas.")}>Salvar acessos</button>{person.active && person.role !== "owner" && person.id !== access.member?.id ? <button type="button" className="lab-create-activity" disabled={busy} onClick={() => { if (window.confirm(`Remover o acesso de ${person.name} a esta empresa?`)) void act(() => access.saveMember({ ...person, active: false }), "Acesso removido."); }}>Remover acesso</button> : null}{access.mode === "demo" && person.active ? <button className="lab-create-activity is-secondary" onClick={() => access.preview(person.id)}>Visualizar como {person.name}</button> : null}</footer>
     {notice ? <p role="status">{notice}</p> : null}
     <section className="access-invite"><h3><Users size={18} />Adicionar usuário</h3><form onSubmit={(event) => { event.preventDefault(); void act(() => access.invite(name, email, role), access.mode === "demo" ? "Usuário cadastrado na demonstração." : "Convite enviado."); }}><label>Nome<input required value={name} onChange={(event) => setName(event.target.value)} /></label><label>E-mail<input required type="email" value={email} onChange={(event) => setEmail(event.target.value)} /></label><div className="access-control-select"><ClientSelect label="Perfil" value={roleLabels[role]} onChange={(value) => setRole((Object.entries(roleLabels).find(([, label]) => label === value)?.[0] ?? role) as AccessRole)} options={["admin", "reception", "employee"].map((id) => roleLabels[id as AccessRole])} /></div><button disabled={busy} className="lab-create-activity"><Plus size={15} />{access.mode === "demo" ? "Cadastrar usuário" : "Enviar convite"}</button></form></section>
     {access.businesses.length > 1 ? <label>Empreendimento<select value={access.member?.businessId} onChange={(event) => void access.switchBusiness(event.target.value)}>{access.businesses.map((business) => <option key={business.id} value={business.id}>{business.name}</option>)}</select></label> : null}

@@ -13,15 +13,15 @@ export type ModuleId = typeof appModules[number][0];
 export type AccessRole = "owner" | "admin" | "reception" | "employee";
 export type ModulePermissions = Partial<Record<ModuleId, boolean>>;
 export type BusinessMember = { id: string; userId?: string; businessId: string; name: string; email: string; role: AccessRole; active: boolean; permissions: ModulePermissions };
-export const roleLabels: Record<AccessRole, string> = { owner: "Dono do empreendimento", admin: "Administrador", reception: "Recepção", employee: "Funcionário" };
+export const roleLabels: Record<AccessRole, string> = { owner: "Diretor", admin: "Administrador", reception: "Recepcionista", employee: "Dentista" };
 export function moduleForView(view: string): ModuleId | undefined {
   if (view === "Detalhe") return "clients";
   return appModules.find(([, label]) => label === view)?.[0];
 }
 export function defaultPermissions(role: AccessRole): ModulePermissions {
   const allowed = role === "owner" || role === "admin" ? appModules.map(([id]) => id)
-    : role === "reception" ? ["home", "agenda", "tasks", "clients", "crm", "support", "proposals", "sales", "catalog", "time_clock", "onboarding", "settings"]
-    : ["home", "agenda", "tasks", "time_clock", "onboarding", "settings"];
+    : role === "reception" ? ["agenda", "clients", "clinical", "time_clock"]
+    : ["agenda", "clients", "clinical", "support", "catalog", "time_clock"];
   return Object.fromEntries(appModules.map(([id]) => [id, allowed.includes(id)]));
 }
 export function canAccess(member: BusinessMember | null, view: string): boolean {

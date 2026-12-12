@@ -10846,6 +10846,8 @@ body .gest-compact-page .tutorial-storyboard-unified .tutorial-unified-frame > p
 .clinical-disclaimer { display: flex; gap: 8px; align-items: center; font-size: 12px; }
 .clinical-error { border-radius: 10px; padding: 10px 14px; color: #8a3030; background: #fff0ef; }
 .clinical-preview { max-width: 640px; margin: auto !important; white-space: pre-wrap; }
+.clinical-preview-actions { flex-wrap: wrap; }
+.clinical-preview-actions a { text-decoration: none; }
 .lab-agenda-toolbar-actions { display:flex; align-items:center; justify-content:flex-end; gap:8px; }
 .lab-agenda-zoom { display:flex; align-items:center; gap:4px; }
 .lab-agenda-zoom button { width:32px; height:32px; display:grid; place-items:center; border:1px solid #d9e5ec; border-radius:11px; color:#426985; background:#f7fafc; cursor:pointer; }

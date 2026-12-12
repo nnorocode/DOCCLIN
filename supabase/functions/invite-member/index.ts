@@ -28,7 +28,7 @@ Deno.serve(async (request: Request) => {
     if (!body || typeof body!=="object" || Array.isArray(body)) return reply({error:"Invalid invitation"},400);
     if (typeof body.business_id !== "string" || typeof body.email !== "string" || typeof body.name !== "string" || !["admin", "reception", "employee"].includes(body.role) || body.name.trim().length < 1 || body.name.length > 160 || body.email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(body.email)) return reply({ error: "Invalid invitation" }, 400);
     const { data: actor, error: roleError } = await caller.from("business_members").select("role").eq("business_id", body.business_id).eq("user_id", user.id).eq("active", true).single();
-    if (roleError || !actor || !["owner", "admin"].includes(actor.role) || (actor.role === "admin" && body.role === "admin")) return reply({ error: "Permission denied" }, 403);
+    if (roleError || !actor || !["owner", "admin"].includes(actor.role)) return reply({ error: "Permission denied" }, 403);
     const {data:quota,error:quotaError}=await caller.rpc("consume_invitation_quota",{business:body.business_id});
     if(quotaError) return reply({error:"Invitation temporarily unavailable"},503);
     if(quota!==true) return new Response(JSON.stringify({error:"Too many invitations. Try later."}),{status:429,headers:{...headers,"Retry-After":"600"}});
