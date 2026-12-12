@@ -251,6 +251,17 @@ export function serviceCounts() {
   for (const row of financeRows().filter(row => row.kind === "income" && !row.cancelled)) groups.set(row.product || row.category, (groups.get(row.product || row.category) ?? 0)+1);
   return [...groups].map(([name,value]) => ({name,value}));
 }
+export function workOrderStatus(row: string[], now = new Date()) {
+  const saved = row[5] || "Aberta";
+  if (["Concluída", "Cancelada", "Inativa"].includes(saved)) return saved;
+  return calendarDay(row[3] ?? "") < calendarDay(localDateKey(now)) ? "Atrasada" : saved;
+}
+
+export function workOrderMetric(label: string, rows: string[][]) {
+  const status = label === "Atrasadas" ? "Atrasada" : label === "Concluídas" ? "Concluída" : label;
+  return String(rows.filter(row => workOrderStatus(row) === status).length);
+}
+
 export function moduleMetric(label: string, rows: string[][], columns: string[]) {
   const key = label.toLocaleLowerCase("pt-BR");
   const statusIndex = columns.findIndex(column => /status|situação/i.test(column));

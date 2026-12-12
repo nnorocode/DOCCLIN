@@ -15,12 +15,12 @@ export type ClinicalCommission = {
   id: string; service: string; serviceId?: string; rate: number; baseCents: number; amountCents: number;
   beneficiary: string; dueDate: string; paidAt?: string; cancelled?: boolean;
 };
-export type ClinicalPayment = Omit<ClinicalPaymentDraft, "commissions"> & { commissions: ClinicalCommission[]; choices?: Record<string, CommissionChoice> };
+export type ClinicalPayment = Omit<ClinicalPaymentDraft, "commissions"> & { commissions: ClinicalCommission[]; choices?: Record<string, CommissionChoice>; reviewedCatalogRates?: Record<string, number> };
 export type PaymentService = { id: string; serviceId?: string; name: string; quantity: number; price: number };
 /** Send the same enriched service IDs as the preview. An avulso line keeps its
  * gross input, so the server applies the discount exactly once. */
 export function finalizationLines(preview:PaymentService[],original:OrderLine[],manualAmount:number):OrderLine[] {
-  return preview.map(line=>{const source=original.find(item=>item.id===line.id);return {...line,price:source?line.price:Math.max(0,manualAmount),source:source?.source??"Avulso",cost:source?.cost??null};});
+  return preview.map(line=>{const source=original.find(item=>item.id===line.id);return {...line,price:source?line.price:Math.max(0,manualAmount),source:source?.source??"Avulso",catalogPrice:source?.catalogPrice,cost:source?.cost??null};});
 }
 export const emptyClinicalPayment = (date: string): ClinicalPaymentDraft => ({ receiptMode:"installments", firstReceiptDate:date, processor:"", feePercent:0, commissions:{} });
 export const safePercent = (value: number) => Math.min(100, Math.max(0, Number.isFinite(value) ? value : 0));

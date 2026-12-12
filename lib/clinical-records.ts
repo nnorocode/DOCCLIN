@@ -23,7 +23,7 @@ export type ClinicalRecord = {
   anamnesisHistory?: Array<{id:string;date:string;details:Record<string,string>;anamnesis:string;allergies:string[];conditions:string[];medicines:string[]}>;
   images?: Array<{id:string;mode:"dental"|"face"|"rx";kind:string;note:string;url:string;createdAt:string}>;
   prescriptionDrafts?: Record<string,string>;
-  draft?: { payment?: import("./clinical-payment").ClinicalPaymentDraft; createdAt?: string; updatedAt: string; appointmentId?: string; service: string; observations: string; returnDate: string; paymentMethod: string; installments: string; cardBrand: string; amount: string; product?: string; lot?: string; expiry?: string; selectedSteps?: string[]; prescriptions?: Record<string,string>; order?: import("../app/inicio/ClinicalOrder").ClinicalOrderData };
+  draft?: { payment?: import("./clinical-payment").ClinicalPaymentDraft; createdAt?: string; updatedAt: string; appointmentId?: string; service: string; serviceId?: string; observations: string; returnDate: string; paymentMethod: string; installments: string; cardBrand: string; amount: string; product?: string; lot?: string; expiry?: string; selectedSteps?: string[]; prescriptions?: Record<string,string>; order?: import("../app/inicio/ClinicalOrder").ClinicalOrderData };
   documentEmissions?: Array<{id:string;documentId:string;at:string;content:string;title:string;logo?:string}>;
   anatomyHistory?: Array<{id:string;date:string;mode:"dental"|"face";anatomy:AnatomyState}>;
   anatomy?: AnatomyState;

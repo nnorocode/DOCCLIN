@@ -26,6 +26,7 @@ export class RemoteStorage {
   }
   handles(key: string) { return storageModule(key) !== undefined; }
   getItem(key: string) { return this.values.has(key) ? this.values.get(key) ?? null : emptyRemoteCollections[key] ?? null; }
+  version(key: string) { return this.versions.get(key) ?? 0; }
   keys() { return [...this.values.keys()].filter(key => this.values.get(key) !== null); }
   setItem(key: string, value: string | null) {
     if (this.closed) throw new Error('Sessão de dados encerrada.');

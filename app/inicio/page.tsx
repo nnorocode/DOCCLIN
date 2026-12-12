@@ -6,7 +6,7 @@ import { getSupabase } from "../../lib/supabase/client";
 import { loadClinicalRecord, type ClinicalEncounter } from "../../lib/clinical-records";
 import { clinicalPatientId } from "../../lib/patient-identity";
 import { usePersistentState } from '../../lib/use-persistent-state';
-import { isRemoteStorage, flushStorage, refreshStorage } from '../../lib/local-store';
+import { isRemoteStorage, flushStorage, refreshStorage, storageVersion } from '../../lib/local-store';
 import EmptyTableBody from "./EmptyTableBody";
 import "./ui-consistency.css";
 import "./workflow-refinement.css";
@@ -15,7 +15,7 @@ import { useHorizontalOverflow } from "./useHorizontalOverflow";
 import DataChartContainer from "./DataChartContainer";
 import { chartTooltipStyle } from "./chart-presentation";
 import { appStorage } from "../../lib/local-store";
-import { useStoredData, useDataRevision, moduleKey, moduleColumns, readData, moduleMetric, maintenanceMetric, maintenanceStatus, moduleAlertKey, readModuleAlertSettings, stockQuantityStatus, stockValidityStatus, numberValue, money, syncClinicalFinance, registerModuleSale, indicatorValue, indicatorBreakdown, indicatorSeries, revenueSources, serviceCounts, monthRanges } from "../../lib/operational-data";
+import { useStoredData, useDataRevision, moduleKey, moduleColumns, readData, moduleMetric, workOrderMetric, workOrderStatus, maintenanceMetric, maintenanceStatus, moduleAlertKey, readModuleAlertSettings, stockQuantityStatus, stockValidityStatus, numberValue, money, syncClinicalFinance, registerModuleSale, indicatorValue, indicatorBreakdown, indicatorSeries, revenueSources, serviceCounts, monthRanges } from "../../lib/operational-data";
 import { catalogDefaults } from "../../lib/catalog-defaults";
 import GuidedTour from "./GuidedTour";
 import SettingsPlans from "./SettingsPlans";
@@ -35,7 +35,7 @@ import ScrollableTabBar from "./ScrollableTabBar";
 import PatientHistory from "./PatientHistory";
 import { saveClinicalRecord, type ClinicalRecord } from "../../lib/clinical-records";
 import { useInactivity } from "./InactivityFilter";
-import { ContactJourney, CrmContactFollowups, readJourneys, journeyStatuses } from "./ContactJourney";
+import { ContactJourney, CrmContactFollowups, readJourneys, journeyStatuses, findConversationJourney } from "./ContactJourney";
 import AssistantExperience from "./AssistantExperience";
 import ClientsExperience, { ClientForm, type Client, ClientSelect, StandardModuleTop } from "./ClientsExperience";
 import FinanceExperience from "./FinanceExperience";
@@ -1928,7 +1928,7 @@ function SettingsView({
   const usage = {
     users: access.members.filter(member => member.active).length,
     clients: clients.length,
-    catalog: mergeCatalogRecords(catalog, pricedCatalog).length,
+    catalog: mergeCatalogRecords(pricedCatalog, catalog).length,
   };
   const stats = [
     [Crown, "Plano atual", currentPlan ?? "—", isRemoteStorage()?"Acesso concedido pela administração":"23 dias de teste", "amber"],
@@ -3427,6 +3427,7 @@ function RecordDialog({
   initialValues,
   submitLabel = "Salvar alterações",
   busy = false,
+  statusOptions,
 }: {
   title: string;
   onClose: () => void;
@@ -3435,8 +3436,9 @@ function RecordDialog({
   initialValues?: Record<string, string>;
   submitLabel?: string;
   busy?: boolean;
+  statusOptions?: string[];
 }) {
-  const [values, setValues] = useState<Record<string, string>>(initialValues ?? Object.fromEntries(fields.filter(field=>["Data","Desconto (%)","Taxa (%)","Custo direto","Parcelas","Status"].includes(field)).map(field=>[field,field==="Data"?new Date().toLocaleDateString("en-CA"):field==="Parcelas"?"1":field==="Status"?"Ativo":"0"])));
+  const [values, setValues] = useState<Record<string, string>>(initialValues ?? Object.fromEntries(fields.filter(field=>["Data","Desconto (%)","Taxa (%)","Custo direto","Parcelas","Status"].includes(field)).map(field=>[field,field==="Data"?new Date().toLocaleDateString("en-CA"):field==="Parcelas"?"1":field==="Status"?(statusOptions?.[0]??"Ativo"):"0"])));
   return (
     <aside className="v2-record-drawer">
       <form
@@ -3457,7 +3459,11 @@ function RecordDialog({
           {fields.filter((field) => field !== "Duração estimada do serviço (opcional)" || /servi/i.test(values.Tipo ?? "")).map((field) => (
             <label key={field}>
               {field}
-              {field === "Descrição" ? (
+              {field === "Status" && statusOptions ? (
+                <select name={field} value={values.Status || statusOptions[0]} onChange={event=>setValues(current=>({...current,Status:event.target.value}))}>
+                  {[...new Set([...statusOptions, ...(values.Status ? [values.Status] : [])])].map(status=><option key={status}>{status}</option>)}
+                </select>
+              ) : field === "Descrição" ? (
                 <textarea name={field} required placeholder={`Informe ${field.toLowerCase()}`} value={values[field] ?? ""} onChange={(event) => setValues((current) => ({ ...current, [field]: event.target.value }))} />
               ) : (
                 <input name={field} type={field === "Validade" || field === "Data" ? "date" : "text"} required={!field.includes("opcional") && !["Lote", "Validade"].includes(field)} placeholder={field.includes("Duração") ? "Ex.: 60 minutos" : field} value={values[field] ?? ""} onChange={(event) => setValues((current) => ({ ...current, [field]: event.target.value }))} />
@@ -4182,6 +4188,9 @@ function PricingCostField({ label, help, value, setValue }: { label: string; hel
 }
 
 function PricingView() {
+  const pricingAccess = useAccess();
+  const pricingBusy = useRef(false);
+  const pricingAttempts = useRef(new Map<string,string>());
   const [initialPricing] = useState(() => readData<Record<string, string | number | boolean>>("gest-pricing-draft", {}));
   const [kind, setKind] = useState(String(initialPricing.kind ?? "Produto"));
   const [unit, setUnit] = useState(String(initialPricing.unit ?? "Unidade"));
@@ -4226,18 +4235,48 @@ function PricingView() {
   const addToCatalog = async () => {
     if (!name.trim()) { setCatalogFeedback("Informe o nome antes de adicionar ao catálogo."); return; }
     const existing = readData<string[][]>("gest-priced-catalog", []).find(row=>row[1].toLocaleLowerCase("pt-BR")===name.trim().toLocaleLowerCase("pt-BR") && row[2]===kind);
-    const row = [existing?.[0] ?? crypto.randomUUID(), name.trim(), kind, new Date().toLocaleDateString("pt-BR"), price.toLocaleString("pt-BR", { style: "currency", currency: "BRL" }), "Ativo"];
+    const attemptKey = JSON.stringify([kind,name.trim().toLocaleLowerCase("pt-BR")]);
+    const id = existing?.[0] ?? pricingAttempts.current.get(attemptKey) ?? crypto.randomUUID();
+    pricingAttempts.current.set(attemptKey,id);
+    const row = [id, name.trim(), kind, new Date().toLocaleDateString("pt-BR"), price.toLocaleString("pt-BR", { style: "currency", currency: "BRL" }), "Ativo"];
+    if (pricingBusy.current) return;
+    pricingBusy.current = true;
     try {
-      const current = JSON.parse(appStorage.getItem("gest-priced-catalog") || "[]");
-      appStorage.setItem("gest-priced-catalog", JSON.stringify([row, ...(Array.isArray(current) ? current.filter(item=>Array.isArray(item) && item[0]!==row[0]) : [])]));
-      const fields = {"Nome / título":name.trim(),Tipo:kind,"Preço de venda":money(price),"Custo total":money(base),"Duração estimada do serviço (opcional)":kind === "Serviço" ? String(executionHours * 60) : "","Margem estimada":`${margin}%`,"Quantidade / unidade":unit,"Impostos e taxas":`${variableRate}%`,"Descrição":"Precificação cadastrada"};
-      appStorage.setItem(`gest-record-inputs-Catálogo-${row[0]}`,JSON.stringify(fields));
-      appStorage.setItem("gest-pricing-draft",JSON.stringify(pricingSnapshot));
-      const commercialTerms=readData<Record<string,{commissionRate:number}>>("gest-service-commercial-terms",{});
-      appStorage.setItem("gest-service-commercial-terms",JSON.stringify({...commercialTerms,[row[0]]:{commissionRate:includeFees?Math.min(100,Math.max(0,commission)):0}}));
       await flushStorage();
+      const fields = {"Nome / título":name.trim(),Tipo:kind,"Preço de venda":money(price),"Custo total":money(base),"Duração estimada do serviço (opcional)":kind === "Serviço" ? String(executionHours * 60) : "","Margem estimada":`${margin}%`,"Quantidade / unidade":unit,"Impostos e taxas":`${variableRate}%`,"Descrição":"Precificação cadastrada"};
+      const canonical = readData<string[][]>("gest-catalog-records",[]);
+      const entries = {
+        ...(canonical.some(item=>item[0]===row[0]) ? {"gest-catalog-records":canonical.map(item=>item[0]===row[0] ? row : item)} : {}),
+        "gest-priced-catalog": [row, ...readData<string[][]>("gest-priced-catalog", []).filter(item=>Array.isArray(item) && item[0]!==row[0])],
+        [`state:Catálogo:inputs:${row[0]}`]: fields,
+        "state:Precificação:draft": pricingSnapshot,
+        "state:Catálogo:commercial-terms": {
+          ...readData<Record<string,{commissionRate:number}>>("gest-service-commercial-terms",{}),
+          [row[0]]: { commissionRate: includeFees ? Math.min(100,Math.max(0,commission)) : 0 },
+        },
+      };
+      if (isRemoteStorage()) {
+        const business = pricingAccess.member?.businessId;
+        if (!business) throw new Error("Empresa indisponível.");
+        const batch = Object.fromEntries(Object.entries(entries).map(([key,value])=>[key,{value,version:storageVersion(key)}]));
+        const {error} = await getSupabase()!.rpc("save_catalog_pricing",{business,entries:batch});
+        if (error) {
+          try { await refreshStorage(); } catch { /* Recarregar mantém o resultado disponível para conferência. */ }
+          throw new Error(error.message);
+        }
+        try { await refreshStorage(); } catch {
+          setCatalogFeedback(`${kind} salvo. Recarregue a página para atualizar o Catálogo.`);
+          return;
+        }
+      } else {
+        Object.entries(entries).forEach(([key,value])=>appStorage.setItem(key,JSON.stringify(value)));
+      }
       setCatalogFeedback(`${kind} adicionado ao Catálogo.`);
-    } catch { setCatalogFeedback("Não foi possível salvar neste navegador."); }
+    } catch (cause) {
+      setCatalogFeedback(cause instanceof Error ? cause.message : "Não foi possível salvar a precificação.");
+    } finally {
+      pricingBusy.current = false;
+    }
   };
   return <>
     <StandardModuleTop
@@ -4271,6 +4310,7 @@ function moduleFilterValue(row: string[], filter: string, view?: string) {
   const key = filter.toLocaleLowerCase("pt-BR");
   const stock = view === "Estoque" || (!view && row.length === 9);
   if (key.includes("status") || key.includes("etapa")) {
+    if (view === "Ordens de Serviço") return workOrderStatus(row);
     if (stock) return stockValidityStatus(row) || stockQuantityStatus(row);
     if (view === "Manutenção") return maintenanceStatus(row);
     return row[5] ?? "";
@@ -4376,7 +4416,7 @@ function SupportView() {
     } catch { window.dispatchEvent(new CustomEvent("gest-app-toast",{detail:"Não foi possível preparar a mensagem. Volte ao documento e tente novamente."})); }
   }, []);
   const matchesJourney = (item: (typeof items)[number], filter: string) => filter === "Todos"
-    || contactJourneys[item.person.trim().toLocaleLowerCase("pt-BR")]?.status === filter
+    || findConversationJourney(contactJourneys,item,items)?.status === filter
     || (filter === "Sem agendamento" && [1, 5].includes(item.number))
     || (filter === "Agendaram e faltaram" && item.number === 2)
     || (filter === "Sem remarcação" && item.number === 4)
@@ -4387,7 +4427,8 @@ function SupportView() {
   const selected = items.find((item) => item.number === selectedNumber) ?? visible[0] ?? items[0];
   const linkedId = selected?.clientId?.replace(/^#CL-/, "");
   const normalizedContact = selected?.person.trim().toLocaleLowerCase("pt-BR");
-  const savedClient = clientDirectory.find((client) => client.name.trim().toLocaleLowerCase("pt-BR") === normalizedContact) ?? clientDirectory.find((client) => client.id === linkedId);
+  const matchingClients = clientDirectory.filter(client => client.name.trim().toLocaleLowerCase("pt-BR") === normalizedContact);
+  const savedClient = linkedId ? clientDirectory.find(client => client.id === linkedId) : matchingClients.length === 1 ? matchingClients[0] : undefined;
   const fallbackClient = selected?.clientId ? clients.find((client) => client[0] === selected.clientId) : undefined;
   const linkedClient = savedClient ? [selected?.clientId ?? savedClient.id, "", savedClient.name, savedClient.email, savedClient.type, savedClient.contact, "", savedClient.total, savedClient.status, savedClient.birthday ?? ""] : fallbackClient;
   useEffect(() => { try { const saved = JSON.parse(appStorage.getItem("gest-clients") || "[]"); if (Array.isArray(saved)) setClientDirectory(saved); } catch { /* The sample contact links remain available. */ } }, []);
@@ -4453,7 +4494,7 @@ function SupportView() {
       <Metric label="Resolvidos" value={String(items.filter((item) => item.stage === "Resolvidos").length)} detail="no período" tone="green" />
     </StandardModuleTop>
     <section className="support-toolbar"><div className="support-filter-box">{inactivity.controls}<ClientSelect compact hideLabel label="Canal" value={channel} onChange={setChannel} options={["Todos os canais", ...Array.from(new Set(items.map((item) => item.channel)))]} /><ClientSelect compact hideLabel label="Responsáveis" value={owner} onChange={setOwner} options={["Todos", ...Array.from(new Set(items.map((item) => item.owner)))]} /></div><div className="support-journey-box"><nav className="support-journey-filters" aria-label="Filtros de jornada">{journeyOptions.map(([label, count]) => <button type="button" key={label} className={journeyFilter === label ? "active" : ""} onClick={() => setJourneyFilter(label)}>{label}{count ? <b>{count}</b> : null}</button>)}</nav></div><div className="client-view-toggle support-view-toggle" role="group" aria-label="Visualização dos atendimentos"><button type="button" className={mode === "kanban" ? "active" : ""} aria-label="Visualizar em Kanban" aria-pressed={mode === "kanban"} onClick={() => setMode("kanban")}><Grid2X2 size={16} /></button><button type="button" className={mode === "list" ? "active" : ""} aria-label="Visualizar em lista" aria-pressed={mode === "list"} onClick={() => setMode("list")}><List size={17} /></button></div></section>
-    {mode === "kanban" ? <section className="shelf-kanban shelf-kanban-support" aria-label="Atendimentos em Kanban">{supportStages.map((stage, stageIndex) => <article className={`stage-${["planned", "queued", "active", "review", "danger", "complete"][stageIndex]}`} key={stage}><header><span className="shelf-kanban-dot" aria-hidden="true" /><strong>{stage}</strong><b>{visible.filter((item) => item.stage === stage).length}</b></header><div className="shelf-kanban-stack">{visible.filter((item) => item.stage === stage).map((item) => <article role="button" tabIndex={0} className={`shelf-kanban-card support-kanban-card tone-${item.priority.toLowerCase()}`} key={item.number} onClick={() => { setSelectedNumber(item.number); setWorkspaceTab("conversations"); setMode("list"); }} onKeyDown={(event) => { if (event.key === "Enter") { setSelectedNumber(item.number); setWorkspaceTab("conversations"); setMode("list"); } }}><span className="shelf-kanban-band">{item.priority === "Alta" ? <Siren size={13} /> : <MessageCircle size={13} />}{item.priority === "Alta" ? "Resposta prioritária" : item.channel}</span><span className="shelf-kanban-body"><small>ATENDIMENTO {item.number}</small><strong>{item.person}</strong><span>{item.subject}</span><span className="support-kanban-owner"><em>{item.person.split(" ").map((part) => part[0]).join("").slice(0, 2)}</em><span><b>{item.owner}</b><time>{item.updated}</time></span></span><span onClick={(event) => event.stopPropagation()}><ClientSelect compact hideLabel label="Etapa" value={item.stage} onChange={(value) => setItems((current) => current.map((entry) => entry.number === item.number ? { ...entry, stage: value } : entry))} options={supportStages} /></span></span></article>)}</div></article>)}</section> : <section className="support-whatsapp"><nav className="support-workspace-tabs" aria-label="Ferramentas do atendimento"><button type="button" className={workspaceTab === "conversations" ? "active" : ""} onClick={() => setWorkspaceTab("conversations")}><MessageCircle size={15} />Conversas</button><button type="button" className={workspaceTab === "assistant" ? "active" : ""} onClick={() => setWorkspaceTab("assistant")}><Bot size={15} />Atendente virtual</button><button type="button" className={workspaceTab === "templates" ? "active" : ""} onClick={() => setWorkspaceTab("templates")}><Sparkles size={15} />Mensagens automáticas</button></nav>{workspaceTab === "conversations" ? <div className="support-inbox-shell"><aside className="support-contact-list"><header><div className="lab-search-form client-local-search"><Search size={17} /><input value={conversationSearch} onChange={(event) => setConversationSearch(event.target.value)} placeholder="Buscar conversa..." /></div><span>{visible.length} conversas</span></header><div>{visible.filter((item) => `${item.person} ${item.subject}`.toLowerCase().includes(conversationSearch.toLowerCase())).map((item) => <button type="button" className={selected?.number === item.number ? "active" : ""} key={item.number} onClick={() => setSelectedNumber(item.number)}><i>{item.person.split(" ").map((part) => part[0]).join("").slice(0, 2)}</i><span><strong>{item.person}</strong><small>{item.subject}</small><em className={`support-stage-${item.stage.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/\s+/g, "-")}`}>{item.stage}</em></span><time>{item.updated.replace("Hoje, ", "")}</time></button>)}</div></aside>{selected ? <article className="support-chat" style={{ "--chat-font-size": `${chatFontSize}px` } as React.CSSProperties}><header><i>{selected.person.split(" ").map((part) => part[0]).join("").slice(0, 2)}</i><span><strong>{selected.person}</strong><small>{selected.phone} · Demonstração local</small></span><ClientSelect compact hideLabel label="Etapa do atendimento" value={selected.stage} onChange={(value) => setItems((current) => current.map((entry) => entry.number === selected.number ? { ...entry, stage: value } : entry))} options={supportStages} /><div className="support-font-controls" role="group" aria-label="Tamanho da fonte da conversa"><button type="button" aria-label="Diminuir fonte" onClick={() => setChatFontSize((size) => Math.max(12, size - 1))}>A−</button><button type="button" aria-label="Aumentar fonte" onClick={() => setChatFontSize((size) => Math.min(22, size + 1))}>A+</button></div></header>{canManageJourney && <ContactJourney name={selected.person} onChange={()=>setContactJourneys(readJourneys())}/>}<div className="support-chat-history"><small>HOJE</small>{(messages[selected.number] ?? [{ from: "client" as const, text: selected.subject, time: selected.updated.replace("Hoje, ", "") }]).map((message, index) => <div className={message.from} key={`${message.time}-${index}`}><span>{message.from === "ai" ? <b><Bot size={13} />Atendente virtual</b> : null}{message.text}{"attachment" in message && message.attachment ? <a href={message.attachment.url || `data:text/plain;charset=utf-8,${encodeURIComponent(message.attachment.content??"")}`} download={message.attachment.name} className="chat-attachment-link">Abrir / salvar anexo</a> : null}<time>{message.time}</time></span></div>)}</div><footer><MessageAttachments onAttach={file=>setMessages(current=>({...current,[selected.number]:[...(current[selected.number]??[]),{from:"team",text:`📎 ${file.name}`,time:"Agora",attachment:file}]}))}/><textarea className="support-message-draft" rows={draft.includes("\n")?4:1} aria-label="Mensagem preparada" value={draft} onChange={(event) => setDraft(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter" && !event.shiftKey) { event.preventDefault(); sendMessage(); } }} placeholder="Digite uma mensagem (simulação local)..." /><button type="button" className="support-send" onClick={sendMessage} aria-label="Enviar mensagem"><ArrowUpRight size={18} /></button></footer></article> : null}</div> : workspaceTab === "assistant" ? <section className="support-automation-panel"><header><i><Bot size={22} /></i><div><small>ATENDENTE VIRTUAL</small><h2>Automação do WhatsApp</h2><p>Configure como a atendente recebe, direciona e responde os contatos da clínica.</p></div><button type="button" className="lab-create-activity" onClick={() => { setMode("list"); setWorkspaceTab("conversations"); setSelectedNumber(1); window.alert("Conversa de teste aberta. As mensagens desta prévia permanecem apenas neste navegador."); }}>Testar conversa</button></header><div className="support-rule-grid">{[["greeting", "Saudação inicial", "Responde automaticamente quando a conversa começa."], ["away", "Fora do horário", "Informa o horário de atendimento e registra a solicitação."]].map(([key, title, detail]) => <article key={key}><span><strong>{title}</strong><small>{detail}</small></span><button type="button" className={automaticRules[key] ? "switch on" : "switch"} onClick={() => setAutomaticRules((current) => ({ ...current, [key]: !current[key] }))} aria-pressed={automaticRules[key]}><i /></button></article>)}</div></section> : <section className="support-automation-panel support-templates"><header><i><Sparkles size={22} /></i><div><small>MENSAGENS AUTOMÁTICAS</small><h2>Respostas pré-programadas</h2><p>Textos prontos para agilizar conversas frequentes no WhatsApp.</p></div><button type="button" className="lab-create-activity" onClick={() => { setTemplateEditor("new"); }}><Plus size={15} />Nova mensagem</button></header><MessageAutomationSettings/><div className="support-template-list">{templates.map(([title, text], index) => <article key={title}><span><strong>{title}</strong><p>{text}</p></span><button type="button" onClick={() => { setTemplateEditor(index); }}>Editar</button></article>)}</div></section>}</section>}
+    {mode === "kanban" ? <section className="shelf-kanban shelf-kanban-support" aria-label="Atendimentos em Kanban">{supportStages.map((stage, stageIndex) => <article className={`stage-${["planned", "queued", "active", "review", "danger", "complete"][stageIndex]}`} key={stage}><header><span className="shelf-kanban-dot" aria-hidden="true" /><strong>{stage}</strong><b>{visible.filter((item) => item.stage === stage).length}</b></header><div className="shelf-kanban-stack">{visible.filter((item) => item.stage === stage).map((item) => <article role="button" tabIndex={0} className={`shelf-kanban-card support-kanban-card tone-${item.priority.toLowerCase()}`} key={item.number} onClick={() => { setSelectedNumber(item.number); setWorkspaceTab("conversations"); setMode("list"); }} onKeyDown={(event) => { if (event.key === "Enter") { setSelectedNumber(item.number); setWorkspaceTab("conversations"); setMode("list"); } }}><span className="shelf-kanban-band">{item.priority === "Alta" ? <Siren size={13} /> : <MessageCircle size={13} />}{item.priority === "Alta" ? "Resposta prioritária" : item.channel}</span><span className="shelf-kanban-body"><small>ATENDIMENTO {item.number}</small><strong>{item.person}</strong><span>{item.subject}</span><span className="support-kanban-owner"><em>{item.person.split(" ").map((part) => part[0]).join("").slice(0, 2)}</em><span><b>{item.owner}</b><time>{item.updated}</time></span></span><span onClick={(event) => event.stopPropagation()}><ClientSelect compact hideLabel label="Etapa" value={item.stage} onChange={(value) => setItems((current) => current.map((entry) => entry.number === item.number ? { ...entry, stage: value } : entry))} options={supportStages} /></span></span></article>)}</div></article>)}</section> : <section className="support-whatsapp"><nav className="support-workspace-tabs" aria-label="Ferramentas do atendimento"><button type="button" className={workspaceTab === "conversations" ? "active" : ""} onClick={() => setWorkspaceTab("conversations")}><MessageCircle size={15} />Conversas</button><button type="button" className={workspaceTab === "assistant" ? "active" : ""} onClick={() => setWorkspaceTab("assistant")}><Bot size={15} />Atendente virtual</button><button type="button" className={workspaceTab === "templates" ? "active" : ""} onClick={() => setWorkspaceTab("templates")}><Sparkles size={15} />Mensagens automáticas</button></nav>{workspaceTab === "conversations" ? <div className="support-inbox-shell"><aside className="support-contact-list"><header><div className="lab-search-form client-local-search"><Search size={17} /><input value={conversationSearch} onChange={(event) => setConversationSearch(event.target.value)} placeholder="Buscar conversa..." /></div><span>{visible.length} conversas</span></header><div>{visible.filter((item) => `${item.person} ${item.subject}`.toLowerCase().includes(conversationSearch.toLowerCase())).map((item) => <button type="button" className={selected?.number === item.number ? "active" : ""} key={item.number} onClick={() => setSelectedNumber(item.number)}><i>{item.person.split(" ").map((part) => part[0]).join("").slice(0, 2)}</i><span><strong>{item.person}</strong><small>{item.subject}</small><em className={`support-stage-${item.stage.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/\s+/g, "-")}`}>{item.stage}</em></span><time>{item.updated.replace("Hoje, ", "")}</time></button>)}</div></aside>{selected ? <article className="support-chat" style={{ "--chat-font-size": `${chatFontSize}px` } as React.CSSProperties}><header><i>{selected.person.split(" ").map((part) => part[0]).join("").slice(0, 2)}</i><span><strong>{selected.person}</strong><small>{selected.phone} · Demonstração local</small></span><ClientSelect compact hideLabel label="Etapa do atendimento" value={selected.stage} onChange={(value) => setItems((current) => current.map((entry) => entry.number === selected.number ? { ...entry, stage: value } : entry))} options={supportStages} /><div className="support-font-controls" role="group" aria-label="Tamanho da fonte da conversa"><button type="button" aria-label="Diminuir fonte" onClick={() => setChatFontSize((size) => Math.max(12, size - 1))}>A−</button><button type="button" aria-label="Aumentar fonte" onClick={() => setChatFontSize((size) => Math.min(22, size + 1))}>A+</button></div></header>{canManageJourney && <ContactJourney conversation={selected} conversations={items} onChange={()=>setContactJourneys(readJourneys())}/>}<div className="support-chat-history"><small>HOJE</small>{(messages[selected.number] ?? [{ from: "client" as const, text: selected.subject, time: selected.updated.replace("Hoje, ", "") }]).map((message, index) => <div className={message.from} key={`${message.time}-${index}`}><span>{message.from === "ai" ? <b><Bot size={13} />Atendente virtual</b> : null}{message.text}{"attachment" in message && message.attachment ? <a href={message.attachment.url || `data:text/plain;charset=utf-8,${encodeURIComponent(message.attachment.content??"")}`} download={message.attachment.name} className="chat-attachment-link">Abrir / salvar anexo</a> : null}<time>{message.time}</time></span></div>)}</div><footer><MessageAttachments onAttach={file=>setMessages(current=>({...current,[selected.number]:[...(current[selected.number]??[]),{from:"team",text:`📎 ${file.name}`,time:"Agora",attachment:file}]}))}/><textarea className="support-message-draft" rows={draft.includes("\n")?4:1} aria-label="Mensagem preparada" value={draft} onChange={(event) => setDraft(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter" && !event.shiftKey) { event.preventDefault(); sendMessage(); } }} placeholder="Digite uma mensagem (simulação local)..." /><button type="button" className="support-send" onClick={sendMessage} aria-label="Enviar mensagem"><ArrowUpRight size={18} /></button></footer></article> : null}</div> : workspaceTab === "assistant" ? <section className="support-automation-panel"><header><i><Bot size={22} /></i><div><small>ATENDENTE VIRTUAL</small><h2>Automação do WhatsApp</h2><p>Configure como a atendente recebe, direciona e responde os contatos da clínica.</p></div><button type="button" className="lab-create-activity" onClick={() => { setMode("list"); setWorkspaceTab("conversations"); setSelectedNumber(1); window.alert("Conversa de teste aberta. As mensagens desta prévia permanecem apenas neste navegador."); }}>Testar conversa</button></header><div className="support-rule-grid">{[["greeting", "Saudação inicial", "Responde automaticamente quando a conversa começa."], ["away", "Fora do horário", "Informa o horário de atendimento e registra a solicitação."]].map(([key, title, detail]) => <article key={key}><span><strong>{title}</strong><small>{detail}</small></span><button type="button" className={automaticRules[key] ? "switch on" : "switch"} onClick={() => setAutomaticRules((current) => ({ ...current, [key]: !current[key] }))} aria-pressed={automaticRules[key]}><i /></button></article>)}</div></section> : <section className="support-automation-panel support-templates"><header><i><Sparkles size={22} /></i><div><small>MENSAGENS AUTOMÁTICAS</small><h2>Respostas pré-programadas</h2><p>Textos prontos para agilizar conversas frequentes no WhatsApp.</p></div><button type="button" className="lab-create-activity" onClick={() => { setTemplateEditor("new"); }}><Plus size={15} />Nova mensagem</button></header><MessageAutomationSettings/><div className="support-template-list">{templates.map(([title, text], index) => <article key={title}><span><strong>{title}</strong><p>{text}</p></span><button type="button" onClick={() => { setTemplateEditor(index); }}>Editar</button></article>)}</div></section>}</section>}
     {mode === "list" && workspaceTab === "templates" ? <SupportAutomaticCampaigns campaigns={campaigns} onChange={setCampaigns} /> : null}
     {clientHistoryOpen && linkedClient ? <div className="support-client-history-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setClientHistoryOpen(false); }}><section className="support-client-history" role="dialog" aria-modal="true" aria-label={`Histórico de ${linkedClient[2]}`}><header><button type="button" className="lab-create-activity" onClick={() => setClientHistoryOpen(false)}><ChevronLeft size={16} />Voltar à conversa</button><div><small>HISTÓRICO DO CLIENTE</small><h2>{linkedClient[2]}</h2><p>{linkedClient[0]} · {linkedClient[4]} · {linkedClient[3]}</p></div></header><div className="support-client-history-summary"><article><small>Data de nascimento</small><strong>{linkedClient[9] ? new Date(`${linkedClient[9]}T12:00:00`).toLocaleDateString("pt-BR") : "Não informada"}</strong></article><article><small>Total comprado</small><strong>{linkedClient[7]}</strong></article><article><small>Status</small><strong>{linkedClient[8]}</strong></article></div><h3>Atendimentos e pagamentos</h3><div className="support-client-history-list">{[["23/05/2025 · 14:20", "Serviço realizado · Avaliação e limpeza", "R$ 3.250,00 · Crédito Visa · 2 parcelas · Concluída"], ["21/05/2025 · 10:15", "Atendimento · Procedimento estético", "R$ 12.800,00 · Pix à vista · Pendente"], ["12/05/2025 · 16:00", "Pagamento recebido", "R$ 3.250,00 · Pix · Venda #VND-1278"]].map(([date, title, detail]) => <article key={date}><i /><div><strong>{title}</strong><small>{detail}</small></div><time>{date}</time></article>)}</div><footer><button type="button" className="lab-create-activity" onClick={() => setClientHistoryOpen(false)}>Voltar à conversa</button></footer></section></div> : null}
     {templateEditor !== null ? <RecordDialog title={templateEditor === "new" ? "Nova mensagem pronta" : "Editar mensagem pronta"} fields={["Nome", "Descrição"]} initialValues={typeof templateEditor === "number" ? {Nome:templates[templateEditor][0],Descrição:templates[templateEditor][1]} : undefined} onClose={()=>setTemplateEditor(null)} onSave={values=>{if(!values.Nome?.trim() || !values.Descrição?.trim())return; const next:[string,string]=[values.Nome.trim(),values.Descrição.trim()];setTemplates(current=>templateEditor === "new" ? [...current,next] : current.map((row,index)=>index===templateEditor?next:row));setTemplateEditor(null);}} /> : null}
@@ -4486,20 +4527,14 @@ function EnhancedModuleView({ view }: { view: View }) {
   useDataRevision();
   const [purchaseMetrics, setPurchaseMetrics] = useState<Array<[string,string,string,string]>>([]);
   useEffect(() => {
-    let savedCatalog: string[][] = [];
     let savedStock: string[][] = [];
-    if (view === "Catálogo") {
-      for (const key of ["gest-catalog-records", "gest-priced-catalog"]) {
-        try { const saved = JSON.parse(appStorage.getItem(key) || "[]"); if (Array.isArray(saved)) savedCatalog.push(...saved.filter((row): row is string[] => Array.isArray(row) && row.every((cell) => typeof cell === "string"))); } catch { /* Keep the default catalog. */ }
-      }
-    }
     if (view === "Estoque") {
       try { const saved = JSON.parse(appStorage.getItem("gest-stock-records") || "[]"); if (Array.isArray(saved)) savedStock = saved.filter((row): row is string[] => Array.isArray(row) && row.every((cell) => typeof cell === "string")); } catch { /* Mantém os produtos demonstrativos. */ }
     }
     let savedDocuments: string[][] | null = null;
     if (view === "Documentos") { try { savedDocuments = JSON.parse(appStorage.getItem("gest-document-records") ?? "null"); } catch { /* Mantém demonstração. */ } }
-    if (view !== "Manutenção") {
-      setRecords(view === "Documentos" ? savedDocuments ?? [] : view === "Estoque" ? savedStock : view === "Catálogo" ? mergeCatalogRecords(savedCatalog) : readData<string[][]>(moduleKey(view), []));
+    if (view !== "Manutenção" && view !== "Catálogo") {
+      setRecords(view === "Documentos" ? savedDocuments ?? [] : view === "Estoque" ? savedStock : readData<string[][]>(moduleKey(view), []));
     }
     setSelected(null);
     setForm(null);
@@ -4535,7 +4570,8 @@ function EnhancedModuleView({ view }: { view: View }) {
         onBack={() => setSelected(null)}
       />
     );
-  const rows = [...records]
+  const visibleRecords = view === "Catálogo" ? mergeCatalogRecords(readData<string[][]>("gest-priced-catalog", []), records) : records;
+  const rows = [...visibleRecords]
     .filter((row) => row.join(" ").toLowerCase().includes(query.toLowerCase()))
     .filter((row) => config.filters.every((filter) => !filterValues[filter] || filterValues[filter] === "Todos" || moduleFilterValue(row, filter, view) === filterValues[filter]))
     .sort((a, b) =>
@@ -4555,7 +4591,7 @@ function EnhancedModuleView({ view }: { view: View }) {
   const statusTone = (value: string) =>
     /Ativo|Paga|Pago|Recebido|Concluída|Normal|Respondido|Positivo|^Em dia$/.test(value)
       ? "active"
-      : /Crítico|Atrasada|Sem estoque|Prioridade|Vencido|Vence hoje/.test(value)
+      : /Crítico|Atrasada|Cancelada|Sem estoque|Prioridade|Vencido|Vence hoje/.test(value)
         ? "inactive"
         : "warn";
   if (view === "CRM") return <CrmKanban onDetails={setSelected} />;
@@ -4626,7 +4662,7 @@ function EnhancedModuleView({ view }: { view: View }) {
           <Metric
             key={metric[0]}
             label={metric[0]}
-            value={view === "Manutenção" ? maintenanceMetric(metric[0], records) : moduleMetric(metric[0], records, moduleColumns(view))}
+            value={view === "Manutenção" ? maintenanceMetric(metric[0], records) : view === "Ordens de Serviço" ? workOrderMetric(metric[0], records) : moduleMetric(metric[0], visibleRecords, moduleColumns(view))}
             detail={view === "Manutenção" && metric[0] === "Próximas manutenções" ? "Dentro da antecedência configurada" : "Registros cadastrados"}
             tone={metric[3]}
           />
@@ -4650,7 +4686,7 @@ function EnhancedModuleView({ view }: { view: View }) {
               value={filterValues[filter] ?? "Todos"}
               onChange={(value) => setFilterValues((current) => ({ ...current, [filter]: value }))}
               showDot={filter.toLocaleLowerCase("pt-BR").includes("status")}
-              options={["Todos", ...Array.from(new Set(records.map((row) => moduleFilterValue(row, filter, view)).filter(Boolean)))]}
+              options={["Todos", ...Array.from(new Set(visibleRecords.map((row) => moduleFilterValue(row, filter, view)).filter(Boolean)))]}
             />
           ))}
           <ClientSelect label="Ordenar por" value={sort} onChange={setSort} options={["Mais recentes", "Mais antigos", "A–Z", "Z–A", "Maior valor", "Menor valor"]} />
@@ -4837,7 +4873,7 @@ function EnhancedModuleView({ view }: { view: View }) {
             next[11] = values.Responsável ?? selected?.[11] ?? "";
             appStorage.setItem(`gest-record-inputs-${view}-${next[0]}`,JSON.stringify(values));
             next.push('__fields:' + JSON.stringify({...values,_createdAt:form === 'edit' && selected ? readRecordFields(selected)._createdAt ?? new Date().toISOString() : new Date().toISOString()}));
-            if (view === "Manutenção") {
+            if (view === "Manutenção" || view === "Ordens de Serviço") {
               setSavingRecord(true);
               try {
                 setRecords(current => form === "edit" && selected ? current.map(row => row[0] === next[0] ? next : row) : [next, ...current]);
@@ -4845,14 +4881,14 @@ function EnhancedModuleView({ view }: { view: View }) {
                 setForm(null);
                 setSelected(null);
               } catch (cause) {
-                showAppToast(cause instanceof Error ? cause.message : "Não foi possível salvar o equipamento.");
+                showAppToast(cause instanceof Error ? cause.message : "Não foi possível salvar este registro.");
               } finally {
                 setSavingRecord(false);
               }
               return;
             }
             setRecords((current) => {
-              const updated = form === "edit" && selected ? current.map((row) => row[0] === selected[0] ? next : row) : [next, ...current];
+              const updated = form === "edit" && selected && current.some(row=>row[0]===selected[0]) ? current.map((row) => row[0] === selected[0] ? next : row) : [next, ...current];
               if (view === "Catálogo" && !isRemoteStorage()) {
                 try {
                   const priced = JSON.parse(appStorage.getItem("gest-priced-catalog") || "[]");
@@ -4866,7 +4902,8 @@ function EnhancedModuleView({ view }: { view: View }) {
             setForm(null);
             setSelected(null);
           }}
-          fields={view === "Estoque" ? ["Nome do produto", "Tipo", "Quantidade", "Lote", "Validade", "Preço unitário", "Status"] : view === "Catálogo" ? ["Nome / título", "Tipo", "Categoria", "Duração estimada do serviço (opcional)", "SKU / código", "Custo total", "Preço de venda", "Margem estimada", "Quantidade / unidade", "Impostos e taxas", "Descrição"] : view === "Vendas" ? ["Nome / título", "Cliente", "Forma de pagamento", "Data", "Valor", "Desconto (%)", "Parcelas", "Taxa (%)", "Custo direto", "Status"] : ["Nome / título", "Tipo", "Responsável", "Data", "Valor", "Descrição"]}
+          statusOptions={view === "Ordens de Serviço" ? ["Aberta","Em execução","Aguardando peças","Concluída","Cancelada"] : undefined}
+          fields={view === "Ordens de Serviço" ? ["Nome / título","Tipo","Responsável","Data","Valor","Status","Descrição"] : view === "Estoque" ? ["Nome do produto", "Tipo", "Quantidade", "Lote", "Validade", "Preço unitário", "Status"] : view === "Catálogo" ? ["Nome / título", "Tipo", "Categoria", "Duração estimada do serviço (opcional)", "SKU / código", "Custo total", "Preço de venda", "Margem estimada", "Quantidade / unidade", "Impostos e taxas", "Descrição"] : view === "Vendas" ? ["Nome / título", "Cliente", "Forma de pagamento", "Data", "Valor", "Desconto (%)", "Parcelas", "Taxa (%)", "Custo direto", "Status"] : ["Nome / título", "Tipo", "Responsável", "Data", "Valor", "Descrição"]}
         />
       )}
     </>

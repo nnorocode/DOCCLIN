@@ -39,3 +39,42 @@ test('manual commission uses server base, duplicate request is safe and generic 
  await f.asUser(f.other);await assert.rejects(register(),/Permission denied/);
  }finally{await f.db.close();}
 });
+
+test('changed catalog commission and price reject confirmation without creating ledger rows', async()=>{
+ const f=await databaseFixture();try {
+  await f.db.exec('reset role');
+  await f.db.exec(await (await import('node:fs/promises')).readFile(new URL('../supabase/migrations/20261212231643_atomic_catalog_pricing_and_commission_review.sql',import.meta.url),'utf8'));
+  await f.asUser(f.owner);
+  const s=await setup(f);
+  s.entry.payment.reviewedCatalogRates={a:9};
+  await assert.rejects(s.finish(),/comissão do catálogo mudou/);
+  s.entry.payment.reviewedCatalogRates.a=10;
+  s.entry.order.lines[0].catalogPrice=100;
+  await f.writeState('gest-priced-catalog',[['svc','Kit','Serviço','2026-12-12','R$ 110,00','Ativo']]);
+  await assert.rejects(s.finish(),/preço do catálogo mudou/);
+  assert.equal((await f.db.query('select count(*)::int as n from public.financial_transactions')).rows[0].n,0);
+  s.entry.order.lines[0].catalogPrice=110;
+  assert.equal((await s.finish()).rows[0].result.data.encounters[0].payment.commissions[0].rate,10);
+ }finally{await f.db.close();}
+});
+
+test('catalog pricing rolls back every state write on stale version',async()=>{
+ const f=await databaseFixture();try{
+  await f.db.exec('reset role');
+  await f.db.exec(await (await import('node:fs/promises')).readFile(new URL('../supabase/migrations/20261212231643_atomic_catalog_pricing_and_commission_review.sql',import.meta.url),'utf8'));
+  await f.asUser(f.owner);
+  await f.writeState('state:Precificação:draft',{name:'Antes'});
+  const entries={
+   'gest-priced-catalog':{version:0,value:[['svc','Serviço']]},
+   'state:Catálogo:commercial-terms':{version:0,value:{svc:{commissionRate:12}}},
+   'state:Catálogo:inputs:svc':{version:0,value:{Tipo:'Serviço'}},
+   'state:Precificação:draft':{version:0,value:{name:'Depois'}},
+  };
+  const save=()=>f.db.query('select public.save_catalog_pricing($1,$2)',[f.business,entries]);
+  await assert.rejects(save(),/alterado por outra pessoa/);
+  assert.equal((await f.db.query("select count(*)::int as n from public.business_state where state_key = 'gest-priced-catalog' or state_key like 'state:Catálogo:%'")).rows[0].n,0);
+  entries['state:Precificação:draft'].version=1;
+  await save();
+  assert.equal((await f.db.query("select count(*)::int as n from public.business_state where state_key = 'gest-priced-catalog' or state_key like 'state:Catálogo:%'")).rows[0].n,3);
+ }finally{await f.db.close();}
+});

@@ -1,7 +1,7 @@
 import { canonicalStorageKey } from "./storage-key-aliases.ts";
 // Cache de demonstração; nunca é uma fonte de autorização do banco.
 let scope = "demo:owner";
-type RemoteDriver = { handles(key: string): boolean; keys(): string[]; getItem(key: string): string | null; setItem(key: string, value: string | null): void; flush(): Promise<void>; refresh(): Promise<void>; close(): void };
+type RemoteDriver = { handles(key: string): boolean; keys(): string[]; version(key: string): number; getItem(key: string): string | null; setItem(key: string, value: string | null): void; flush(): Promise<void>; refresh(): Promise<void>; close(): void };
 const externalWork = new Set<Promise<unknown>>();
 export function trackStorageWork<T>(work: Promise<T>): Promise<T> { externalWork.add(work); void work.then(()=>externalWork.delete(work),()=>externalWork.delete(work)); return work; }
 let remote: RemoteDriver | null = null;
@@ -9,6 +9,7 @@ let financeSnapshot: string | null = null;
 export function publishFinanceSnapshot(value:string) {if(financeSnapshot===value)return;financeSnapshot=value;if(typeof window!=="undefined")window.dispatchEvent(new Event("gest-data-changed"));}
 export function connectStorage(driver: RemoteDriver | null) { if (remote !== driver) { remote?.close(); financeSnapshot=null; } remote = driver; }
 export function isRemoteStorage() { return remote !== null; }
+export const storageVersion = (key: string) => remote?.version(canonicalStorageKey(key)) ?? 0;
 export async function flushStorage() { await Promise.all([...externalWork]); await remote?.flush(); }
 export async function refreshStorage() { await remote?.refresh(); if (typeof window !== 'undefined') window.dispatchEvent(new Event('gest-data-refreshed')); }
 const globalPreferences = new Set(["gest-theme", "gest-sidebar-color", "gest-app-scale", "gest-sidebar-collapsed"]);
