@@ -2098,7 +2098,7 @@ function SettingsView({
             </div>
           </div>
           <aside className="gest-color-preview" style={{ backgroundColor: sidebarColor }}>
-            <img src="/brand/doclin-transparent.png" alt="DOCCLIN" width={96} style={{ height: "auto", objectFit: "contain" }} /><span>Prévia da barra lateral</span>
+            <img src="/brand/doclin-transparent.png" alt="DOCCLIN" width={96} style={{ height: "auto", objectFit: "contain", filter: "url(#gest-doclin-on-dark)" }} /><span>Prévia da barra lateral</span>
           </aside>
         </section>
       ) : tab === "Negócio" ? (
