@@ -1,3 +1,6 @@
+export const messageAutomationKey = "state:Atendimento:message-automation-settings";
+export const legacyMessageAutomationKey = "gest-message-automation-settings";
+
 export type MessageRule = { id:string; title:string; days:number; text:string; enabled:boolean };
 export const defaultMessageRules: MessageRule[] = [
   {id:"reservation",title:"Pré-reserva",days:0,text:"Olá, {nome}! Sua pré-reserva para {data} foi registrada. Podemos confirmar?",enabled:false},

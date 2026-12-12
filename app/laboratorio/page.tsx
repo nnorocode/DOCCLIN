@@ -1261,7 +1261,7 @@ export function AiThinkingPreview({ onReady, statusText }: { onReady?: () => voi
 
   return (
     <article className={`lab-ai-thinking ${thinking ? "is-thinking" : "is-ready"}`}>
-      <div className="lab-ai-wave" aria-label={thinking ? "Gest IA analisando o negócio" : "Análise concluída"}>
+      <div className="lab-ai-wave" aria-label={thinking ? "DOC AI analisando o negócio" : "Análise concluída"}>
         <svg viewBox="0 0 900 280" role="img" aria-hidden>
           <defs>
             <linearGradient id="lab-strand-violet" x1="0" x2="1"><stop offset="0" stopColor="#9b74d3" stopOpacity="0" /><stop offset=".28" stopColor="#b48de2" stopOpacity=".42" /><stop offset=".52" stopColor="#e3bff8" stopOpacity=".78" /><stop offset=".78" stopColor="#a985dc" stopOpacity=".34" /><stop offset="1" stopColor="#8d6dc2" stopOpacity="0" /></linearGradient>
@@ -1288,7 +1288,7 @@ export function AiThinkingPreview({ onReady, statusText }: { onReady?: () => voi
         <div className="lab-ai-status"><span>{thinking ? statusText ?? "Analisando..." : "Análise concluída"}</span></div>
       </div>
       <div className="lab-ai-results" aria-hidden={thinking}>
-        <header><span><Sparkles size={17} /> Gest IA</span><button type="button" onClick={() => setCycle((current) => current + 1)}><RotateCcw size={15} /> Analisar novamente</button></header>
+        <header><span><Sparkles size={17} /> DOC AI</span><button type="button" onClick={() => setCycle((current) => current + 1)}><RotateCcw size={15} /> Analisar novamente</button></header>
         <div>
           <section><small>ATENÇÃO</small><strong>7 pacientes ainda não confirmaram</strong><p>Envie os lembretes antes das 14h.</p></section>
           <section><small>OPORTUNIDADE</small><strong>Campanha sazonal em 24 dias</strong><p>Comece hoje o planejamento da campanha.</p></section>
@@ -1879,7 +1879,7 @@ function LaboratorioContent() {
         </section>
 
         <section className="lab-demo-block lab-ai-demo">
-          <div className="lab-component-label">12 · GEST IA · ANÁLISE</div>
+          <div className="lab-component-label">12 · DOC AI · ANÁLISE</div>
           <div className="lab-demo-stage lab-ai-stage"><AiThinkingPreview /></div>
         </section>
 

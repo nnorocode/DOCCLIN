@@ -128,7 +128,7 @@ export default function AssistantExperience({ onNavigate }: { onNavigate?: (view
           </article>
           {conversationOpen && <aside className="v2-card assistant-conversation-card">
             <header>
-              <div className="assistant-ai-brand"><i><Bot size={21} /></i><div><span>CONVERSA COM A GEST IA</span><h2>{selected.title}</h2></div></div>
+              <div className="assistant-ai-brand"><i><Bot size={21} /></i><div><span>CONVERSA COM A DOC AI</span><h2>{selected.title}</h2></div></div>
               <div className="assistant-ai-status"><ShieldCheck size={14} />Somente análise; nenhuma alteração automática.</div>
               <button className="close" onClick={() => setConversationOpen(false)} aria-label="Fechar conversa"><X size={17} /></button>
             </header>
@@ -136,7 +136,7 @@ export default function AssistantExperience({ onNavigate }: { onNavigate?: (view
               <p>Respostas sobre indicadores agregados. A pergunta é convertida em tópicos de gestão antes do envio à IA. Não envie nomes, contatos, prontuários ou documentos.</p>
               {assistant.status && <p role="status">{assistant.status.monthlyRemaining}/{assistant.status.monthlyLimit} respostas restantes no mês · {assistant.status.dailyRemaining}/{assistant.status.dailyLimit} hoje.<br/>Renovação diária: {new Date(assistant.status.dailyReset).toLocaleString("pt-BR",{timeZone:assistant.status.timezone})} · Mensal: {new Date(assistant.status.monthlyReset).toLocaleString("pt-BR",{timeZone:assistant.status.timezone})}</p>}
               {!assistant.status?.enabled&&<p>A IA aguarda configuração e ativação. Nenhuma resposta simulada é apresentada.</p>}
-              {assistant.history.map(message=><div className="assistant-ai-message" key={message.id}><i><Bot size={16}/></i><div><b>Você</b><p>{message.question}</p><b>DocClin IA</b><p style={{whiteSpace:"pre-wrap"}}>{message.answer}</p></div></div>)}
+              {assistant.history.map(message=><div className="assistant-ai-message" key={message.id}><i><Bot size={16}/></i><div><b>Você</b><p>{message.question}</p><b>DOC AI</b><p style={{whiteSpace:"pre-wrap"}}>{message.answer}</p></div></div>)}
               {assistant.error&&<p role="alert">{assistant.error}</p>}
               <form onSubmit={async event=>{event.preventDefault();if(await assistant.ask(question))setQuestion("");}}>
                 <input aria-label="Pergunta ao Assistente" placeholder="Pergunte sobre a gestão do negócio…" value={question} onChange={event=>setQuestion(event.target.value)} maxLength={2000} disabled={assistant.busy}/>

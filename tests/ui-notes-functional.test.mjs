@@ -125,9 +125,17 @@ test('Particular does not require plan or third-party fields', () => {
 });
 test('SettingsPlans comparison actions navigate without storage changes or changing current plan', () => {
   let navigations = 0;
-  const r = runtime('SettingsPlans', new Map([['fictitious-plan', 'Standard']]), { onCompare: () => { navigations++; } });
+  const r = runtime('SettingsPlans', new Map([['fictitious-plan', 'Standard']]), { currentPlan: 'Pro', usage: { users: 1, clients: 0, catalog: 0 }, onCompare: () => { navigations++; } });
   const actions = r.all().filter(node => node.type === 'button'); assert.equal(actions.length, 3);
   for (const action of actions) click(r, action);
   assert.equal(navigations, 3); assert.deepEqual(r.writes, []); assert.equal(r.store.get('fictitious-plan'), 'Standard');
-  assert.equal(r.all().filter(node => node.type === 'article' && node.props['aria-label']?.includes('plano atual'))[0].props['aria-label'], 'Standard, plano atual');
+  assert.equal(r.all().filter(node => node.type === 'article' && node.props['aria-label']?.includes('plano atual'))[0].props['aria-label'], 'Pro, plano atual');
+});
+
+test('SettingsPlans displays the active subscription and leaves it unmarked while loading', () => {
+  for (const currentPlan of ['Standard', 'Pro', 'Plus', 'Consultoria', null]) {
+    const r = runtime('SettingsPlans', new Map(), { currentPlan, usage: { users: 1, clients: 0, catalog: 0 } });
+    const current = r.all().filter(node => node.type === 'article' && node.props['aria-label']?.includes('plano atual'));
+    assert.deepEqual(current.map(node => node.props['aria-label']), currentPlan ? [currentPlan + ', plano atual'] : []);
+  }
 });

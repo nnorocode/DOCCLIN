@@ -45,7 +45,7 @@ import InvestmentSimulator from "./InvestmentSimulator";
 import InfoHint from "./InfoHint";
 import { AccessProvider, AccessSettings, useAccess } from "./AccessControl";
 import { appModules, roleLabels } from "../../lib/access-control";
-import { validateAttachment, safeAttachmentUrl } from "../../lib/file-security";
+import { validateAttachment, validateImage, safeAttachmentUrl } from "../../lib/file-security";
 import { ChartModeSelect, FlexibleChart, type ChartMode } from "./ChartModeSelect";
 import { setExactDragPreview } from "./drag-preview";
 import { AiThinkingPreview, DocumentCardPreview, InformativeMetricCardPreview, InsightActionCardPreview, LineChartMetricCardPreview, MonthlyColumnChartPreview, NotificationCenterPreview, RevenueGoalGaugePreview, TimelinePreview, type CardTone } from "../laboratorio/page";
@@ -926,8 +926,8 @@ function HomeView({ setActive, onOpenClinical }: { setActive: (view: View) => vo
         </div>
         {openedInsight&&<div className="client-document-overlay" onMouseDown={event=>{if(event.target===event.currentTarget)setOpenedInsight(null);}} onKeyDown={event=>{if(event.key==="Escape")setOpenedInsight(null);}}><section className="client-record-panel home-insight-detail" role="dialog" aria-modal="true" aria-label={openedInsight.title}><header><h2>{openedInsight.title}</h2><button type="button" className="lab-create-activity" autoFocus aria-label="Fechar insight" onClick={()=>setOpenedInsight(null)}><X size={16}/></button></header><p>{openedInsight.detail}</p><footer className="client-record-footer"><button className="lab-create-activity" onClick={()=>{setActive(openedInsight.view);setOpenedInsight(null);}}>{openedInsight.action}</button></footer></section></div>}
         <form className="lab-search-form gest-ai-question" onSubmit={(event) => { event.preventDefault(); if (question.trim()) { if(!access.allowed("Assistente")){showAppToast("O Assistente está disponível para donos e administradores ativos.");return;}window.sessionStorage.setItem(`docclin-assistant-draft:${access.member?.businessId}:${access.member?.userId??access.member?.id}`,question.trim().slice(0,2000)); setActive("Assistente"); } }}>
-          <span className="gest-ai-question-brand"><Sparkles size={13} /> Gest IA</span>
-          <input value={question} onChange={(event) => setQuestion(event.target.value)} placeholder="Pergunte qualquer coisa ao Gest IA sobre o seu negócio..." />
+          <span className="gest-ai-question-brand"><Sparkles size={13} /> DOC AI</span>
+          <input value={question} onChange={(event) => setQuestion(event.target.value)} placeholder="Pergunte qualquer coisa ao DOC AI sobre o seu negócio..." />
           <button className="visible" type="submit" aria-label="Enviar pergunta">→</button>
         </form>
       </section>
@@ -1878,6 +1878,8 @@ function SettingsView({
   const initialBusiness = {
   // A identificação da empresa é preenchida nas configurações.
     name: "",
+    logoName: "",
+    logoUrl: "",
     email: "",
     address: "",
     document: "",
@@ -1898,14 +1900,26 @@ function SettingsView({
   const [notice, setNotice] = useState("");
   const [business, setBusiness] = useState(initialBusiness);
   const [savedBusiness, setSavedBusiness] = useState(initialBusiness);
-  const [logoName, setLogoName] = useState("Demonstração Serviços Automotivos");
+  const [logoLoading, setLogoLoading] = useState(false);
+  const [savingBusiness, setSavingBusiness] = useState(false);
+  const businessId = access.member?.businessId;
+  const businessLogo = safeAttachmentUrl(business.logoUrl) && business.logoUrl.startsWith("data:image/") ? business.logoUrl : "";
   const logoInputRef = useRef<HTMLInputElement>(null);
   const [integrations,setIntegrations]=usePersistentState("state:Configurações:integrations",{sales:true,calendar:false},{sales:false,calendar:false});
   const salesIntegration=integrations.sales,calendarIntegration=integrations.calendar;
   const setSalesIntegration=(sales:boolean)=>setIntegrations(current=>({...current,sales}));
   const setCalendarIntegration=(calendar:boolean)=>{if(isRemoteStorage()&&calendar){notify("A sincronização externa aguarda credenciais do provedor de calendário.");return;}setIntegrations(current=>({...current,calendar}));};
-  const [currentPlan,setCurrentPlan]=useState("Pro");
-  useEffect(()=>{if(isRemoteStorage()&&access.member)void getSupabase()!.from("businesses").select("plan").eq("id",access.member.businessId).single().then(({data})=>{if(data)setCurrentPlan(({standard:"Standard",plus:"Plus",pro:"Pro",consultoria:"Consultoria"} as Record<string,string>)[data.plan]??"Pro");});},[access.member?.businessId]);
+  const [plan, setPlan] = useState<{ businessId: string; name: string } | null>(null);
+  const currentPlan = access.mode === "supabase" ? (plan?.businessId === businessId ? plan?.name ?? null : null) : "Standard";
+  useEffect(() => {
+    if (access.mode !== "supabase" || !businessId) return;
+    let active = true;
+    const plans: Record<string, string> = { standard: "Standard", plus: "Plus", pro: "Pro", consultoria: "Consultoria" };
+    void getSupabase()!.from("businesses").select("plan").eq("id", businessId).single().then(({ data }) => {
+      if (active && data && plans[data.plan]) setPlan({ businessId, name: plans[data.plan] });
+    });
+    return () => { active = false; };
+  }, [access.mode, businessId]);
   const [resetConfirmOpen,setResetConfirmOpen]=useState(false);
   const [emailSummary,setEmailSummary]=useStoredData("gest-email-summary",true);
   const [clients] = useStoredData<unknown[]>("gest-clients", []);
@@ -1917,7 +1931,7 @@ function SettingsView({
     catalog: mergeCatalogRecords(catalog, pricedCatalog).length,
   };
   const stats = [
-    [Crown, "Plano atual", isRemoteStorage()?currentPlan:"Standard", isRemoteStorage()?"Acesso concedido pela administração":"23 dias de teste", "amber"],
+    [Crown, "Plano atual", currentPlan ?? "—", isRemoteStorage()?"Acesso concedido pela administração":"23 dias de teste", "amber"],
     [Users, "Usuários", isRemoteStorage()?usage.users.toLocaleString("pt-BR"):"3 de 10", isRemoteStorage()?"Contas ativas":"30% da capacidade", "blue"],
     [UserRound, "Clientes", isRemoteStorage()?usage.clients.toLocaleString("pt-BR"):"1.248", isRemoteStorage()?"Clientes cadastrados":"25% da capacidade", "teal"],
     [Package, "Catálogo", isRemoteStorage()?usage.catalog.toLocaleString("pt-BR")+" itens":"230 itens", isRemoteStorage()?"Itens cadastrados":"12% da capacidade", "violet"],
@@ -1940,24 +1954,53 @@ function SettingsView({
   };
   useEffect(() => {
     const storedBusiness = appStorage.getItem("gest-business-settings");
-    if (!storedBusiness) return;
     try {
-      const stored = JSON.parse(storedBusiness);
+      const stored = JSON.parse(storedBusiness ?? "{}");
       const parsedBusiness = { ...initialBusiness, ...Object.fromEntries(Object.entries(stored ?? {}).filter(([key, value]) => key in initialBusiness && typeof value === "string")) };
       setBusiness(parsedBusiness);
       setSavedBusiness(parsedBusiness);
     } catch {
       appStorage.removeItem("gest-business-settings");
     }
-  }, []);
+  }, [businessId]);
   const updateBusiness = (field: keyof typeof business, value: string) => {
     setBusiness((current) => ({ ...current, [field]: value }));
   };
+  const selectBusinessLogo = async (input: HTMLInputElement) => {
+    const file = input.files?.[0];
+    if (!file) return;
+    setLogoLoading(true);
+    try {
+      await validateImage(file);
+      const logoUrl = await new Promise<string>((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => typeof reader.result === "string" ? resolve(reader.result) : reject(new Error("Não foi possível ler o logo."));
+        reader.onerror = () => reject(new Error("Não foi possível ler o logo."));
+        reader.readAsDataURL(file);
+      });
+      setBusiness(current => ({ ...current, logoName: file.name, logoUrl }));
+      notify("Logo selecionado. Salve as alterações para aplicar.");
+    } catch (cause) {
+      notify(cause instanceof Error ? cause.message : "Não foi possível carregar o logo.");
+    } finally {
+      input.value = "";
+      setLogoLoading(false);
+    }
+  };
   const saveBusiness = async () => {
-    appStorage.setItem("gest-business-settings", JSON.stringify(business));
-    try { await flushStorage(); } catch { return; }
-    setSavedBusiness(business);
-    notify("Alterações salvas com sucesso.");
+    if (savingBusiness || logoLoading) return;
+    setSavingBusiness(true);
+    try {
+      const previous = readData<Record<string, unknown>>("gest-business-settings", {});
+      appStorage.setItem("gest-business-settings", JSON.stringify({ ...previous, ...business }));
+      await flushStorage();
+      setSavedBusiness(business);
+      notify("Alterações salvas com sucesso.");
+    } catch (cause) {
+      notify(cause instanceof Error ? cause.message : "Não foi possível salvar as alterações.");
+    } finally {
+      setSavingBusiness(false);
+    }
   };
   const cancelBusinessChanges = () => {
     setBusiness(savedBusiness);
@@ -2055,7 +2098,7 @@ function SettingsView({
             </div>
           </div>
           <aside className="gest-color-preview" style={{ backgroundColor: sidebarColor }}>
-            <b>gest.</b><span>Prévia da barra lateral</span>
+            <img src="/brand/doclin-transparent.png" alt="DOCCLIN" width={96} style={{ height: "auto", objectFit: "contain" }} /><span>Prévia da barra lateral</span>
           </aside>
         </section>
       ) : tab === "Negócio" ? (
@@ -2071,21 +2114,16 @@ function SettingsView({
               <span><small>Nome do negócio</small><input value={business.name} onChange={(event) => updateBusiness("name", event.target.value)} /></span>
             </label>
             <div className="settings-form-field settings-logo-field">
-              <Wrench size={18} />
-              <span><small>Logo do negócio</small><strong>{logoName}</strong></span>
+              {businessLogo ? <img src={businessLogo} alt="Logo do negócio" width={32} height={32} style={{ objectFit: "contain" }} /> : <Wrench size={18} />}
+              <span><small>Logo do negócio</small><strong>{business.logoName || "Nenhum logo cadastrado"}</strong></span>
               <input
                 ref={logoInputRef}
                 className="settings-logo-input"
                 type="file"
-                accept="image/png,image/jpeg,image/webp,image/svg+xml"
-                onChange={(event) => {
-                  const file = event.target.files?.[0];
-                  if (!file) return;
-                  setLogoName(file.name);
-                  notify("Nova logo selecionada.");
-                }}
+                accept="image/png,image/jpeg,image/webp"
+                onChange={(event) => void selectBusinessLogo(event.currentTarget)}
               />
-              <button type="button" onClick={() => logoInputRef.current?.click()}>Alterar logo</button>
+              <button type="button" disabled={logoLoading || savingBusiness} onClick={() => logoInputRef.current?.click()}>Alterar logo</button>
             </div>
             <label className="settings-form-field">
               <MessageCircle size={18} />
@@ -2121,8 +2159,8 @@ function SettingsView({
             </div>
           </div>
           <footer className="settings-form-actions">
-            <button type="button" onClick={cancelBusinessChanges}>Cancelar</button>
-            <button type="button" className="primary" onClick={saveBusiness}><CheckCircle2 size={15} />Salvar alterações</button>
+            <button type="button" onClick={cancelBusinessChanges} disabled={logoLoading || savingBusiness}>Cancelar</button>
+            <button type="button" className="primary" onClick={saveBusiness} disabled={logoLoading || savingBusiness}><CheckCircle2 size={15} />{savingBusiness ? "Salvando…" : "Salvar alterações"}</button>
           </footer>
           {notice && <div className="settings-save-confirmation" role="status"><CheckCircle2 size={15} />{notice}</div>}
         </article>
@@ -2132,7 +2170,7 @@ function SettingsView({
           <article className="v2-card settings-section-card settings-side-card"><small>ACESSOS</small><h2><Settings size={18} />Sessão atual</h2><p>Você está usando este dispositivo agora.</p><span className="settings-status">● Sessão neste dispositivo</span><button type="button" onClick={() => notify("Use Sair no menu da conta para encerrar a sessão deste dispositivo.")}>Gerenciar sessões</button></article>
         </section>
       ) : tab === "Plano" ? (
-        <SettingsPlans usage={usage} onCompare={onPlans} />
+        <SettingsPlans usage={usage} currentPlan={currentPlan} onCompare={onPlans} />
       ) : tab === "Segurança" ? (
         <section className="settings-content-grid"><article className="v2-card settings-section-card"><header className="settings-section-head"><div><small>PROTEÇÃO DA CONTA</small><h2><Settings size={18} />Segurança e acesso</h2></div><CheckCircle2 size={21} /></header><p>A autenticação em duas etapas exige configuração e validação pelo provedor de acesso. Não está ativada nesta versão.</p><a className="lab-create-activity" href="/entrar">Gerenciar acesso e recuperação de senha</a></article><article className="v2-card settings-section-card settings-side-card"><small>AMBIENTE</small><h2>{access.mode === "demo" ? "Demonstração local" : "Autenticação Supabase"}</h2><p>{access.mode === "demo" ? "Não utilize informações reais de clientes neste ambiente. Os perfis locais servem para testar os acessos." : "As permissões são carregadas do empreendimento vinculado à sua conta."}</p></article></section>
       ) : tab === "Dados" ? (
