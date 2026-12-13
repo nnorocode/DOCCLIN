@@ -1,7 +1,7 @@
 export type ReportingBasis = "cash" | "accrual";
 export type FinanceKind = "income" | "expense";
 export type FinanceStatus = "paid" | "pending" | "overdue" | "cancelled";
-export type FinanceSource = "manual" | "sale" | "clinical";
+export type FinanceSource = "manual" | "sale" | "clinical" | "work_order";
 
 export type FinanceInstallment = {
   id: string;

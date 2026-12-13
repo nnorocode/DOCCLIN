@@ -2906,6 +2906,10 @@ function FullDetailView({
   ];
   const detailedItems = [
     ...(maintenanceAlert ? maintenanceItems : content.items),
+    ...(view === "Ordens de Serviço" && fields._completion === "true" ? [
+      ["Materiais baixados", fields["Materiais baixados"]],
+      ["Financeiro", fields.Financeiro],
+    ] : []),
     ["Responsável pelo registro", isRemoteStorage()?fields.Responsável ?? "Não informado":"Mariana Oliveira"],
     ["Última sincronização", isRemoteStorage()?"Registro salvo":"Hoje, 09:20"],
   ].slice(0, 6).map(([label, value]) => [label, maintenanceAlert ? value : editedValues[`${tab}:${label}`] ?? value] as [string, string]);
@@ -2939,7 +2943,7 @@ function FullDetailView({
             </button>
           ) : null}
           {view === "Clientes" && onOpenClinical && access.allowed("Prontuário") ? <button type="button" className="lab-create-activity" onClick={() => onOpenClinical(record)}><Heart size={16} />Abrir prontuário</button> : null}
-          <button className="danger" onClick={async()=>{if(!window.confirm(`Excluir ${record[1]}?`))return;const key=view === "Clientes"?"gest-clients":view === "Estoque"?"gest-stock-records":view === "Catálogo"?"gest-catalog-records":view === "Documentos"?"gest-document-records":`state:${view}:records`;try{const rows=JSON.parse(appStorage.getItem(key)??"[]");appStorage.setItem(key,JSON.stringify(rows.filter((row:any)=>(Array.isArray(row)?row[0]:row.id)!==(view==="Clientes"?(record[7]??record[0]):record[0]))));await flushStorage();showAppToast("Registro excluído.");onBack();}catch(cause){showAppToast(cause instanceof Error?cause.message:"Não foi possível excluir.");}}}>
+          <button className="danger" disabled={view === "Ordens de Serviço" && fields._completion === "true"} onClick={async()=>{if(!window.confirm(`Excluir ${record[1]}?`))return;const key=view === "Clientes"?"gest-clients":view === "Estoque"?"gest-stock-records":view === "Catálogo"?"gest-catalog-records":view === "Documentos"?"gest-document-records":`state:${view}:records`;try{const rows=JSON.parse(appStorage.getItem(key)??"[]");appStorage.setItem(key,JSON.stringify(rows.filter((row:any)=>(Array.isArray(row)?row[0]:row.id)!==(view==="Clientes"?(record[7]??record[0]):record[0]))));await flushStorage();showAppToast("Registro excluído.");onBack();}catch(cause){showAppToast(cause instanceof Error?cause.message:"Não foi possível excluir.");}}}>
             <Trash2 size={17} />
             Excluir
           </button>
@@ -3419,6 +3423,36 @@ function ModuleDirectory({ view }: { view: View }) {
   );
 }
 
+type WorkOrderMaterial = { id: string; quantity: string };
+
+function workOrderMaterials(raw?: string): WorkOrderMaterial[] {
+  if (!raw) return [];
+  try {
+    const parsed: unknown = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed.filter(item => typeof item?.id === "string" && typeof item?.quantity === "string") : [];
+  } catch { return []; }
+}
+
+function WorkOrderMaterials({ stock, raw, onChange }: { stock: string[][]; raw?: string; onChange: (value: string) => void }) {
+  const materials = workOrderMaterials(raw);
+  const change = (next: WorkOrderMaterial[]) => onChange(JSON.stringify(next));
+  return <div>
+    <strong>Materiais do estoque</strong>
+    <p>A baixa de materiais e o lançamento a receber acontecem ao concluir a ordem.</p>
+    {materials.map((material, index) => <div key={index}>
+      <label>Material {index + 1}<select required value={material.id} onChange={event => change(materials.map((item, row) => row === index ? { ...item, id: event.target.value } : item))}>
+        <option value="">Selecione um material</option>
+        {material.id && !stock.some(row => row[0] === material.id) && <option value={material.id}>Material indisponível</option>}
+        {stock.map(row => <option key={row[0]} value={row[0]}>{row[1]}{row[7] ? ` · lote ${row[7]}` : ""} · saldo {row[3]}</option>)}
+      </select></label>
+      <label>Quantidade do material {index + 1}<input required type="number" min="0.001" step="0.001" value={material.quantity} onChange={event => change(materials.map((item, row) => row === index ? { ...item, quantity: event.target.value } : item))} /></label>
+      <button type="button" onClick={() => change(materials.filter((_, row) => row !== index))}>Remover material {index + 1}</button>
+    </div>)}
+    <button type="button" disabled={!stock.length || materials.length >= 100} onClick={() => change([...materials, { id: "", quantity: "1" }])}>Adicionar material</button>
+    {!stock.length && <p>Materiais disponíveis aparecem aqui após o cadastro no Estoque.</p>}
+  </div>;
+}
+
 function RecordDialog({
   title,
   onClose,
@@ -3428,6 +3462,7 @@ function RecordDialog({
   submitLabel = "Salvar alterações",
   busy = false,
   statusOptions,
+  workOrderStock,
 }: {
   title: string;
   onClose: () => void;
@@ -3437,6 +3472,7 @@ function RecordDialog({
   submitLabel?: string;
   busy?: boolean;
   statusOptions?: string[];
+  workOrderStock?: string[][];
 }) {
   const [values, setValues] = useState<Record<string, string>>(initialValues ?? Object.fromEntries(fields.filter(field=>["Data","Desconto (%)","Taxa (%)","Custo direto","Parcelas","Status"].includes(field)).map(field=>[field,field==="Data"?new Date().toLocaleDateString("en-CA"):field==="Parcelas"?"1":field==="Status"?(statusOptions?.[0]??"Ativo"):"0"])));
   return (
@@ -3466,11 +3502,12 @@ function RecordDialog({
               ) : field === "Descrição" ? (
                 <textarea name={field} required placeholder={`Informe ${field.toLowerCase()}`} value={values[field] ?? ""} onChange={(event) => setValues((current) => ({ ...current, [field]: event.target.value }))} />
               ) : (
-                <input name={field} type={field === "Validade" || field === "Data" ? "date" : "text"} required={!field.includes("opcional") && !["Lote", "Validade"].includes(field)} placeholder={field.includes("Duração") ? "Ex.: 60 minutos" : field} value={values[field] ?? ""} onChange={(event) => setValues((current) => ({ ...current, [field]: event.target.value }))} />
+                <input name={field} type={["Validade", "Data", "Vencimento (opcional)"].includes(field) ? "date" : "text"} required={!field.includes("opcional") && !["Lote", "Validade"].includes(field)} placeholder={field.includes("Duração") ? "Ex.: 60 minutos" : field} value={values[field] ?? ""} onChange={(event) => setValues((current) => ({ ...current, [field]: event.target.value }))} />
               )}
             </label>
           ))}
         </div>
+        {workOrderStock && <WorkOrderMaterials stock={workOrderStock} raw={values["Materiais vinculados"]} onChange={value => setValues(current => ({ ...current, "Materiais vinculados": value }))} />}
         <footer>
           <button type="button" disabled={busy} onClick={onClose}>
             Cancelar
@@ -4509,6 +4546,9 @@ function readRecordFields(row: string[]): Record<string,string> {
   try { return JSON.parse(saved.slice('__fields:'.length)); } catch { return {}; }
 }
 function EnhancedModuleView({ view }: { view: View }) {
+  const access = useAccess();
+  const workOrderDraft = useRef<string | null>(null);
+  const completingWorkOrder = useRef(false);
   const metrics=useBusinessMetrics();
   const reportValues = isRemoteStorage() ? metrics.values : indicatorSeries;
   const config = modules[view] ?? modules["Vendas"];
@@ -4570,6 +4610,7 @@ function EnhancedModuleView({ view }: { view: View }) {
         onBack={() => setSelected(null)}
       />
     );
+  const canEditRecord = (row: string[]) => view !== "Ordens de Serviço" || readRecordFields(row)._completion !== "true";
   const visibleRecords = view === "Catálogo" ? mergeCatalogRecords(readData<string[][]>("gest-priced-catalog", []), records) : records;
   const rows = [...visibleRecords]
     .filter((row) => row.join(" ").toLowerCase().includes(query.toLowerCase()))
@@ -4725,11 +4766,11 @@ function EnhancedModuleView({ view }: { view: View }) {
                 <td><span className="sales-discount">{numberValue(row[6])}%</span></td>
                 <td>{row[7] ? row[7]+"x" : "—"}</td>
                 <td><span className={`status ${statusTone(row[5])}`}>●　{row[5]}</span></td>
-                <td><button onClick={() => setSelected(row)}>Ver detalhes</button><button className="v2-icon-button" onClick={() => { setSelected(row); setForm("edit"); }} aria-label="Editar"><Edit3 size={16} /></button></td>
+                <td><button onClick={() => setSelected(row)}>Ver detalhes</button><button className="v2-icon-button" disabled={!canEditRecord(row)} onClick={() => { setSelected(row); setForm("edit"); }} aria-label="Editar"><Edit3 size={16} /></button></td>
               </tr>
             ) : view === "Estoque" ? (
               <tr key={row[0]}>
-                <td>{(currentPage - 1) * pageSize + index + 1}</td><td>{row[1]}</td><td><span className="type">{row[2]}</span></td><td>{row[3]}</td><td>{row[7] || "—"}</td><td>{row[8] ? (/^\d{4}-\d{2}-\d{2}$/.test(row[8]) ? row[8].split("-").reverse().join("/") : row[8]) : "—"}</td><td>{row[4]}</td><td>{row[5]}</td><td><span className={`status ${statusTone(stockQuantityStatus(row))}`}>●　{stockQuantityStatus(row)}</span>{stockValidityStatus(row) && <div><span className="status inactive">{stockValidityStatus(row)}</span></div>}</td><td><button onClick={() => setSelected(row)}>Ver detalhes</button><button className="v2-icon-button" onClick={() => { setSelected(row); setForm("edit"); }} aria-label="Editar"><Edit3 size={16} /></button></td>
+                <td>{(currentPage - 1) * pageSize + index + 1}</td><td>{row[1]}</td><td><span className="type">{row[2]}</span></td><td>{row[3]}</td><td>{row[7] || "—"}</td><td>{row[8] ? (/^\d{4}-\d{2}-\d{2}$/.test(row[8]) ? row[8].split("-").reverse().join("/") : row[8]) : "—"}</td><td>{row[4]}</td><td>{row[5]}</td><td><span className={`status ${statusTone(stockQuantityStatus(row))}`}>●　{stockQuantityStatus(row)}</span>{stockValidityStatus(row) && <div><span className="status inactive">{stockValidityStatus(row)}</span></div>}</td><td><button onClick={() => setSelected(row)}>Ver detalhes</button><button className="v2-icon-button" disabled={!canEditRecord(row)} onClick={() => { setSelected(row); setForm("edit"); }} aria-label="Editar"><Edit3 size={16} /></button></td>
               </tr>
             ) : (
               <tr key={row[0]}>
@@ -4799,7 +4840,7 @@ function EnhancedModuleView({ view }: { view: View }) {
                   </div>
                   <footer>
                     <button type="button" className="primary" onClick={() => setSelected(row)}>Ver detalhes</button>
-                    <button type="button" aria-label="Editar" onClick={() => { setSelected(row); setForm("edit"); }}><Edit3 size={17} /></button>
+                    <button type="button" aria-label="Editar" disabled={!canEditRecord(row)} onClick={() => { setSelected(row); setForm("edit"); }}><Edit3 size={17} /></button>
                     <button type="button" aria-label="Organizar posição" onClick={() => reorderRecord(row)}><GripVertical size={18} /></button>
                   </footer>
                 </article>
@@ -4843,10 +4884,12 @@ function EnhancedModuleView({ view }: { view: View }) {
               : `Editar ${selected?.[1] ?? "registro"}`
           }
           onClose={() => {
+            workOrderDraft.current = null;
             setForm(null);
             if (selected) setSelected(null);
           }}
           initialValues={view === "Estoque" && form === "edit" && selected ? { "Nome do produto": selected[1], "Tipo": selected[2], "Quantidade": selected[3], "Lote": selected[7], "Validade": selected[8], "Preço unitário": selected[5], "Status": selected[6] } : selected ? readData<Record<string,string>>(`gest-record-inputs-${view}-${selected[0]}`, {"Nome / título":selected[1],"Tipo":selected[2],"Forma de pagamento":selected[2],"Data":selected[3]?.slice(0,10),"Valor":selected[4],"Preço de venda":selected[4],"Status":selected[5],...readRecordFields(selected)}) : undefined}
+          workOrderStock={view === "Ordens de Serviço" && access.allowed("Estoque") ? readData<string[][]>("gest-stock-records", []).filter(row => !["Inativo", "Cancelado"].includes(row[6])) : undefined}
           busy={savingRecord}
           onSave={async (values) => {
             if (view === "Estoque") {
@@ -4858,7 +4901,7 @@ function EnhancedModuleView({ view }: { view: View }) {
               return;
             }
             const next: string[] = [
-              form === "edit" && selected ? selected[0] : crypto.randomUUID(),
+              form === "edit" && selected ? selected[0] : view === "Ordens de Serviço" ? workOrderDraft.current ??= crypto.randomUUID() : crypto.randomUUID(),
               values["Nome / título"] || selected?.[1] || "Novo registro",
               values["Forma de pagamento"] || values["Tipo"] || values["Categoria"] || selected?.[2] || "Geral",
               values["Data"] || new Date().toISOString(),
@@ -4866,11 +4909,46 @@ function EnhancedModuleView({ view }: { view: View }) {
               values["Status"] || selected?.[5] || "Ativo",
               values["Desconto (%)"] || selected?.[6] || "0",
               values["Parcelas"] || selected?.[7] || "1",
-              values["Cliente"] || selected?.[8] || "",
+              values["Cliente (opcional)"] ?? values.Cliente ?? selected?.[8] ?? "",
               values["Taxa (%)"] || selected?.[9] || "0",
               values["Custo direto"] || selected?.[10] || "0",
             ];
             next[11] = values.Responsável ?? selected?.[11] ?? "";
+            if (view === "Ordens de Serviço" && next[5] === "Concluída" && selected?.[5] !== "Concluída") {
+              if (completingWorkOrder.current) return;
+              const business = access.member?.businessId;
+              const db = getSupabase();
+              if (!business || !db || !isRemoteStorage()) {
+                showAppToast("Conecte-se ao banco para concluir a ordem de serviço.");
+                return;
+              }
+              completingWorkOrder.current = true;
+              setSavingRecord(true);
+              try {
+                await flushStorage();
+                const { error } = await db.rpc("complete_work_order", {
+                  business, entry: next, previous: form === "edit" ? selected : null,
+                  fields: { ...values, _createdAt: selected ? readRecordFields(selected)._createdAt ?? new Date().toISOString() : new Date().toISOString() },
+                  materials: workOrderMaterials(values["Materiais vinculados"]),
+                });
+                if (error) throw new Error(error.message);
+                workOrderDraft.current = null;
+                setForm(null);
+                setSelected(null);
+                try {
+                  await refreshStorage();
+                  showAppToast("Ordem concluída. Estoque e financeiro atualizados conforme os dados da ordem.");
+                } catch {
+                  showAppToast("Ordem concluída. Recarregue a página para atualizar a lista.");
+                }
+              } catch (cause) {
+                showAppToast(cause instanceof Error ? cause.message : "Não foi possível concluir a ordem.");
+              } finally {
+                completingWorkOrder.current = false;
+                setSavingRecord(false);
+              }
+              return;
+            }
             appStorage.setItem(`gest-record-inputs-${view}-${next[0]}`,JSON.stringify(values));
             next.push('__fields:' + JSON.stringify({...values,_createdAt:form === 'edit' && selected ? readRecordFields(selected)._createdAt ?? new Date().toISOString() : new Date().toISOString()}));
             if (view === "Manutenção" || view === "Ordens de Serviço") {
@@ -4878,6 +4956,7 @@ function EnhancedModuleView({ view }: { view: View }) {
               try {
                 setRecords(current => form === "edit" && selected ? current.map(row => row[0] === next[0] ? next : row) : [next, ...current]);
                 await flushStorage();
+                workOrderDraft.current = null;
                 setForm(null);
                 setSelected(null);
               } catch (cause) {
@@ -4903,7 +4982,7 @@ function EnhancedModuleView({ view }: { view: View }) {
             setSelected(null);
           }}
           statusOptions={view === "Ordens de Serviço" ? ["Aberta","Em execução","Aguardando peças","Concluída","Cancelada"] : undefined}
-          fields={view === "Ordens de Serviço" ? ["Nome / título","Tipo","Responsável","Data","Valor","Status","Descrição"] : view === "Estoque" ? ["Nome do produto", "Tipo", "Quantidade", "Lote", "Validade", "Preço unitário", "Status"] : view === "Catálogo" ? ["Nome / título", "Tipo", "Categoria", "Duração estimada do serviço (opcional)", "SKU / código", "Custo total", "Preço de venda", "Margem estimada", "Quantidade / unidade", "Impostos e taxas", "Descrição"] : view === "Vendas" ? ["Nome / título", "Cliente", "Forma de pagamento", "Data", "Valor", "Desconto (%)", "Parcelas", "Taxa (%)", "Custo direto", "Status"] : ["Nome / título", "Tipo", "Responsável", "Data", "Valor", "Descrição"]}
+          fields={view === "Ordens de Serviço" ? ["Nome / título","Tipo","Responsável","Data","Valor","Cliente (opcional)","Vencimento (opcional)","Status","Descrição"] : view === "Estoque" ? ["Nome do produto", "Tipo", "Quantidade", "Lote", "Validade", "Preço unitário", "Status"] : view === "Catálogo" ? ["Nome / título", "Tipo", "Categoria", "Duração estimada do serviço (opcional)", "SKU / código", "Custo total", "Preço de venda", "Margem estimada", "Quantidade / unidade", "Impostos e taxas", "Descrição"] : view === "Vendas" ? ["Nome / título", "Cliente", "Forma de pagamento", "Data", "Valor", "Desconto (%)", "Parcelas", "Taxa (%)", "Custo direto", "Status"] : ["Nome / título", "Tipo", "Responsável", "Data", "Valor", "Descrição"]}
         />
       )}
     </>
