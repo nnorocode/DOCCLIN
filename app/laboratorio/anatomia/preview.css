@@ -257,3 +257,10 @@
 .anatomy-lab .al-model-toggle button[aria-pressed=true]{color:#315d91;background:linear-gradient(145deg,rgba(235,244,254,.96),rgba(215,231,249,.82));border:1px solid rgba(158,190,228,.5);box-shadow:0 2px 8px #345b7315}
 .dark .anatomy-lab .al-model-toggle{background:#243142;border-color:#3a4859}
 .dark .anatomy-lab .al-model-toggle button[aria-pressed=true]{color:#d9ecff;background:linear-gradient(145deg,#30465c,#26394d);border-color:#496682}
+
+/* Keep both ROC columns inside the available workspace at the user's app scale. */
+.clinical-page .al-face-layout { display: flex; flex-wrap: wrap; }
+.clinical-page .al-face-layout > .al-face-column { flex: 1 1 340px; max-width: 550px; }
+.clinical-page .al-face-layout > .al-face-notes { flex: 1 1 240px; min-width: 0; }
+.clinical-page .al-face-notes .al-procedures { box-sizing: border-box; }
+.clinical-page .al-face-notes .al-service-options button { min-width: 0; overflow-wrap: anywhere; }
