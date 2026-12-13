@@ -2907,6 +2907,7 @@ function FullDetailView({
   const detailedItems = [
     ...(maintenanceAlert ? maintenanceItems : content.items),
     ...(view === "Ordens de Serviço" && fields._completion === "true" ? [
+      ["Parcelas", fields.Parcelas || record[7] || "1"],
       ["Materiais baixados", fields["Materiais baixados"]],
       ["Financeiro", fields.Financeiro],
     ] : []),
@@ -3463,6 +3464,7 @@ function RecordDialog({
   busy = false,
   statusOptions,
   workOrderStock,
+  workOrderPayment = false,
 }: {
   title: string;
   onClose: () => void;
@@ -3473,6 +3475,7 @@ function RecordDialog({
   busy?: boolean;
   statusOptions?: string[];
   workOrderStock?: string[][];
+  workOrderPayment?: boolean;
 }) {
   const [values, setValues] = useState<Record<string, string>>(initialValues ?? Object.fromEntries(fields.filter(field=>["Data","Desconto (%)","Taxa (%)","Custo direto","Parcelas","Status"].includes(field)).map(field=>[field,field==="Data"?new Date().toLocaleDateString("en-CA"):field==="Parcelas"?"1":field==="Status"?(statusOptions?.[0]??"Ativo"):"0"])));
   return (
@@ -3494,10 +3497,14 @@ function RecordDialog({
         <div>
           {fields.filter((field) => field !== "Duração estimada do serviço (opcional)" || /servi/i.test(values.Tipo ?? "")).map((field) => (
             <label key={field}>
-              {field}
+              {workOrderPayment && field === "Vencimento (opcional)" ? "Primeiro vencimento (opcional)" : field}
               {field === "Status" && statusOptions ? (
                 <select name={field} value={values.Status || statusOptions[0]} onChange={event=>setValues(current=>({...current,Status:event.target.value}))}>
                   {[...new Set([...statusOptions, ...(values.Status ? [values.Status] : [])])].map(status=><option key={status}>{status}</option>)}
+                </select>
+              ) : workOrderPayment && field === "Parcelas" ? (
+                <select name={field} value={values[field] || "1"} onChange={event => setValues(current => ({ ...current, [field]: event.target.value }))}>
+                  {Array.from({ length: 12 }, (_, index) => <option key={index + 1} value={index + 1}>{index + 1}x</option>)}
                 </select>
               ) : field === "Descrição" ? (
                 <textarea name={field} required placeholder={`Informe ${field.toLowerCase()}`} value={values[field] ?? ""} onChange={(event) => setValues((current) => ({ ...current, [field]: event.target.value }))} />
@@ -4890,6 +4897,7 @@ function EnhancedModuleView({ view }: { view: View }) {
             if (selected) setSelected(null);
           }}
           initialValues={view === "Estoque" && form === "edit" && selected ? { "Nome do produto": selected[1], "Tipo": selected[2], "Quantidade": selected[3], "Lote": selected[7], "Validade": selected[8], "Preço unitário": selected[5], "Status": selected[6] } : selected ? readData<Record<string,string>>(`gest-record-inputs-${view}-${selected[0]}`, {"Nome / título":selected[1],"Tipo":selected[2],"Forma de pagamento":selected[2],"Data":selected[3]?.slice(0,10),"Valor":selected[4],"Preço de venda":selected[4],"Status":selected[5],...readRecordFields(selected)}) : undefined}
+          workOrderPayment={view === "Ordens de Serviço"}
           workOrderStock={view === "Ordens de Serviço" && access.allowed("Estoque") ? readData<string[][]>("gest-stock-records", []).filter(row => !["Inativo", "Cancelado"].includes(row[6])) : undefined}
           busy={savingRecord}
           onSave={async (values) => {
@@ -4983,7 +4991,7 @@ function EnhancedModuleView({ view }: { view: View }) {
             setSelected(null);
           }}
           statusOptions={view === "Ordens de Serviço" ? ["Aberta","Em execução","Aguardando peças","Concluída","Cancelada"] : undefined}
-          fields={view === "Ordens de Serviço" ? ["Nome / título","Tipo","Responsável","Data","Valor","Cliente (opcional)","Vencimento (opcional)","Status","Descrição"] : view === "Estoque" ? ["Nome do produto", "Tipo", "Quantidade", "Lote", "Validade", "Preço unitário", "Status"] : view === "Catálogo" ? ["Nome / título", "Tipo", "Categoria", "Duração estimada do serviço (opcional)", "SKU / código", "Custo total", "Preço de venda", "Margem estimada", "Quantidade / unidade", "Impostos e taxas", "Descrição"] : view === "Vendas" ? ["Nome / título", "Cliente", "Forma de pagamento", "Data", "Valor", "Desconto (%)", "Parcelas", "Taxa (%)", "Custo direto", "Status"] : ["Nome / título", "Tipo", "Responsável", "Data", "Valor", "Descrição"]}
+          fields={view === "Ordens de Serviço" ? ["Nome / título","Tipo","Responsável","Data","Valor","Cliente (opcional)","Parcelas","Vencimento (opcional)","Status","Descrição"] : view === "Estoque" ? ["Nome do produto", "Tipo", "Quantidade", "Lote", "Validade", "Preço unitário", "Status"] : view === "Catálogo" ? ["Nome / título", "Tipo", "Categoria", "Duração estimada do serviço (opcional)", "SKU / código", "Custo total", "Preço de venda", "Margem estimada", "Quantidade / unidade", "Impostos e taxas", "Descrição"] : view === "Vendas" ? ["Nome / título", "Cliente", "Forma de pagamento", "Data", "Valor", "Desconto (%)", "Parcelas", "Taxa (%)", "Custo direto", "Status"] : ["Nome / título", "Tipo", "Responsável", "Data", "Valor", "Descrição"]}
         />
       )}
     </>
