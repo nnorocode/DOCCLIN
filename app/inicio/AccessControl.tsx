@@ -25,6 +25,7 @@ export function AccessProvider({ children }: { children: ReactNode }) {
   const requestId = useRef(0);
   const established = useRef(false);
   const currentBusiness = useRef<string | undefined>(undefined);
+  const permissionSnapshot = useRef<string | undefined>(undefined);
   const storageIdentity = useRef<string | undefined>(undefined);
   const mode = supabaseConfigured ? "supabase" : "demo";
   const load = async (businessId?: string, showLoading = true) => {
@@ -50,8 +51,17 @@ export function AccessProvider({ children }: { children: ReactNode }) {
       const { data: colleagues, error: colleaguesError } = await db.from("business_members").select("*").eq("business_id", current.business_id);
       if (colleaguesError) throw colleaguesError;
       const identity = `${current.business_id}:${user.id}`;
-      if (storageIdentity.current !== identity) {
-        await flushStorage();
+      if (request !== requestId.current) return;
+      const previousIdentity = storageIdentity.current;
+      const fingerprint = JSON.stringify([activeMember.role,...appModules.map(([module])=>activeMember.permissions[module]===true)]);
+      if (previousIdentity !== identity || permissionSnapshot.current !== fingerprint) {
+        if (previousIdentity !== identity) await flushStorage();
+        else {
+          // Close immediately so no revoked records or pending writes remain available.
+          connectStorage(null);
+          setMember(null);
+          setLoading(true);
+        }
         clearFileCache();
         const storage = businessStorage(current.business_id);
         await storage.hydrate();
@@ -59,6 +69,7 @@ export function AccessProvider({ children }: { children: ReactNode }) {
         setStorageScope(current.business_id, user.id);
         connectStorage(storage);
         storageIdentity.current = identity;
+        permissionSnapshot.current = fingerprint;
       }
       if (request !== requestId.current) return;
       setStorageScope(current.business_id, user.id);
@@ -66,7 +77,7 @@ export function AccessProvider({ children }: { children: ReactNode }) {
       established.current = true;
       setMember(activeMember); setMembers((colleagues ?? []).map(normalize));
       setBusinesses(rows.map((row) => ({ id: row.business_id, name: row.businesses?.name ?? "Empreendimento" })));
-    } catch { if (request === requestId.current) { setStorageScope("signed-out","none"); setMember(null); setMembers([]); setError("Não foi possível carregar suas permissões. Entre novamente ou contate o administrador."); } }
+    } catch { if (request === requestId.current) { connectStorage(null); storageIdentity.current = undefined; permissionSnapshot.current = undefined; clearFileCache(); setStorageScope("signed-out","none"); setMember(null); setMembers([]); setError("Não foi possível carregar suas permissões. Entre novamente ou contate o administrador."); } }
     finally { if (request === requestId.current) setLoading(false); }
   };
   useEffect(() => {
@@ -85,7 +96,7 @@ export function AccessProvider({ children }: { children: ReactNode }) {
     const refresh = () => { if (document.visibilityState === "visible") void load(); };
     window.addEventListener("focus", refresh); window.addEventListener("gest-access-refresh",refresh);
     document.addEventListener("visibilitychange",refresh);
-    const refreshTimer=window.setInterval(refresh,5*60*1000);
+    const refreshTimer=window.setInterval(refresh,15000);
     return () => { requestId.current++; cleanup(); window.removeEventListener("gest-access-refresh",refresh); window.clearInterval(refreshTimer); window.removeEventListener("focus", refresh); document.removeEventListener("visibilitychange",refresh); };
   }, []);
   const saveMember = async (next: BusinessMember) => {

@@ -216,7 +216,9 @@ export default function ClinicalWorkspace({ initialSection, filePanels, patientI
         } catch { /* O rascunho pode ser reaberto após recarregar. */ }
         setSection("Serviços");
       }
-      setError(message);
+      setError(message.startsWith("O preço do catálogo mudou") && order.lines.some(line=>line.source!=="Adicional")
+        ? "O preço do catálogo mudou. Revise os procedimentos no odontograma ou no ROC, ou adicione novamente o serviço na comanda."
+        : message);
     }
     finally{setSaving(false);}
   };

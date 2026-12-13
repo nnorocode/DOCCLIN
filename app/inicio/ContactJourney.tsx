@@ -33,6 +33,9 @@ export function ContactJourney({conversation,conversations,onChange}:{conversati
    onChange();
    window.dispatchEvent(new CustomEvent("gest-app-toast",{detail:"Situação e próximo contato salvos no CRM."}));
   } catch (error) {
+   if (error instanceof Error && /permission denied/i.test(error.message)) {
+    window.dispatchEvent(new Event("gest-access-refresh"));
+   }
    window.dispatchEvent(new CustomEvent("gest-app-toast",{detail:error instanceof Error ? error.message : "Não foi possível salvar o acompanhamento."}));
   } finally {
    setSaving(false);
