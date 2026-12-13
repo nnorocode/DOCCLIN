@@ -11380,3 +11380,8 @@ body .gest-compact-page .tutorial-storyboard-unified .tutorial-unified-frame > p
 .gest-redesign .pricing-workspace .pricing-derived strong,.gest-redesign .pricing-workspace .pricing-grid>aside>strong{color:#315d91!important}
 .gest-redesign.dark .pricing-workspace .pricing-grid :is(label,input,button,p,dt,dd,strong,b,small,span){color:#ccd9e8!important}
 .gest-redesign.dark .pricing-workspace .pricing-section>h3::after,.gest-redesign.dark .pricing-workspace>header h2{color:#a3c5de!important}
+
+.v2-dialog > .work-order-materials { grid-template-columns: minmax(0, 1fr); }
+.work-order-materials section { display: grid; gap: 10px; }
+.work-order-materials section > div { display: grid; gap: 8px; }
+.work-order-materials button { justify-self: start; }

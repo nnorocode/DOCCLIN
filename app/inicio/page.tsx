@@ -3436,8 +3436,8 @@ function workOrderMaterials(raw?: string): WorkOrderMaterial[] {
 function WorkOrderMaterials({ stock, raw, onChange }: { stock: string[][]; raw?: string; onChange: (value: string) => void }) {
   const materials = workOrderMaterials(raw);
   const change = (next: WorkOrderMaterial[]) => onChange(JSON.stringify(next));
-  return <div>
-    <strong>Materiais do estoque</strong>
+  return <div className="work-order-materials">
+    <section className="clinical-field"><strong>Materiais do estoque</strong>
     <p>A baixa de materiais e o lançamento a receber acontecem ao concluir a ordem.</p>
     {materials.map((material, index) => <div key={index}>
       <label>Material {index + 1}<select required value={material.id} onChange={event => change(materials.map((item, row) => row === index ? { ...item, id: event.target.value } : item))}>
@@ -3446,10 +3446,10 @@ function WorkOrderMaterials({ stock, raw, onChange }: { stock: string[][]; raw?:
         {stock.map(row => <option key={row[0]} value={row[0]}>{row[1]}{row[7] ? ` · lote ${row[7]}` : ""} · saldo {row[3]}</option>)}
       </select></label>
       <label>Quantidade do material {index + 1}<input required type="number" min="0.001" step="0.001" value={material.quantity} onChange={event => change(materials.map((item, row) => row === index ? { ...item, quantity: event.target.value } : item))} /></label>
-      <button type="button" onClick={() => change(materials.filter((_, row) => row !== index))}>Remover material {index + 1}</button>
+      <button type="button" className="finance-secondary" onClick={() => change(materials.filter((_, row) => row !== index))}>Remover material {index + 1}</button>
     </div>)}
-    <button type="button" disabled={!stock.length || materials.length >= 100} onClick={() => change([...materials, { id: "", quantity: "1" }])}>Adicionar material</button>
-    {!stock.length && <p>Materiais disponíveis aparecem aqui após o cadastro no Estoque.</p>}
+    <button type="button" className="lab-create-activity" disabled={!stock.length || materials.length >= 100} onClick={() => change([...materials, { id: "", quantity: "1" }])}>Adicionar material</button>
+    {!stock.length && <p>Materiais disponíveis aparecem aqui após o cadastro no Estoque.</p>}</section>
   </div>;
 }
 
@@ -4798,6 +4798,7 @@ function EnhancedModuleView({ view }: { view: View }) {
                   <button onClick={() => setSelected(row)}>Ver detalhes</button>
                   <button
                     className="v2-icon-button"
+                    disabled={!canEditRecord(row)}
                     onClick={() => {
                       setSelected(row);
                       setForm("edit");
