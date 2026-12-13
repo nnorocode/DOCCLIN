@@ -234,6 +234,10 @@ export function summarize(
   };
 }
 
+export function cashFlowBalance(summary: Pick<ReturnType<typeof summarize>, "receivedCents" | "expensesCents" | "feesCents">) {
+  return summary.receivedCents - summary.expensesCents - summary.feesCents;
+}
+
 export const defaultSettings: FinanceSettings = {
   taxBps: 600,
   monthlyGoalCents: 3_500_000,

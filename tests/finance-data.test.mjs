@@ -20,7 +20,7 @@ test("vencimento no fim do mês não pula fevereiro",()=>{const parts=model.spli
 
 const utility=await readFile(new URL("../lib/operational-data.ts",import.meta.url),"utf8");
 const store=new Map();
-const utilitySource=utility.replace(/^import .*;\n/gm,"");
+const utilitySource=utility.replace(/^import .*;\r?\n/gm,"");
 const modelUrl=`data:text/javascript;base64,${Buffer.from(compiled).toString("base64")}`;
 const utilityCompiled=ts.transpileModule(`import { periods, summarize, transactionValues, splitInstallments, cashBalance } from ${JSON.stringify(modelUrl)};\nconst appStorage={getItem:key=>globalThis.__financeTestStore.get(key)??null,setItem:(key,value)=>globalThis.__financeTestStore.set(key,value)};const listClinicalRecords=async()=>[];\n${utilitySource}`,{compilerOptions:{module:ts.ModuleKind.ESNext,target:ts.ScriptTarget.ES2022}}).outputText;
 globalThis.__financeTestStore=store;
@@ -29,3 +29,19 @@ test("Relatórios usa a mesma fonte de lançamentos",()=>{const row=transaction(
 test("cadastro de venda alimenta financeiro sem duplicar",()=>{const row=["123","Venda","Pix",model.periods.month.range.start,"R$ 250,00","Ativo"];analytics.registerModuleSale(row);analytics.registerModuleSale(row);assert.equal(analytics.financeRows().length,1);assert.equal(analytics.financeRows()[0].grossCents,25000);store.clear();});
 test("estoque considera quantidade multiplicada pelo preço",()=>{const rows=[["1","Material","Produto","4","2026-10-14","R$ 25,00","Ativo"]];assert.equal(analytics.moduleMetric("Valor do estoque",rows,analytics.moduleColumns("Estoque")),analytics.money(100));});
 test("saldo usa abertura e dinheiro liquidado, sem confundir custo estimado com saída",()=>{const row=transaction();row.installments[0].settledAt="2026-10-14";assert.equal(model.cashBalance([row],10000),39400);});
+
+test("fluxo de caixa da ordem entra na baixa e sai no estorno sem deduzir o material", () => {
+  const row = transaction({ source: "work_order", grossCents: 15030, discountBps: 0, taxBps: 0, feeBps: 0, directCostCents: 691,
+    installments: model.splitInstallments("test", 15030, 1, "2026-10-28") });
+  const [part] = row.installments;
+  const balance = () => model.cashFlowBalance(model.summarize([row], range, "cash"));
+  assert.equal(balance(), 0);
+  assert.equal(model.summarize([row], range, "accrual").grossCents, 15030);
+  part.status = "paid";
+  part.settledAt = "2026-10-19";
+  assert.equal(balance(), 15030);
+  part.status = "pending";
+  delete part.settledAt;
+  assert.equal(balance(), 0);
+  assert.equal(model.summarize([row], range, "accrual").grossCents, 15030);
+});
