@@ -4041,6 +4041,13 @@ const projectStages = ["Planejamento", "A iniciar", "Em andamento", "Em risco", 
 const workflowProjects: WorkflowProject[] = [];
 const taskCards: WorkflowCard[] = [];
 
+function workflowProjectLabel(project: WorkflowProject, projects: WorkflowProject[]) {
+  const reserved = ["Todos os projetos", "Sem projeto", "Tarefa sem projeto"];
+  const duplicates = projects.filter(item => item.name === project.name);
+  if (duplicates.length === 1 && !reserved.includes(project.name) && !project.name.endsWith("]")) return project.name;
+  return `${project.name} [${project.id}]`;
+}
+
 function WorkflowComposer({ view, projects = [], defaultProjectId = "", initialStage, initialCard, requireOwner = true, onClose, onSave }: { requireOwner?: boolean; view: "Tarefas" | "Projetos"; projects?: WorkflowProject[]; defaultProjectId?: string; initialStage?: string; initialCard?: WorkflowCard; onClose: () => void; onSave: (card: WorkflowCard) => void }) {
   const singular = view === "Tarefas" ? "tarefa" : "projeto";
   const firstStage = initialCard?.stage || initialStage || (view === "Tarefas" ? taskStages[0] : projectStages[0]);
@@ -4050,6 +4057,8 @@ function WorkflowComposer({ view, projects = [], defaultProjectId = "", initialS
   const [due, setDue] = useState(initialCard?.due ?? "");
   const [priority, setPriority] = useState(initialCard?.priority ?? "Média");
   const [projectId, setProjectId] = useState(initialCard?.projectId ?? defaultProjectId);
+  const selectedProject = projects.find(project => project.id === projectId);
+  const projectLabel = selectedProject ? workflowProjectLabel(selectedProject, projects) : "Tarefa sem projeto";
 
   const submit = (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -4099,7 +4108,7 @@ function WorkflowComposer({ view, projects = [], defaultProjectId = "", initialS
         {view === "Tarefas" ? (
           <div className="workflow-composer-field workflow-composer-select">
             <BriefcaseBusiness size={18} />
-            <ClientSelect compact label="Projeto" value={projects.find((project) => project.id === projectId)?.name ?? "Tarefa sem projeto"} onChange={(value) => setProjectId(projects.find((project) => project.name === value)?.id ?? "")} options={["Tarefa sem projeto", ...projects.map((project) => project.name)]} />
+            <ClientSelect compact label="Projeto" value={projectLabel} onChange={value => setProjectId(projects.find(project => workflowProjectLabel(project, projects) === value)?.id ?? "")} options={["Tarefa sem projeto", ...projects.map(project => workflowProjectLabel(project, projects))]} />
           </div>
         ) : null}
         <div className="workflow-composer-field is-readonly">
@@ -4173,7 +4182,7 @@ function WorkflowKanban({ view }: { view: "Tarefas" | "Projetos" }) {
     </StandardModuleTop>
     <section className="workflow-project-filter" aria-label="Filtro de projeto">
       <span className="workflow-project-prompt">Selecione o seu projeto</span>
-      <ClientSelect compact hideLabel label="Projeto" value={selectedProject?.name || (projectFilter === "none" ? "Sem projeto" : "Todos os projetos")} onChange={(value) => { if (value === "Todos os projetos") setProjectFilter("all"); else if (value === "Sem projeto") setProjectFilter("none"); else setProjectFilter(projects.find((project) => project.name === value)?.id ?? "all"); }} options={["Todos os projetos", "Sem projeto", ...projects.map((project) => project.name)]} />
+      <ClientSelect compact hideLabel label="Projeto" value={selectedProject ? workflowProjectLabel(selectedProject, projects) : (projectFilter === "none" ? "Sem projeto" : "Todos os projetos")} onChange={(value) => { if (value === "Todos os projetos") setProjectFilter("all"); else if (value === "Sem projeto") setProjectFilter("none"); else setProjectFilter(projects.find(project => workflowProjectLabel(project, projects) === value)?.id ?? "all"); }} options={["Todos os projetos", "Sem projeto", ...projects.map(project => workflowProjectLabel(project, projects))]} />
     </section>
     <div className="workflow-kanban-shell">
     <section ref={kanbanRef} style={{ "--kanban-columns": stages.length } as React.CSSProperties} className="shelf-kanban shelf-kanban-workflow" onScroll={(event) => { const element = event.currentTarget; const max = element.scrollWidth - element.clientWidth; setScrollPosition(max > 0 ? element.scrollLeft / max * 100 : 0); }}>
