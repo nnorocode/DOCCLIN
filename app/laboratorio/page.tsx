@@ -1726,6 +1726,10 @@ function LaboratorioContent() {
     <main className="lab-canvas" aria-label="Laboratório de componentes">
       <div className="lab-shelf">
         <section className="lab-demo-block">
+          <div className="lab-component-label">ACESSO AO DOCCLIN</div>
+          <a className="lab-create-activity" href="/laboratorio/acesso">Testar login, cadastro e recuperação de senha</a>
+        </section>
+        <section className="lab-demo-block">
           <div className="lab-component-label">ATLAS CLÍNICO · NOVA PRÉVIA REALISTA</div>
           <a className="lab-create-activity" href="/laboratorio/anatomia">Abrir odontogramas e mapa facial</a>
           <a className="lab-create-activity" href="/laboratorio/roc-3d">Avaliar ROC · cinco vistas por camada</a>
