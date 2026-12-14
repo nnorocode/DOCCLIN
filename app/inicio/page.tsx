@@ -2904,6 +2904,7 @@ function FullDetailView({
     ["Prioridade", alertPriority],
     ["Responsável", fields.Responsável || record[11] || "Não informado"],
   ];
+  const completedWorkOrder = view === "Ordens de Serviço" && fields._completion === "true";
   const detailedItems = [
     ...(maintenanceAlert ? maintenanceItems : content.items),
     ...(view === "Ordens de Serviço" && fields._completion === "true" ? [
@@ -2913,7 +2914,7 @@ function FullDetailView({
     ] : []),
     ["Responsável pelo registro", isRemoteStorage()?fields.Responsável ?? "Não informado":"Mariana Oliveira"],
     ["Última sincronização", isRemoteStorage()?"Registro salvo":"Hoje, 09:20"],
-  ].slice(0, 6).map(([label, value]) => [label, maintenanceAlert ? value : editedValues[`${tab}:${label}`] ?? value] as [string, string]);
+  ].slice(0, completedWorkOrder ? 9 : 6).map(([label, value]) => [label, maintenanceAlert ? value : editedValues[`${tab}:${label}`] ?? value] as [string, string]);
   const originalInputs=readData<Record<string,string>>(`gest-record-inputs-${view}-${record[0]}`,{});
   const responsible=originalInputs.Responsável || fields.Responsável || "Não informado";
   return (
