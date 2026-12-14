@@ -862,6 +862,13 @@ export function AgendaPreview({ onOpenClinical }: { onOpenClinical?: (event: { i
   const [today, setToday] = useState(() => new Date());
   const [selectedDate, setSelectedDate] = useState(() => new Date());
   const [events, setEvents] = usePersistentState<AgendaEvent[]>('gest-agenda-events', initialAgendaEvents, []);
+  const [tasks] = usePersistentState<Array<{ id: string; title: string; due: string }>>("gest-workflow-tasks", [], []);
+  const [projects] = usePersistentState<Array<{ id: string; name: string; due: string }>>("gest-workflow-projects", [], []);
+  const [filters, setFilters] = useState({ event: true, task: true, project: true });
+  const datedWork = [
+    ...(filters.task ? tasks.map(item => ({ ...item, kind: "task", label: "Tarefa" })) : []),
+    ...(filters.project ? projects.map(item => ({ ...item, title: item.name, kind: "project", label: "Projeto" })) : []),
+  ].filter(item => /^\d{4}-\d{2}-\d{2}$/.test(item.due));
   const [savingOutcome, setSavingOutcome] = useState(false);
   const [editingEvent, setEditingEvent] = useState<AgendaEvent | null>(null);
   const [creatingEvent, setCreatingEvent] = useState(false);
@@ -916,13 +923,15 @@ export function AgendaPreview({ onOpenClinical }: { onOpenClinical?: (event: { i
   const currentDay = { day: agendaDayNames[selectedDate.getDay()], date: selectedDay, month: miniDate.getMonth(), year: miniDate.getFullYear(), today: selectedDate.toDateString() === today.toDateString() };
   const visibleDays = view === "day" ? [currentDay] : agendaWeek;
   const todayColumn = visibleDays.findIndex(day => day.today);
-  const visibleEvents = events.flatMap(event => {
+  const visibleDates = visibleDays.map(day => new Date(day.year, day.month, day.date).toLocaleDateString("en-CA"));
+  const visibleDeadlines = datedWork.filter(item => visibleDates.includes(item.due)).sort((a, b) => a.due.localeCompare(b.due));
+  const visibleEvents = (filters.event ? events : []).flatMap(event => {
     const date = agendaRecordDate(event);
-    const index = visibleDays.findIndex(day => new Date(day.year, day.month, day.date).toLocaleDateString("en-CA") === date);
+    const index = visibleDates.indexOf(date);
     return index < 0 ? [] : [{ ...event, column: index + 2 }];
   });
-  const priorityEvents = events.filter((event) => event.priority === "Alta" && ["pending", "confirmed", "postponed"].includes(displayedAgendaStatus(event)));
-  const monthEventCounts = events.reduce<Record<number, number>>((counts, event) => {
+  const priorityEvents = (filters.event ? events : []).filter((event) => event.priority === "Alta" && ["pending", "confirmed", "postponed"].includes(displayedAgendaStatus(event)));
+  const monthEventCounts = (filters.event ? events : []).reduce<Record<number, number>>((counts, event) => {
     const date=new Date(agendaRecordDate(event)+"T12:00:00");if(date.getFullYear()!==miniDate.getFullYear()||date.getMonth()!==miniDate.getMonth())return counts;const day=date.getDate();
     counts[day] = (counts[day] ?? 0) + 1;
     return counts;
@@ -1065,9 +1074,9 @@ export function AgendaPreview({ onOpenClinical }: { onOpenClinical?: (event: { i
 
         <div className="lab-agenda-filter-card">
           <strong>Exibir na agenda</strong>
-          <label><input type="checkbox" defaultChecked /><i className="event" /> Eventos</label>
-          <label><input type="checkbox" defaultChecked /><i className="task" /> Tarefas</label>
-          <label><input type="checkbox" defaultChecked /><i className="project" /> Projetos</label>
+          <label><input type="checkbox" checked={filters.event} onChange={event => setFilters(current => ({ ...current, event: event.target.checked }))} /><i className="event" /> Eventos</label>
+          <label><input type="checkbox" checked={filters.task} onChange={event => setFilters(current => ({ ...current, task: event.target.checked }))} /><i className="task" /> Tarefas</label>
+          <label><input type="checkbox" checked={filters.project} onChange={event => setFilters(current => ({ ...current, project: event.target.checked }))} /><i className="project" /> Projetos</label>
         </div>
 
         <div className="lab-other-calendar-wrap">
@@ -1097,9 +1106,10 @@ export function AgendaPreview({ onOpenClinical }: { onOpenClinical?: (event: { i
               {["Seg", "Ter", "Qua", "Qui", "Sex", "Sáb", "Dom"].map((day) => <strong key={day}>{day}</strong>)}
               {Array.from({ length: miniLeadingDays }, (_, index) => <i key={`month-blank-${index}`} />)}
               {miniDays.map((day) => {
-                const eventCount = monthEventCounts[day] ?? 0;
+                const date = new Date(miniDate.getFullYear(), miniDate.getMonth(), day).toLocaleDateString("en-CA");
+                const eventCount = (monthEventCounts[day] ?? 0) + datedWork.filter(item => item.due === date).length;
                 return (
-                  <button key={day} type="button" className={day === selectedDay ? "active" : ""} onClick={() => { selectDay(day); setView("day"); }} aria-label={`${day}, ${eventCount} ${eventCount === 1 ? "evento" : "eventos"}`}>
+                  <button key={day} type="button" className={day === selectedDay ? "active" : ""} onClick={() => { selectDay(day); setView("day"); }} aria-label={`${day}, ${eventCount} ${eventCount === 1 ? "atividade" : "atividades"}`}>
                     <span>{day}</span>
                     {eventCount > 0 ? <div className="lab-month-event-count" aria-hidden><i /><span>{eventCount} {eventCount === 1 ? "atividade" : "atividades"}</span></div> : null}
                   </button>
@@ -1114,6 +1124,13 @@ export function AgendaPreview({ onOpenClinical }: { onOpenClinical?: (event: { i
                   <div key={item.date} className={item.today ? "today" : ""}><small>{item.day}</small><strong>{item.date}</strong></div>
                 ))}
               </div>
+              {visibleDeadlines.length > 0 && (
+                <ul className="lab-agenda-deadlines" aria-label="Prazos no período">
+                  {visibleDeadlines.map(item =>
+                    <li key={item.id}><span>{item.label} · {item.due.split("-").reverse().join("/")}</span><strong>{item.title}</strong></li>
+                  )}
+                </ul>
+              )}
               <div className={`lab-agenda-time-grid ${view === "day" ? "is-day" : ""}`} style={{ "--agenda-slot-height": `${slotHeight}px` } as React.CSSProperties}>
                 {Array.from({ length: 24 }, (_, index) => <time key={index} style={{ gridRow: index * 4 + 1 }}>{String(index).padStart(2, "0")}:00</time>)}
                 {visibleDays.map((item, index) => <i key={`column-line-${item.year}-${item.month}-${item.date}`} className="lab-agenda-column-line" style={{ gridColumn: index + 2, gridRow: "1 / -1" }} />)}
@@ -1176,7 +1193,7 @@ export function AgendaPreview({ onOpenClinical }: { onOpenClinical?: (event: { i
               announceAppAction("Preencha e confirme o responsável, o plano e os terceiros quando aplicáveis.");
               return;
             }
-            void saveAttendanceOutcome(reviewEvent.id, reviewOutcome, { outcome: reviewOutcome, missedReason: reviewOutcome === "missed" ? reviewMissReason : null, services: reviewServices, products: reviewProducts, coverage: { kind: reviewCoverage, insurer: reviewCoverage === "Plano" ? reviewInsurer : "", category: reviewCoverage === "Plano" ? reviewCategory : "", authorization: reviewCoverage === "Plano" ? reviewAuthorization : "" }, responsible: { name: reviewResponsible.trim(), confirmed: reviewResponsibleConfirmed }, thirdParty: reviewHasThirdParty === "Sim" ? { name: reviewThirdParty.trim(), role: reviewThirdPartyRole.trim() } : null, total: reviewTotal, installments: reviewInstallments === "+ Personalizar" ? `${reviewCustomInstallments || "1"}x` : reviewInstallments, paymentMethod: reviewPaymentMethod, cardBrand: reviewCardBrand, returnAmount: reviewReturnAmount, returnUnit: reviewReturnUnit, savedAt: new Date().toISOString() });
+            void saveAttendanceOutcome(reviewEvent.id, reviewOutcome, { outcome: reviewOutcome, missedReason: reviewOutcome === "missed" ? reviewMissReason : null, services: reviewServices, products: reviewProducts, coverage: { kind: reviewCoverage, insurer: reviewCoverage === "Plano" ? reviewInsurer : "", category: reviewCoverage === "Plano" ? reviewCategory : "", authorization: reviewCoverage === "Plano" ? reviewAuthorization : "" }, responsible: { name: reviewResponsible.trim(), confirmed: reviewResponsibleConfirmed }, thirdParty: reviewHasThirdParty === "Sim" ? { name: reviewThirdParty.trim(), role: reviewThirdPartyRole.trim() } : null, total: reviewTotal, installments: reviewInstallments === "+ Personalizar" ? `${reviewCustomInstallments || "1"}x` : reviewInstallments, paymentMethod: reviewPaymentMethod, cardBrand: reviewCardBrand, returnAmount: reviewOutcome === "completed" ? reviewReturnAmount : "", returnUnit: reviewReturnUnit, savedAt: new Date().toISOString() });
           }}>
             <header className="agenda-confirm-head"><div><h2>O evento aconteceu?</h2><p>Registre o resultado da atividade na agenda.</p></div><button type="button" aria-label="Fechar" onClick={() => setReviewEvent(null)}><X size={18} /></button></header>
             <section className="agenda-confirm-summary"><span><CalendarClock size={18} /></span><div><strong>{reviewEvent.title}</strong><small>{reviewEvent.client} · {agendaTime(reviewEvent.startMinutes)} · {reviewEvent.service}</small></div></section>

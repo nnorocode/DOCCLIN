@@ -11385,3 +11385,9 @@ body .gest-compact-page .tutorial-storyboard-unified .tutorial-unified-frame > p
 .work-order-materials section { display: grid; gap: 10px; }
 .work-order-materials section > div { display: grid; gap: 8px; }
 .work-order-materials button { justify-self: start; }
+
+.lab-agenda-deadlines, .support-agenda-returns ul { list-style: none; padding: 0; margin: 0; }
+.lab-agenda-deadlines { padding: 8px 12px; }
+.lab-agenda-deadlines li, .support-agenda-returns li { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: baseline; padding: 4px 0; }
+.support-agenda-returns { padding: 16px; margin-bottom: 12px; }
+.support-agenda-returns h2 { font-size: 15px; margin: 0 0 8px; }
