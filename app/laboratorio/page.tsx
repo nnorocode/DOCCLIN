@@ -860,9 +860,7 @@ export function AgendaPreview({ onOpenClinical }: { onOpenClinical?: (event: { i
   const [view, setView] = useState<"day" | "week" | "month">("week");
   const [slotHeight, setSlotHeight] = useState(24);
   const [today, setToday] = useState(() => new Date());
-  const [selectedDay, setSelectedDay] = useState(() => new Date().getDate());
-  const [miniMonthOffset, setMiniMonthOffset] = useState(0);
-  const [weekOffset, setWeekOffset] = useState(0);
+  const [selectedDate, setSelectedDate] = useState(() => new Date());
   const [events, setEvents] = usePersistentState<AgendaEvent[]>('gest-agenda-events', initialAgendaEvents, []);
   const [savingOutcome, setSavingOutcome] = useState(false);
   const [editingEvent, setEditingEvent] = useState<AgendaEvent | null>(null);
@@ -894,22 +892,35 @@ export function AgendaPreview({ onOpenClinical }: { onOpenClinical?: (event: { i
   const [reviewReturnAmount, setReviewReturnAmount] = useState("30");
   const [reviewReturnUnit, setReviewReturnUnit] = useState("dias");
   const boardRef = useRef<HTMLDivElement>(null);
-  const miniDate = new Date(today.getFullYear(), today.getMonth() + miniMonthOffset, 1);
+  const miniDate = new Date(selectedDate.getFullYear(), selectedDate.getMonth(), 1);
+  const selectedDay = selectedDate.getDate();
+  const selectDay = (day: number) => setSelectedDate(new Date(miniDate.getFullYear(), miniDate.getMonth(), day));
+  const moveMonth = (offset: number) => setSelectedDate(new Date(miniDate.getFullYear(), miniDate.getMonth() + offset, 1));
+  const movePeriod = (offset: number) => {
+    if (view === "month") { moveMonth(offset); return; }
+    setSelectedDate(new Date(selectedDate.getFullYear(), selectedDate.getMonth(), selectedDay + offset * (view === "week" ? 7 : 1)));
+  };
   const daysInMiniMonth = new Date(miniDate.getFullYear(), miniDate.getMonth() + 1, 0).getDate();
   const miniLeadingDays = (miniDate.getDay() + 6) % 7;
   const miniDays = Array.from({ length: daysInMiniMonth }, (_, index) => index + 1);
-  const weekStart = new Date(today.getFullYear(), today.getMonth(), today.getDate() - ((today.getDay() + 6) % 7) + weekOffset * 7);
+  const weekStart = new Date(selectedDate.getFullYear(), selectedDate.getMonth(), selectedDay - ((selectedDate.getDay() + 6) % 7));
   const agendaWeek = Array.from({ length: 5 }, (_, index) => {
     const date = new Date(weekStart);
     date.setDate(weekStart.getDate() + index);
     return { day: agendaDayNames[date.getDay()], date: date.getDate(), month: date.getMonth(), year: date.getFullYear(), today: date.toDateString() === today.toDateString() };
   });
-  const weekLabel = `${agendaMonthNames[agendaWeek[2].month]} ${agendaWeek[2].year}`;
+  const headingDate = view === "week" ? agendaWeek[2] : { month: miniDate.getMonth(), year: miniDate.getFullYear() };
+  const weekLabel = `${agendaMonthNames[headingDate.month]} ${headingDate.year}`;
   const currentTop = (currentMinutes / 15) * slotHeight;
   const currentLabel = agendaTime(currentMinutes);
-  const visibleDays = view === "day" ? [agendaWeek.find((day) => day.today) ?? agendaWeek[0]] : agendaWeek;
-  const weekEvents=events.filter(event=>{const date=new Date(agendaRecordDate(event)+"T12:00:00");return agendaWeek.some(day=>day.year===date.getFullYear()&&day.month===date.getMonth()&&day.date===date.getDate());}).map(event=>({...event,column:agendaWeek.findIndex(day=>new Date(day.year,day.month,day.date).toLocaleDateString("en-CA")===agendaRecordDate(event))+2}));
-  const visibleEvents = view === "day" ? weekEvents.filter(event=>event.column===agendaWeek.findIndex(day=>day.date===visibleDays[0].date&&day.month===visibleDays[0].month)+2) : weekEvents;
+  const currentDay = { day: agendaDayNames[selectedDate.getDay()], date: selectedDay, month: miniDate.getMonth(), year: miniDate.getFullYear(), today: selectedDate.toDateString() === today.toDateString() };
+  const visibleDays = view === "day" ? [currentDay] : agendaWeek;
+  const todayColumn = visibleDays.findIndex(day => day.today);
+  const visibleEvents = events.flatMap(event => {
+    const date = agendaRecordDate(event);
+    const index = visibleDays.findIndex(day => new Date(day.year, day.month, day.date).toLocaleDateString("en-CA") === date);
+    return index < 0 ? [] : [{ ...event, column: index + 2 }];
+  });
   const priorityEvents = events.filter((event) => event.priority === "Alta" && ["pending", "confirmed", "postponed"].includes(displayedAgendaStatus(event)));
   const monthEventCounts = events.reduce<Record<number, number>>((counts, event) => {
     const date=new Date(agendaRecordDate(event)+"T12:00:00");if(date.getFullYear()!==miniDate.getFullYear()||date.getMonth()!==miniDate.getMonth())return counts;const day=date.getDate();
@@ -971,9 +982,9 @@ export function AgendaPreview({ onOpenClinical }: { onOpenClinical?: (event: { i
   }
 
   useEffect(() => {
-    if (view === "month" || weekOffset !== 0 || !boardRef.current) return;
+    if (view === "month" || todayColumn < 0 || !boardRef.current) return;
     boardRef.current.scrollTop = Math.max(0, currentTop - 260);
-  }, [currentTop, view, weekOffset]);
+  }, [currentTop, view, todayColumn]);
 
   const beginResize = (eventId: number, originalSlots: number, startY: number) => {
     const resize = (event: PointerEvent) => {
@@ -1028,14 +1039,14 @@ export function AgendaPreview({ onOpenClinical }: { onOpenClinical?: (event: { i
           <header>
             <strong>{agendaMonthNames[miniDate.getMonth()]}</strong>
             <span>
-              <button type="button" aria-label="Mês anterior" onClick={() => { setMiniMonthOffset((current) => current - 1); setSelectedDay(1); }}><ChevronLeft size={15} /></button>
-              <button type="button" aria-label="Próximo mês" onClick={() => { setMiniMonthOffset((current) => current + 1); setSelectedDay(1); }}><ChevronRight size={15} /></button>
+              <button type="button" aria-label="Mês anterior" onClick={() => moveMonth(-1)}><ChevronLeft size={15} /></button>
+              <button type="button" aria-label="Próximo mês" onClick={() => moveMonth(1)}><ChevronRight size={15} /></button>
             </span>
           </header>
           <div className="lab-mini-week"><span>S</span><span>T</span><span>Q</span><span>Q</span><span>S</span><span>S</span><span>D</span></div>
           <div className="lab-mini-days">
             {Array.from({ length: miniLeadingDays }, (_, index) => <i key={`blank-${index}`} />)}
-            {miniDays.map((day) => <button key={day} type="button" className={selectedDay === day ? "active" : ""} onClick={() => setSelectedDay(day)}>{day}</button>)}
+            {miniDays.map((day) => <button key={day} type="button" className={selectedDay === day ? "active" : ""} onClick={() => selectDay(day)}>{day}</button>)}
           </div>
         </div>
 
@@ -1068,9 +1079,9 @@ export function AgendaPreview({ onOpenClinical }: { onOpenClinical?: (event: { i
       <div className="lab-agenda-main">
         <header className="lab-agenda-toolbar">
           <div className="lab-agenda-month">
-            <button type="button" aria-label="Semana anterior" onClick={() => setWeekOffset((current) => current - 1)}><ChevronLeft size={16} /></button>
+            <button type="button" aria-label={view === "month" ? "Mês anterior na agenda" : view === "day" ? "Dia anterior" : "Semana anterior"} onClick={() => movePeriod(-1)}><ChevronLeft size={16} /></button>
             <strong>{weekLabel}</strong>
-            <button type="button" aria-label="Próxima semana" onClick={() => setWeekOffset((current) => current + 1)}><ChevronRight size={16} /></button>
+            <button type="button" aria-label={view === "month" ? "Próximo mês na agenda" : view === "day" ? "Próximo dia" : "Próxima semana"} onClick={() => movePeriod(1)}><ChevronRight size={16} /></button>
           </div>
           <div className="lab-agenda-views" role="group" aria-label="Visualização da agenda">
             {([["day", "Dia"], ["week", "Semana"], ["month", "Mês"]] as const).map(([id, label]) => (
@@ -1088,7 +1099,7 @@ export function AgendaPreview({ onOpenClinical }: { onOpenClinical?: (event: { i
               {miniDays.map((day) => {
                 const eventCount = monthEventCounts[day] ?? 0;
                 return (
-                  <button key={day} type="button" className={day === selectedDay ? "active" : ""} onClick={() => setSelectedDay(day)} aria-label={`${day}, ${eventCount} ${eventCount === 1 ? "evento" : "eventos"}`}>
+                  <button key={day} type="button" className={day === selectedDay ? "active" : ""} onClick={() => { selectDay(day); setView("day"); }} aria-label={`${day}, ${eventCount} ${eventCount === 1 ? "evento" : "eventos"}`}>
                     <span>{day}</span>
                     {eventCount > 0 ? <div className="lab-month-event-count" aria-hidden><i /><span>{eventCount} {eventCount === 1 ? "atividade" : "atividades"}</span></div> : null}
                   </button>
@@ -1106,8 +1117,8 @@ export function AgendaPreview({ onOpenClinical }: { onOpenClinical?: (event: { i
               <div className={`lab-agenda-time-grid ${view === "day" ? "is-day" : ""}`} style={{ "--agenda-slot-height": `${slotHeight}px` } as React.CSSProperties}>
                 {Array.from({ length: 24 }, (_, index) => <time key={index} style={{ gridRow: index * 4 + 1 }}>{String(index).padStart(2, "0")}:00</time>)}
                 {visibleDays.map((item, index) => <i key={`column-line-${item.year}-${item.month}-${item.date}`} className="lab-agenda-column-line" style={{ gridColumn: index + 2, gridRow: "1 / -1" }} />)}
-                {weekOffset === 0 && (view === "day" || agendaWeek.some((day) => day.today)) ? <div className="lab-agenda-today-column" style={{ gridColumn: view === "day" ? 2 : agendaWeek.findIndex((day) => day.today) + 2, gridRow: "1 / -1" }} /> : null}
-                {weekOffset === 0 ? <div className="lab-agenda-now-line" style={{ top: currentTop }}><span>{currentLabel}</span><i /></div> : null}
+                {todayColumn >= 0 ? <div className="lab-agenda-today-column" style={{ gridColumn: todayColumn + 2, gridRow: "1 / -1" }} /> : null}
+                {todayColumn >= 0 ? <div className="lab-agenda-now-line" style={{ top: currentTop }}><span>{currentLabel}</span><i /></div> : null}
                 {visibleEvents.map((event) => {
                   const status = displayedAgendaStatus(event);
                   const isComplete = status === "completed";
@@ -1180,7 +1191,7 @@ export function AgendaPreview({ onOpenClinical }: { onOpenClinical?: (event: { i
                 <div><ClientSelect compact label="Participação de terceiros" value={reviewHasThirdParty} onChange={setReviewHasThirdParty} options={["Não", "Sim"]} /></div>
                 {reviewHasThirdParty === "Sim" ? <><label>Nome do terceiro<input required value={reviewThirdParty} onChange={event => setReviewThirdParty(event.target.value)} /></label><label>Participação / função<input required value={reviewThirdPartyRole} onChange={event => setReviewThirdPartyRole(event.target.value)} placeholder="Ex.: profissional auxiliar" /></label></> : null}
               </div></fieldset>
-              <div className="agenda-confirm-grid"><label><span>Produto vendido <small>(opcional)</small></span><input value={reviewProducts} onChange={(event) => setReviewProducts(event.target.value)} placeholder="Informe o produto" /></label><label>Valor total (R$)<input type="number" min="0" value={reviewTotal} onChange={(event) => setReviewTotal(event.target.value)} /></label><label>Forma de pagamento<ClientSelect compact hideLabel label="Forma de pagamento" value={reviewPaymentMethod} onChange={setReviewPaymentMethod} options={["Crédito", "Débito", "Pix", "Dinheiro", "Boleto"]} /></label><label>Parcelamento<ClientSelect compact hideLabel label="Parcelamento" value={reviewInstallments === "+ Personalizar" && reviewCustomInstallments ? `${reviewCustomInstallments}x` : reviewInstallments} onChange={(value) => { setReviewInstallments(value); if (value !== "+ Personalizar") setReviewCustomInstallments(""); }} options={[...Array.from({ length: 12 }, (_, index) => `${index + 1}x`), "+ Personalizar"]} />{reviewInstallments === "+ Personalizar" ? <input className="agenda-confirm-custom-installments" type="number" min="1" autoFocus value={reviewCustomInstallments} onChange={(event) => setReviewCustomInstallments(event.target.value)} placeholder="Quantidade de parcelas" /> : null}</label>{reviewPaymentMethod === "Crédito" ? <label>Bandeira do cartão<ClientSelect compact hideLabel label="Bandeira do cartão" value={reviewCardBrand} onChange={setReviewCardBrand} options={["Visa", "Mastercard", "Elo", "Amex", "Hipercard"]} /></label> : null}<label>Próximo retorno<span className="agenda-confirm-return"><input type="number" min="1" value={reviewReturnAmount} onChange={(event) => setReviewReturnAmount(event.target.value)} /><ClientSelect compact hideLabel label="Unidade do retorno" value={reviewReturnUnit} onChange={setReviewReturnUnit} options={["dias", "meses"]} /></span></label></div>
+              <div className="agenda-confirm-grid"><label><span>Produto vendido <small>(opcional)</small></span><input value={reviewProducts} onChange={(event) => setReviewProducts(event.target.value)} placeholder="Informe o produto" /></label><label>Valor total (R$)<input type="number" min="0" step="0.01" value={reviewTotal} onChange={(event) => setReviewTotal(event.target.value)} /></label><label>Forma de pagamento<ClientSelect compact hideLabel label="Forma de pagamento" value={reviewPaymentMethod} onChange={setReviewPaymentMethod} options={["Crédito", "Débito", "Pix", "Dinheiro", "Boleto"]} /></label><label>Parcelamento<ClientSelect compact hideLabel label="Parcelamento" value={reviewInstallments === "+ Personalizar" && reviewCustomInstallments ? `${reviewCustomInstallments}x` : reviewInstallments} onChange={(value) => { setReviewInstallments(value); if (value !== "+ Personalizar") setReviewCustomInstallments(""); }} options={[...Array.from({ length: 12 }, (_, index) => `${index + 1}x`), "+ Personalizar"]} />{reviewInstallments === "+ Personalizar" ? <input className="agenda-confirm-custom-installments" type="number" min="1" autoFocus value={reviewCustomInstallments} onChange={(event) => setReviewCustomInstallments(event.target.value)} placeholder="Quantidade de parcelas" /> : null}</label>{reviewPaymentMethod === "Crédito" ? <label>Bandeira do cartão<ClientSelect compact hideLabel label="Bandeira do cartão" value={reviewCardBrand} onChange={setReviewCardBrand} options={["Visa", "Mastercard", "Elo", "Amex", "Hipercard"]} /></label> : null}<label>Próximo retorno<span className="agenda-confirm-return"><input type="number" min="1" value={reviewReturnAmount} onChange={(event) => setReviewReturnAmount(event.target.value)} /><ClientSelect compact hideLabel label="Unidade do retorno" value={reviewReturnUnit} onChange={setReviewReturnUnit} options={["dias", "meses"]} /></span></label></div>
               <p className="agenda-confirm-help"><Clock3 size={15} />O prazo de retorno aparecerá automaticamente na lista de próximos retornos do Atendimento.</p>
             </section> : null}
             {reviewOutcome === "missed" ? <section className="agenda-confirm-missed"><div className="agenda-confirm-missed-heading"><TriangleAlert size={18} /><div><strong>Por que não aconteceu?</strong><p>Selecione o motivo para registrar o resultado.</p></div></div><div className="agenda-confirm-reasons" role="group" aria-label="Motivo da atividade não realizada">{["Cliente faltou", "Cliente desmarcou", "Foi postergado", "Foi remarcado", "Outro motivo"].map((reason) => <button type="button" key={reason} className={reviewMissReason === reason ? "active" : ""} aria-pressed={reviewMissReason === reason} onClick={() => setReviewMissReason(reason)}>{reason}</button>)}</div></section> : null}
@@ -1190,7 +1201,7 @@ export function AgendaPreview({ onOpenClinical }: { onOpenClinical?: (event: { i
       ) : null}
       {editingEvent || creatingEvent ? (
         <div className="lab-agenda-modal" role="dialog" aria-modal="true" aria-label={editingEvent ? "Editar atividade" : "Adicionar à agenda"} onClick={closeEventModal}>
-          <div onClick={(event) => event.stopPropagation()}><EventCardPreview heading={editingEvent ? "Editar atividade" : "Adicionar à agenda"} initialResponsible={editingEvent?.responsible} initialLocation={editingEvent?.location} initialNote={editingEvent?.note} initialTone={editingEvent?.tone === "rose" ? "peach" : editingEvent?.tone} initialVideoUrl={editingEvent?.videoUrl} initialEventType={editingEvent?.eventType} initialDate={editingEvent?.date} initialStart={editingEvent?agendaTime(editingEvent.startMinutes):undefined} initialEnd={editingEvent?agendaTime(editingEvent.startMinutes+editingEvent.durationSlots*15):undefined} initialStatus={editingEvent?.status} initialTitle={editingEvent?.title ?? ""} initialPriority={editingEvent?.priority} initialReminder={editingEvent?.reminder} initialRepeat={editingEvent?.repeat} initialService={editingEvent?.service} initialClient={editingEvent?.client} initialCoverageKind={editingEvent?.coverageKind} initialInsurer={editingEvent?.insurer} initialCategory={editingEvent?.category} initialAuthorization={editingEvent?.authorization} onClose={closeEventModal} onCancel={closeEventModal} onSave={saveEvent} onReview={editingEvent && !["completed", "canceled"].includes(editingEvent.status ?? "") ? () => { const event = editingEvent; closeEventModal(); openAttendanceReview(event); } : undefined} onDelete={editingEvent && editingEvent.status !== "completed" ? () => { setEvents((current) => current.filter((item) => item.id !== editingEvent.id)); announceAppAction("Atividade excluída com sucesso."); closeEventModal(); } : undefined} /></div>
+          <div onClick={(event) => event.stopPropagation()}><EventCardPreview heading={editingEvent ? "Editar atividade" : "Adicionar à agenda"} initialResponsible={editingEvent?.responsible} initialLocation={editingEvent?.location} initialNote={editingEvent?.note} initialTone={editingEvent?.tone === "rose" ? "peach" : editingEvent?.tone} initialVideoUrl={editingEvent?.videoUrl} initialEventType={editingEvent?.eventType} initialDate={editingEvent ? agendaRecordDate(editingEvent) : selectedDate.toLocaleDateString("en-CA")} initialStart={editingEvent?agendaTime(editingEvent.startMinutes):undefined} initialEnd={editingEvent?agendaTime(editingEvent.startMinutes+editingEvent.durationSlots*15):undefined} initialStatus={editingEvent?.status} initialTitle={editingEvent?.title ?? ""} initialPriority={editingEvent?.priority} initialReminder={editingEvent?.reminder} initialRepeat={editingEvent?.repeat} initialService={editingEvent?.service} initialClient={editingEvent?.client} initialCoverageKind={editingEvent?.coverageKind} initialInsurer={editingEvent?.insurer} initialCategory={editingEvent?.category} initialAuthorization={editingEvent?.authorization} onClose={closeEventModal} onCancel={closeEventModal} onSave={saveEvent} onReview={editingEvent && !["completed", "canceled"].includes(editingEvent.status ?? "") ? () => { const event = editingEvent; closeEventModal(); openAttendanceReview(event); } : undefined} onDelete={editingEvent && editingEvent.status !== "completed" ? () => { setEvents((current) => current.filter((item) => item.id !== editingEvent.id)); announceAppAction("Atividade excluída com sucesso."); closeEventModal(); } : undefined} /></div>
         </div>
       ) : null}
     </section>
