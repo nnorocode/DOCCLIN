@@ -2918,7 +2918,7 @@ function FullDetailView({
   const originalInputs=readData<Record<string,string>>(`gest-record-inputs-${view}-${record[0]}`,{});
   const responsible=originalInputs.Responsável || fields.Responsável || "Não informado";
   return (
-    <section className="module-detail-page">
+    <section className="module-detail-page" data-module={view}>
       <div className="v2-detail-head">
         <div className="detail-heading-copy">
           <h1>

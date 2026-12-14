@@ -2414,7 +2414,7 @@ button {
 }
 
 /* Ajustes finais de hierarquia visual. */
-.v2-detail-head > div:last-child button:first-child:not(.proposal-convert-button) {
+.v2-detail-head > div:last-child button:first-child:not(.proposal-convert-button):not([data-module="Fornecedores"] .danger) {
   display: none;
 }
 @media (max-width: 680px) {
