@@ -39,9 +39,9 @@ export function useFinanceLedger(businessId?: string) {
     window.dispatchEvent(new Event("gest-finance-refresh"));
     setTransactions(current => current.some(row => row.id === transaction.id) ? current.map(row => row.id === transaction.id ? transaction : row) : [transaction,...current]);
   });
-  const settle = (transactionId:string, installmentId:string, action:'settle'|'cancel'|'reopen') => run(async () => {
+  const settle = (transactionId:string, installmentId:string, action:'settle'|'cancel'|'reopen', paymentDate?: string) => run(async () => {
     const db = getSupabase(); if (!db || !businessId) throw new Error('Empresa indisponível.');
-    const {data,error} = await db.rpc('settle_financial_installment', {business:businessId,transaction_id:transactionId,installment_id:installmentId,action,expected_version:versions.current[transactionId] ?? 0});
+    const {data,error} = await db.rpc('settle_financial_installment', {business:businessId,transaction_id:transactionId,installment_id:installmentId,action,expected_version:versions.current[transactionId] ?? 0, ...(paymentDate ? { payment_date: paymentDate } : {})});
     if(error) throw new Error(error.message);
     versions.current[transactionId] = data.version;
     window.dispatchEvent(new Event("gest-finance-refresh"));
