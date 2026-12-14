@@ -78,7 +78,7 @@ test('registros antigos preservam parcelamento e baixas sem exigir novos campos'
 });
 
 const store=new Map();globalThis.__clinicalPaymentStore=store;globalThis.__clinicalPaymentRecords=[];
-const utility=(await readFile(new URL('../lib/operational-data.ts',import.meta.url),'utf8')).replace(/^import .*;\n/gm,'');
+const utility=(await readFile(new URL('../lib/operational-data.ts',import.meta.url),'utf8')).replace(/^import .*;\r?\n/gm,'');
 const operational=await import(compile(`import {periods,summarize,transactionValues,splitInstallments,cashBalance} from ${JSON.stringify(financeUrl)};import {clinicalTransactions} from ${JSON.stringify(paymentUrl)};const isRemoteStorage=()=>false;const appStorage={getItem:key=>globalThis.__clinicalPaymentStore.get(key)??null,setItem:(key,value)=>globalThis.__clinicalPaymentStore.set(key,value)};const listClinicalRecords=async()=>globalThis.__clinicalPaymentRecords;\n${utility}`));
 test('sincronização idempotente preserva lançamentos manuais e não duplica receitas nem comissões',async()=>{
   store.clear();globalThis.__clinicalPaymentRecords=[record(encounter())];

@@ -367,13 +367,18 @@ function TransactionDialog({ settings, initial, onClose, onSave }: { settings: F
 function SettlementDialog({ onClose, onConfirm }: { onClose: () => void; onConfirm: (date: string) => Promise<void> }) {
   const today = new Date().toLocaleDateString("en-CA", { timeZone: "America/Manaus" });
   const [date, setDate] = useState(today);
+  const submitting = useRef(false);
   const [saving, setSaving] = useState(false);
   return <div className="v2-record-drawer finance-modal-backdrop">
     <form className="finance-dialog" role="dialog" aria-modal="true" aria-label="Confirmar baixa da parcela" onSubmit={async event => {
       event.preventDefault();
-      if (saving) return;
+      if (submitting.current) return;
+      submitting.current = true;
       setSaving(true);
-      try { await onConfirm(date); } finally { setSaving(false); }
+      try { await onConfirm(date); } finally {
+        submitting.current = false;
+        setSaving(false);
+      }
     }}>
       <header><h2>Dar baixa na parcela</h2></header>
       <section className="finance-form-grid">
