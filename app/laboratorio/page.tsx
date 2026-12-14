@@ -400,7 +400,7 @@ function ClientCardPreview({ tone }: { tone: "peach" | "gray" | "blue" }) {
   );
 }
 
-type EventPickerId = "status" | "date" | "timeStart" | "timeEnd" | "client" | "owner" | "priority" | "reminder" | "service" | "location" | "repeat" | "coverage" | "insurer";
+type EventPickerId = "status" | "date" | "timeStart" | "timeEnd" | "client" | "owner" | "priority" | "reminder" | "service" | "location" | "repeat" | "calendar" | "coverage" | "insurer";
 
 function EventSelect({ id, icon: Icon, label, initial = "", placeholder, options, wide = false, editable = false, openPicker, setOpenPicker, onValueChange }: {
   id: EventPickerId;
@@ -516,9 +516,10 @@ function EventTimePicker({ openPicker, setOpenPicker,initialStart="",initialEnd=
   );
 }
 
-type EventDraft = {responsible:string;location:string;note:string;tone:"blue"|"peach"|"green"|"violet";videoUrl:string;eventType:"reuniao"|"consulta"|"compromisso";date:string; startMinutes:number;durationSlots:number; status: TimelineStatus; title: string; priority: "Alta" | "Média" | "Leve"; reminder: string; repeat: string; service: string; client: string; coverageKind: "Particular" | "Plano"; insurer: string; category: string; authorization: string };
+type AgendaCalendar = "Pessoal" | "Equipe comercial";
+type EventDraft = {calendar: AgendaCalendar;responsible:string;location:string;note:string;tone:"blue"|"peach"|"green"|"violet";videoUrl:string;eventType:"reuniao"|"consulta"|"compromisso";date:string; startMinutes:number;durationSlots:number; status: TimelineStatus; title: string; priority: "Alta" | "Média" | "Leve"; reminder: string; repeat: string; service: string; client: string; coverageKind: "Particular" | "Plano"; insurer: string; category: string; authorization: string };
 
-function EventCardPreview({ heading = "Adicionar à agenda", initialStatus = "pending", initialTitle = "", initialPriority = "Média", initialReminder = "15 minutos antes", initialRepeat = "Não se repete", initialService = "", initialClient = "", initialCoverageKind = "Particular", initialInsurer = "", initialCategory = "", initialAuthorization = "", initialDate,initialStart,initialEnd,initialResponsible="",initialLocation="",initialNote="",initialTone="blue",initialVideoUrl="",initialEventType="reuniao",onClose, onCancel, onSave, onDelete, onReview }: { heading?: string; initialStatus?: TimelineStatus; initialTitle?: string; initialPriority?: "Alta" | "Média" | "Leve"; initialReminder?: string; initialRepeat?: string; initialService?: string; initialClient?: string; initialCoverageKind?: "Particular" | "Plano"; initialInsurer?: string; initialCategory?: string; initialAuthorization?: string;initialDate?:string;initialStart?:string;initialEnd?:string;initialResponsible?:string;initialLocation?:string;initialNote?:string;initialTone?:"blue"|"peach"|"green"|"violet";initialVideoUrl?:string;initialEventType?:"reuniao"|"consulta"|"compromisso"; onClose?: () => void; onCancel?: () => void; onSave?: (draft: EventDraft) => void; onDelete?: () => void; onReview?: () => void }) {
+function EventCardPreview({ heading = "Adicionar à agenda", initialStatus = "pending", initialTitle = "", initialPriority = "Média", initialReminder = "15 minutos antes", initialRepeat = "Não se repete", initialCalendar = "Pessoal", initialService = "", initialClient = "", initialCoverageKind = "Particular", initialInsurer = "", initialCategory = "", initialAuthorization = "", initialDate,initialStart,initialEnd,initialResponsible="",initialLocation="",initialNote="",initialTone="blue",initialVideoUrl="",initialEventType="reuniao",onClose, onCancel, onSave, onDelete, onReview }: { heading?: string; initialStatus?: TimelineStatus; initialTitle?: string; initialPriority?: "Alta" | "Média" | "Leve"; initialReminder?: string; initialRepeat?: string; initialCalendar?: AgendaCalendar; initialService?: string; initialClient?: string; initialCoverageKind?: "Particular" | "Plano"; initialInsurer?: string; initialCategory?: string; initialAuthorization?: string;initialDate?:string;initialStart?:string;initialEnd?:string;initialResponsible?:string;initialLocation?:string;initialNote?:string;initialTone?:"blue"|"peach"|"green"|"violet";initialVideoUrl?:string;initialEventType?:"reuniao"|"consulta"|"compromisso"; onClose?: () => void; onCancel?: () => void; onSave?: (draft: EventDraft) => void; onDelete?: () => void; onReview?: () => void }) {
   const [eventStatus,setEventStatus]=useState<TimelineStatus>(initialStatus);
   const [eventDate,setEventDate]=useState(initialDate||new Date().toLocaleDateString("en-CA"));
   const [eventStart,setEventStart]=useState(initialStart||"09:00");
@@ -536,6 +537,7 @@ function EventCardPreview({ heading = "Adicionar à agenda", initialStatus = "pe
   const [priority, setPriority] = useState<"Alta" | "Média" | "Leve">(initialPriority);
   const [reminder, setReminder] = useState(initialReminder);
   const [repeat, setRepeat] = useState(initialRepeat);
+  const [calendar, setCalendar] = useState<AgendaCalendar>(initialCalendar);
   const [service, setService] = useState(initialService);
   const [client, setClient] = useState(initialClient);
   const [coverageKind, setCoverageKind] = useState<"Particular" | "Plano">(initialCoverageKind);
@@ -613,6 +615,7 @@ function EventCardPreview({ heading = "Adicionar à agenda", initialStatus = "pe
             ))}
           </div>
         </div>
+        <EventSelect id="calendar" icon={CalendarDays} label="Calendário" initial={calendar} placeholder="Selecionar calendário" options={["Pessoal", "Equipe comercial"]} openPicker={openPicker} setOpenPicker={setOpenPicker} onValueChange={value => setCalendar(value === "Equipe comercial" ? value : "Pessoal")} />
         <EventSelect id="repeat" icon={Repeat2} label="Repetir" initial={repeat} placeholder="Selecionar repetição" options={["Não se repete", "Diariamente", "Semanalmente", "Mensalmente"]} openPicker={openPicker} setOpenPicker={setOpenPicker} onValueChange={setRepeat} />
       </div>
 
@@ -625,7 +628,7 @@ function EventCardPreview({ heading = "Adicionar à agenda", initialStatus = "pe
 
       <footer>
         <button type="button" onClick={onCancel}>Cancelar</button>
-        <button type="button" className="primary" onClick={() => onSave?.({responsible,location,note,videoUrl,eventType,tone:tagColor, date:eventDate,startMinutes:Number(eventStart.slice(0,2))*60+Number(eventStart.slice(3)),durationSlots:Math.max(1,(Number(eventEnd.slice(0,2))*60+Number(eventEnd.slice(3))-Number(eventStart.slice(0,2))*60-Number(eventStart.slice(3)))/15),status:eventStatus, title, priority, reminder, repeat, service, client, coverageKind, insurer, category, authorization })}>Salvar evento</button>
+        <button type="button" className="primary" onClick={() => onSave?.({calendar,responsible,location,note,videoUrl,eventType,tone:tagColor, date:eventDate,startMinutes:Number(eventStart.slice(0,2))*60+Number(eventStart.slice(3)),durationSlots:Math.max(1,(Number(eventEnd.slice(0,2))*60+Number(eventEnd.slice(3))-Number(eventStart.slice(0,2))*60-Number(eventStart.slice(3)))/15),status:eventStatus, title, priority, reminder, repeat, service, client, coverageKind, insurer, category, authorization })}>Salvar evento</button>
         {onReview ? <button type="button" onClick={onReview}>Registrar resultado</button> : null}
         {onDelete ? <button type="button" className="danger" onClick={onDelete}>Excluir atividade</button> : null}
       </footer>
@@ -816,6 +819,7 @@ export function TimelinePreview({ onOpenAgenda, onOpenClinical, dayOffset=0, app
 }
 
 type AgendaEvent = {
+  calendar?: AgendaCalendar;
   status?: TimelineStatus;
   attendanceOutcome?: "completed" | "missed";
   attendanceReview?: object;
@@ -856,6 +860,19 @@ function agendaTime(minutes: number) {
   return `${String(Math.floor(safeMinutes / 60)).padStart(2, "0")}:${String(safeMinutes % 60).padStart(2, "0")}`;
 }
 
+function occursOnAgendaDate(event: AgendaEvent, date: string): boolean {
+  const start = agendaRecordDate(event);
+  if (date === start) return true;
+  if (date < start || event.status === "canceled") return false;
+  const days = (Date.parse(date) - Date.parse(start)) / 86400000;
+  if (event.repeat === "Diariamente") return Number.isInteger(days);
+  if (event.repeat === "Semanalmente") return days % 7 === 0;
+  if (event.repeat !== "Mensalmente") return false;
+
+  const [year, month, day] = date.split("-").map(Number);
+  return day === Math.min(Number(start.slice(8, 10)), new Date(Date.UTC(year, month, 0)).getUTCDate());
+}
+
 export function AgendaPreview({ onOpenClinical }: { onOpenClinical?: (event: { id: string; patientId?: string; patientName: string; service: string; coverage: { kind: "Particular" | "Plano"; insurer: string; category: string; authorization: string } }) => void } = {}) {
   const [view, setView] = useState<"day" | "week" | "month">("week");
   const [slotHeight, setSlotHeight] = useState(24);
@@ -874,6 +891,7 @@ export function AgendaPreview({ onOpenClinical }: { onOpenClinical?: (event: { i
   const [creatingEvent, setCreatingEvent] = useState(false);
 
   const [otherCalendarsOpen, setOtherCalendarsOpen] = useState(false);
+  const [calendars, setCalendars] = useState<Record<AgendaCalendar, boolean>>({ Pessoal: true, "Equipe comercial": true });
   const [currentMinutes, setCurrentMinutes] = useState(12 * 60);
   const [reviewEvent, setReviewEvent] = useState<AgendaEvent | null>(null);
   const [reviewOutcome, setReviewOutcome] = useState<"pending" | "completed" | "missed">("pending");
@@ -925,17 +943,13 @@ export function AgendaPreview({ onOpenClinical }: { onOpenClinical?: (event: { i
   const todayColumn = visibleDays.findIndex(day => day.today);
   const visibleDates = visibleDays.map(day => new Date(day.year, day.month, day.date).toLocaleDateString("en-CA"));
   const visibleDeadlines = datedWork.filter(item => visibleDates.includes(item.due)).sort((a, b) => a.due.localeCompare(b.due));
-  const visibleEvents = (filters.event ? events : []).flatMap(event => {
-    const date = agendaRecordDate(event);
-    const index = visibleDates.indexOf(date);
-    return index < 0 ? [] : [{ ...event, column: index + 2 }];
-  });
-  const priorityEvents = (filters.event ? events : []).filter((event) => event.priority === "Alta" && ["pending", "confirmed", "postponed"].includes(displayedAgendaStatus(event)));
-  const monthEventCounts = (filters.event ? events : []).reduce<Record<number, number>>((counts, event) => {
-    const date=new Date(agendaRecordDate(event)+"T12:00:00");if(date.getFullYear()!==miniDate.getFullYear()||date.getMonth()!==miniDate.getMonth())return counts;const day=date.getDate();
-    counts[day] = (counts[day] ?? 0) + 1;
-    return counts;
-  }, {});
+  const filteredEvents = filters.event ? events.filter(event => calendars[event.calendar ?? "Pessoal"]) : [];
+  const visibleEvents = visibleDates.flatMap((date, index) => filteredEvents.flatMap(event => {
+    if (!occursOnAgendaDate(event, date)) return [];
+    const projected = date !== agendaRecordDate(event);
+    return [{ event, column: index + 2, date, projected }];
+  }));
+  const priorityEvents = filteredEvents.filter(event => event.priority === "Alta" && ["pending", "confirmed", "postponed"].includes(displayedAgendaStatus(event)));
 
   useEffect(() => {
     const updateCurrentTime = () => {
@@ -992,8 +1006,10 @@ export function AgendaPreview({ onOpenClinical }: { onOpenClinical?: (event: { i
 
   useEffect(() => {
     if (view === "month" || todayColumn < 0 || !boardRef.current) return;
-    boardRef.current.scrollTop = Math.max(0, currentTop - 260);
-  }, [currentTop, view, todayColumn]);
+    const board = boardRef.current;
+    const line = board.querySelector(".lab-agenda-now-line");
+    if (line) board.scrollTop = Math.max(0, board.scrollTop + line.getBoundingClientRect().top - board.getBoundingClientRect().top - 260);
+  }, [currentTop, view, todayColumn, visibleDeadlines.length]);
 
   const beginResize = (eventId: number, originalSlots: number, startY: number) => {
     const resize = (event: PointerEvent) => {
@@ -1031,11 +1047,11 @@ export function AgendaPreview({ onOpenClinical }: { onOpenClinical?: (event: { i
   const saveEvent = (draft: EventDraft) => {
     const patientId = patientIdForName(draft.client) ?? (draft.client === editingEvent?.client ? editingEvent.patientId : undefined);
     if (editingEvent) {
-      setEvents((current) => current.map((item) => item.id === editingEvent.id ? { ...item, patientId, responsible:draft.responsible,location:draft.location,note:draft.note,videoUrl:draft.videoUrl,eventType:draft.eventType,tone:draft.tone,date:draft.date,startMinutes:draft.startMinutes,durationSlots:draft.durationSlots,status:draft.status, title: draft.title.trim() || item.title, priority: draft.priority, reminder: draft.reminder, repeat: draft.repeat, service: draft.service.trim() || item.service, client: draft.client.trim() || item.client, person: draft.client.trim() || item.person, coverageKind: draft.coverageKind, insurer: draft.insurer, category: draft.category, authorization: draft.authorization } : item));
+      setEvents((current) => current.map((item) => item.id === editingEvent.id ? { ...item, patientId, calendar:draft.calendar, responsible:draft.responsible,location:draft.location,note:draft.note,videoUrl:draft.videoUrl,eventType:draft.eventType,tone:draft.tone,date:draft.date,startMinutes:draft.startMinutes,durationSlots:draft.durationSlots,status:draft.status, title: draft.title.trim() || item.title, priority: draft.priority, reminder: draft.reminder, repeat: draft.repeat, service: draft.service.trim() || item.service, client: draft.client.trim() || item.client, person: draft.client.trim() || item.person, coverageKind: draft.coverageKind, insurer: draft.insurer, category: draft.category, authorization: draft.authorization } : item));
       announceAppAction("Atividade atualizada com sucesso.");
     } else if (creatingEvent && draft.title.trim()) {
       const roundedStart = Math.floor(currentMinutes / 15) * 15;
-      setEvents((current) => [...current, { patientId, status:draft.status, date: draft.date, id: Date.now(), column: new Date(draft.date+"T12:00:00").getDay()+1, startMinutes: draft.startMinutes, durationSlots: draft.durationSlots, daySpan: 1, tone: draft.tone, location:draft.location,note:draft.note,videoUrl:draft.videoUrl,eventType:draft.eventType,title: draft.title.trim(), person: draft.client.trim() || "Novo cliente", initials: (draft.client.trim() || "NC").split(" ").map((part) => part[0]).join("").slice(0,2), client: draft.client.trim() || "Novo cliente", responsible: draft.responsible.trim() || "Sem responsável", priority: draft.priority, reminder: draft.reminder, repeat: draft.repeat, service: draft.service.trim() || "Serviço não informado", coverageKind: draft.coverageKind, insurer: draft.insurer, category: draft.category, authorization: draft.authorization }]);
+      setEvents((current) => [...current, { patientId, calendar:draft.calendar, status:draft.status, date: draft.date, id: Date.now(), column: new Date(draft.date+"T12:00:00").getDay()+1, startMinutes: draft.startMinutes, durationSlots: draft.durationSlots, daySpan: 1, tone: draft.tone, location:draft.location,note:draft.note,videoUrl:draft.videoUrl,eventType:draft.eventType,title: draft.title.trim(), person: draft.client.trim() || "Novo cliente", initials: (draft.client.trim() || "NC").split(" ").map((part) => part[0]).join("").slice(0,2), client: draft.client.trim() || "Novo cliente", responsible: draft.responsible.trim() || "Sem responsável", priority: draft.priority, reminder: draft.reminder, repeat: draft.repeat, service: draft.service.trim() || "Serviço não informado", coverageKind: draft.coverageKind, insurer: draft.insurer, category: draft.category, authorization: draft.authorization }]);
       announceAppAction("Atividade salva com sucesso.");
     }
     closeEventModal();
@@ -1081,7 +1097,7 @@ export function AgendaPreview({ onOpenClinical }: { onOpenClinical?: (event: { i
 
         <div className="lab-other-calendar-wrap">
           <button type="button" className="lab-other-calendars" aria-expanded={otherCalendarsOpen} onClick={() => setOtherCalendarsOpen((current) => !current)}><CalendarDays size={17} /><span>Outros calendários</span><ChevronDown size={16} className={otherCalendarsOpen ? "open" : ""} /></button>
-          {otherCalendarsOpen ? <div className="lab-other-calendar-list"><label><input type="checkbox" defaultChecked /> Pessoal</label><label><input type="checkbox" /> Equipe comercial</label></div> : null}
+          {otherCalendarsOpen ? <div className="lab-other-calendar-list">{(["Pessoal", "Equipe comercial"] as const).map(calendar => <label key={calendar}><input type="checkbox" checked={calendars[calendar]} onChange={event => setCalendars(current => ({ ...current, [calendar]: event.target.checked }))} /> {calendar}</label>)}</div> : null}
         </div>
       </aside>
 
@@ -1107,7 +1123,7 @@ export function AgendaPreview({ onOpenClinical }: { onOpenClinical?: (event: { i
               {Array.from({ length: miniLeadingDays }, (_, index) => <i key={`month-blank-${index}`} />)}
               {miniDays.map((day) => {
                 const date = new Date(miniDate.getFullYear(), miniDate.getMonth(), day).toLocaleDateString("en-CA");
-                const eventCount = (monthEventCounts[day] ?? 0) + datedWork.filter(item => item.due === date).length;
+                const eventCount = filteredEvents.filter(event => occursOnAgendaDate(event, date)).length + datedWork.filter(item => item.due === date).length;
                 return (
                   <button key={day} type="button" className={day === selectedDay ? "active" : ""} onClick={() => { selectDay(day); setView("day"); }} aria-label={`${day}, ${eventCount} ${eventCount === 1 ? "atividade" : "atividades"}`}>
                     <span>{day}</span>
@@ -1136,14 +1152,14 @@ export function AgendaPreview({ onOpenClinical }: { onOpenClinical?: (event: { i
                 {visibleDays.map((item, index) => <i key={`column-line-${item.year}-${item.month}-${item.date}`} className="lab-agenda-column-line" style={{ gridColumn: index + 2, gridRow: "1 / -1" }} />)}
                 {todayColumn >= 0 ? <div className="lab-agenda-today-column" style={{ gridColumn: todayColumn + 2, gridRow: "1 / -1" }} /> : null}
                 {todayColumn >= 0 ? <div className="lab-agenda-now-line" style={{ top: currentTop }}><span>{currentLabel}</span><i /></div> : null}
-                {visibleEvents.map((event) => {
-                  const status = displayedAgendaStatus(event);
+                {visibleEvents.map(({event, column, date, projected}) => {
+                  const status = projected ? (event.status === "confirmed" ? "confirmed" : "pending") : displayedAgendaStatus(event);
                   const isComplete = status === "completed";
-                  const canChangeOutcome = event.status !== "completed" && event.status !== "canceled";
-                  const eventColumn = view === "day" ? 2 : event.column;
+                  const canChangeOutcome = !projected && event.status !== "completed" && event.status !== "canceled";
+                  const eventColumn = column;
                   const eventTime = `${agendaTime(event.startMinutes)} – ${agendaTime(event.startMinutes + event.durationSlots * 15)}`;
                   return (
-                    <article key={event.id} className={`tone-${event.tone} ${event.durationSlots < 5 ? "is-compact" : ""} ${isComplete ? "is-complete" : ""}`} style={{ gridColumn: `${eventColumn} / span ${view === "day" ? 1 : event.daySpan}`, gridRow: `${Math.floor(event.startMinutes / 15) + 1} / span ${event.durationSlots}` }} onDoubleClick={() => setEditingEvent(event)}>
+                    <article key={`${event.id}:${date}`} className={`tone-${event.tone} ${event.durationSlots < 5 ? "is-compact" : ""} ${isComplete ? "is-complete" : ""}`} style={{ gridColumn: `${eventColumn} / span ${view === "day" ? 1 : event.daySpan}`, gridRow: `${Math.floor(event.startMinutes / 15) + 1} / span ${event.durationSlots}` }} onDoubleClick={() => setEditingEvent(event)}>
                       <button
                         type="button"
                         className="lab-agenda-event-check"
@@ -1163,7 +1179,7 @@ export function AgendaPreview({ onOpenClinical }: { onOpenClinical?: (event: { i
                       <span><Clock3 size={12} /> {eventTime}</span>
                       <small className="agenda-event-kind">{event.title}</small>
                       <em className={`agenda-status-badge status-${status === "completed" ? "confirmed" : status}`}>{agendaStatusLabels[status]}</em>
-                      {onOpenClinical ? <button type="button" className="agenda-clinical-open" aria-label={`Abrir atendimento de ${event.client}`} title="Abrir atendimento" onClick={(pointerEvent) => { pointerEvent.stopPropagation(); onOpenClinical({ id: String(event.id), patientName: event.client, patientId: event.patientId, service: event.service, coverage: { kind: event.coverageKind ?? "Particular", insurer: event.insurer ?? "", category: event.category ?? "", authorization: event.authorization ?? "" } }); }}><HeartPulse size={16} /></button> : null}
+                      {onOpenClinical && !projected ? <button type="button" className="agenda-clinical-open" aria-label={`Abrir atendimento de ${event.client}`} title="Abrir atendimento" onClick={(pointerEvent) => { pointerEvent.stopPropagation(); onOpenClinical({ id: String(event.id), patientName: event.client, patientId: event.patientId, service: event.service, coverage: { kind: event.coverageKind ?? "Particular", insurer: event.insurer ?? "", category: event.category ?? "", authorization: event.authorization ?? "" } }); }}><HeartPulse size={16} /></button> : null}
                       <div className="lab-agenda-event-tooltip">
                         <strong>{event.title}</strong>
                         <span>Horário: {eventTime}</span>
@@ -1172,10 +1188,12 @@ export function AgendaPreview({ onOpenClinical }: { onOpenClinical?: (event: { i
                         <span>Responsável: {event.responsible}</span>
                         <span>Prioridade: {event.priority}</span>
                         <span>Lembrete: {event.reminder}</span>
+                        <span>Calendário: {event.calendar ?? "Pessoal"}</span>
                         <span>Repetição: {event.repeat}</span>
+                        {projected && <span>Ocorrência da série · duplo clique para editar a série</span>}
                       </div>
-                      <button type="button" className="lab-agenda-resize" aria-label={`Ajustar duração de ${event.title}`} onClick={(pointerEvent) => pointerEvent.stopPropagation()} onPointerDown={(pointerEvent) => { pointerEvent.preventDefault(); pointerEvent.stopPropagation(); beginResize(event.id, event.durationSlots, pointerEvent.clientY); }} />
-                      {view === "week" ? <button type="button" className="lab-agenda-resize-day" aria-label={`Estender ${event.title} para outro dia`} onClick={(pointerEvent) => pointerEvent.stopPropagation()} onPointerDown={(pointerEvent) => { pointerEvent.preventDefault(); pointerEvent.stopPropagation(); const grid = pointerEvent.currentTarget.closest(".lab-agenda-time-grid"); if (grid) beginDayResize(event.id, event.daySpan, pointerEvent.clientX, grid.getBoundingClientRect().width, event.column); }} /> : null}
+                      {!projected && <button type="button" className="lab-agenda-resize" aria-label={`Ajustar duração de ${event.title}`} onClick={(pointerEvent) => pointerEvent.stopPropagation()} onPointerDown={(pointerEvent) => { pointerEvent.preventDefault(); pointerEvent.stopPropagation(); beginResize(event.id, event.durationSlots, pointerEvent.clientY); }} />}
+                      {view === "week" && !projected ? <button type="button" className="lab-agenda-resize-day" aria-label={`Estender ${event.title} para outro dia`} onClick={(pointerEvent) => pointerEvent.stopPropagation()} onPointerDown={(pointerEvent) => { pointerEvent.preventDefault(); pointerEvent.stopPropagation(); const grid = pointerEvent.currentTarget.closest(".lab-agenda-time-grid"); if (grid) beginDayResize(event.id, event.daySpan, pointerEvent.clientX, grid.getBoundingClientRect().width, column); }} /> : null}
                     </article>
                   );
                 })}
@@ -1218,7 +1236,7 @@ export function AgendaPreview({ onOpenClinical }: { onOpenClinical?: (event: { i
       ) : null}
       {editingEvent || creatingEvent ? (
         <div className="lab-agenda-modal" role="dialog" aria-modal="true" aria-label={editingEvent ? "Editar atividade" : "Adicionar à agenda"} onClick={closeEventModal}>
-          <div onClick={(event) => event.stopPropagation()}><EventCardPreview heading={editingEvent ? "Editar atividade" : "Adicionar à agenda"} initialResponsible={editingEvent?.responsible} initialLocation={editingEvent?.location} initialNote={editingEvent?.note} initialTone={editingEvent?.tone === "rose" ? "peach" : editingEvent?.tone} initialVideoUrl={editingEvent?.videoUrl} initialEventType={editingEvent?.eventType} initialDate={editingEvent ? agendaRecordDate(editingEvent) : selectedDate.toLocaleDateString("en-CA")} initialStart={editingEvent?agendaTime(editingEvent.startMinutes):undefined} initialEnd={editingEvent?agendaTime(editingEvent.startMinutes+editingEvent.durationSlots*15):undefined} initialStatus={editingEvent?.status} initialTitle={editingEvent?.title ?? ""} initialPriority={editingEvent?.priority} initialReminder={editingEvent?.reminder} initialRepeat={editingEvent?.repeat} initialService={editingEvent?.service} initialClient={editingEvent?.client} initialCoverageKind={editingEvent?.coverageKind} initialInsurer={editingEvent?.insurer} initialCategory={editingEvent?.category} initialAuthorization={editingEvent?.authorization} onClose={closeEventModal} onCancel={closeEventModal} onSave={saveEvent} onReview={editingEvent && !["completed", "canceled"].includes(editingEvent.status ?? "") ? () => { const event = editingEvent; closeEventModal(); openAttendanceReview(event); } : undefined} onDelete={editingEvent && editingEvent.status !== "completed" ? () => { setEvents((current) => current.filter((item) => item.id !== editingEvent.id)); announceAppAction("Atividade excluída com sucesso."); closeEventModal(); } : undefined} /></div>
+          <div onClick={(event) => event.stopPropagation()}><EventCardPreview heading={editingEvent ? "Editar atividade" : "Adicionar à agenda"} initialResponsible={editingEvent?.responsible} initialLocation={editingEvent?.location} initialNote={editingEvent?.note} initialTone={editingEvent?.tone === "rose" ? "peach" : editingEvent?.tone} initialVideoUrl={editingEvent?.videoUrl} initialEventType={editingEvent?.eventType} initialDate={editingEvent ? agendaRecordDate(editingEvent) : selectedDate.toLocaleDateString("en-CA")} initialStart={editingEvent?agendaTime(editingEvent.startMinutes):undefined} initialEnd={editingEvent?agendaTime(editingEvent.startMinutes+editingEvent.durationSlots*15):undefined} initialStatus={editingEvent?.status} initialTitle={editingEvent?.title ?? ""} initialPriority={editingEvent?.priority} initialReminder={editingEvent?.reminder} initialRepeat={editingEvent?.repeat} initialCalendar={editingEvent?.calendar} initialService={editingEvent?.service} initialClient={editingEvent?.client} initialCoverageKind={editingEvent?.coverageKind} initialInsurer={editingEvent?.insurer} initialCategory={editingEvent?.category} initialAuthorization={editingEvent?.authorization} onClose={closeEventModal} onCancel={closeEventModal} onSave={saveEvent} onReview={editingEvent && !["completed", "canceled"].includes(editingEvent.status ?? "") ? () => { const event = editingEvent; closeEventModal(); openAttendanceReview(event); } : undefined} onDelete={editingEvent && editingEvent.status !== "completed" ? () => { setEvents((current) => current.filter((item) => item.id !== editingEvent.id)); announceAppAction("Atividade excluída com sucesso."); closeEventModal(); } : undefined} /></div>
         </div>
       ) : null}
     </section>
