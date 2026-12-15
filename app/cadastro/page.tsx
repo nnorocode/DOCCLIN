@@ -1,7 +1,9 @@
-import AuthExperience from "../components/AuthExperience";
+import AccessLab from "../laboratorio/acesso/AccessLab";
+import "../inicio/module-design-system.css";
+import "../laboratorio/acesso/acesso.css";
 
 export const metadata = { title: "Criar conta" };
 
-export default function Cadastro() {
-  return <AuthExperience mode="signup" />;
+export default function Page() {
+  return <AccessLab screen="cadastro" />;
 }

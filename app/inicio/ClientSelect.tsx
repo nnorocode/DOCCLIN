@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
 import { Check, ChevronDown } from "lucide-react";
-export function ClientSelect({ label, value, onChange, options, showDot = false, compact = false, hideLabel = false }: {
+export function ClientSelect({ label, value, onChange, options, showDot = false, compact = false, hideLabel = false, labelTrigger = false }: {
   label: string;
   value: string;
   onChange: (value: string) => void;
@@ -9,16 +9,21 @@ export function ClientSelect({ label, value, onChange, options, showDot = false,
   showDot?: boolean;
   compact?: boolean;
   hideLabel?: boolean;
+  labelTrigger?: boolean;
 }) {
   const [open, setOpen] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
+  const triggerRef = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
     const close = (event: PointerEvent) => {
       if (rootRef.current && !rootRef.current.contains(event.target as Node)) setOpen(false);
     };
     const closeOnEscape = (event: KeyboardEvent) => {
-      if (event.key === "Escape") setOpen(false);
+      if (event.key === "Escape") {
+        if (labelTrigger && open && rootRef.current?.contains(document.activeElement)) triggerRef.current?.focus();
+        setOpen(false);
+      }
     };
     document.addEventListener("pointerdown", close);
     document.addEventListener("keydown", closeOnEscape);
@@ -26,7 +31,7 @@ export function ClientSelect({ label, value, onChange, options, showDot = false,
       document.removeEventListener("pointerdown", close);
       document.removeEventListener("keydown", closeOnEscape);
     };
-  }, []);
+  }, [labelTrigger, open]);
 
   const statusDotClass = (option: string) => {
     const normalized = option.toLocaleLowerCase("pt-BR");
@@ -42,7 +47,7 @@ export function ClientSelect({ label, value, onChange, options, showDot = false,
     <div className={compact ? "client-select compact" : "client-select"} ref={rootRef}>
       {hideLabel ? null : <label>{label}</label>}
       <div className="lab-select">
-        <button type="button" className="lab-select-trigger" aria-haspopup="listbox" aria-expanded={open} onClick={() => setOpen((current) => !current)}>
+        <button ref={triggerRef} type="button" className="lab-select-trigger" aria-label={labelTrigger ? `${label}: ${value}` : undefined} aria-haspopup="listbox" aria-expanded={open} onClick={() => setOpen((current) => !current)}>
           {showDot ? <i className={`client-select-dot ${dotClass}`} /> : null}
           <span>{value}</span>
           <ChevronDown size={16} className={open ? "open" : ""} />
@@ -50,7 +55,11 @@ export function ClientSelect({ label, value, onChange, options, showDot = false,
         {open ? (
           <div className="lab-select-menu" role="listbox" aria-label={label} onWheel={(event) => event.stopPropagation()} onTouchMove={(event) => event.stopPropagation()}>
             {options.map((option) => (
-              <button type="button" role="option" aria-selected={value === option} key={option} onClick={() => { onChange(option); setOpen(false); }}>
+              <button type="button" role="option" aria-selected={value === option} key={option} onClick={() => {
+                onChange(option);
+                setOpen(false);
+                if (labelTrigger) triggerRef.current?.focus();
+              }}>
                 {showDot ? <i className={`client-select-dot ${statusDotClass(option)}`} /> : null}
                 <span>{option}</span>
                 {value === option ? <Check size={15} /> : null}

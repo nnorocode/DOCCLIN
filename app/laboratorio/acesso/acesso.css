@@ -1,0 +1,865 @@
+.gest-redesign.access-lab {
+  --access-muted: #56697d;
+  --access-link: #315c89;
+  --access-line: #dbe5ef;
+  --access-field: #f5f8fb;
+  --access-accent: #315e8b;
+  --access-control-height: 48px;
+  --access-body-size: 16px;
+  --access-label-size: 15px;
+  zoom: 1;
+  min-height: 100svh;
+  padding: clamp(16px, 3vw, 40px);
+  display: grid;
+  place-items: start center;
+  background: radial-gradient(ellipse at 14% 8%, #e9f2fb 0%, transparent 48%), #f7f8fa;
+  color: var(--module-title-color);
+  font-family: var(--font-geist-sans), Arial, sans-serif;
+}
+
+.access-lab-frame {
+  --access-form-space: calc(2 * var(--module-section-space));
+  width: min(1180px, 100%);
+  min-width: 0;
+}
+
+.access-lab-topbar {
+  display: grid;
+  grid-template-columns: 1fr max-content 1fr;
+  align-items: center;
+  gap: var(--module-content-space);
+  margin-bottom: var(--module-content-space);
+  font-size: 14px;
+  color: var(--access-muted);
+}
+
+.access-lab-topbar > :is(.access-lab-back, .access-lab-preview-label) {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--module-heading-action-height);
+  gap: 7px;
+}
+
+.access-lab-preview-label {
+  justify-self: end;
+}
+
+.access-lab-navigation {
+  display: flex;
+  max-width: 100%;
+  gap: 4px;
+  padding: 4px;
+  border: 1px solid var(--access-line);
+  border-radius: 999px;
+  background: #fff;
+  overflow-x: auto;
+}
+
+.access-lab-navigation a {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--module-heading-action-height);
+  padding: 0 13px;
+  border-radius: 999px;
+  color: var(--access-link);
+  text-decoration: none;
+  white-space: nowrap;
+  font-weight: 550;
+}
+
+.access-lab-navigation a[aria-current="page"] {
+  background: #e0edfb;
+  color: #234b75;
+}
+
+.access-lab :is(.access-lab-back, .access-lab-footer a, .access-lab-forgot) {
+  color: var(--access-link);
+  text-decoration: none;
+  font-weight: 600;
+}
+
+.access-lab a:not(.access-lab-primary):hover,
+.access-lab-text-button:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.access-lab-card {
+  display: grid;
+  grid-template-columns: minmax(0, 45fr) minmax(0, 55fr);
+  min-height: 890px;
+  padding: var(--module-content-space);
+  border: 1px solid var(--access-line);
+  border-radius: 30px;
+  background: #fff;
+  box-shadow: 0 24px 65px -34px #6886a56b;
+}
+
+.access-lab-visual {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border-radius: 22px;
+  background: linear-gradient(165deg, #e8effc 0%, #dfedfa 70%);
+}
+
+.access-lab-visual-copy {
+  padding: clamp(22px, 3vw, 36px) clamp(20px, 4vw, 42px) 0;
+}
+
+.access-lab :is(h1, .access-lab-visual h2) {
+  margin: 0;
+  font-size: var(--module-title-font-size);
+  font-weight: var(--module-title-font-weight);
+  line-height: 1.18;
+  letter-spacing: -.035em;
+  color: var(--module-title-color);
+}
+
+.access-lab-visual img {
+  display: block;
+  width: 100%;
+  height: auto;
+  margin-top: calc(3 * var(--module-content-space));
+  mix-blend-mode: multiply;
+  mask-image: linear-gradient(transparent, #000 13%, #000 91%, transparent);
+}
+
+.access-lab-panel {
+  min-width: 0;
+  display: flex;
+  justify-content: center;
+  align-items: flex-start;
+  padding: clamp(24px, 4vw, 48px) clamp(22px, 4vw, 48px);
+}
+
+.access-lab-panel-inner {
+  width: min(100%, 528px);
+}
+
+.access-lab-form + .access-lab-recovery-back {
+  margin-top: var(--module-section-space);
+}
+
+.access-lab-logo {
+  width: min(210px, 75%);
+  height: auto;
+  display: block;
+  margin: 0 auto calc(2 * var(--module-section-space));
+}
+
+.access-lab :is(.access-lab-panel, .access-lab-signup-card) h1 {
+  font-size: clamp(calc(var(--module-title-font-size) - 2px), 3vw, 36px);
+  overflow-wrap: anywhere;
+}
+
+.access-lab :is(.access-lab-heading, .access-lab-result) {
+  display: grid;
+  gap: 8px;
+}
+
+.access-lab :is(.access-lab-heading p, .access-lab-visual p, .access-lab-result p, .access-lab-footer) {
+  color: var(--access-muted);
+  font-size: var(--access-body-size);
+  line-height: 1.5;
+}
+
+.access-lab :is(.access-lab-heading p, .access-lab-result p) {
+  margin: 0;
+}
+
+.access-lab-form {
+  display: grid;
+  gap: var(--access-form-space);
+  margin-top: var(--access-form-space);
+}
+
+.access-lab-form[hidden] {
+  display: none;
+}
+
+.access-lab-field {
+  display: grid;
+  align-content: start;
+  gap: 6px;
+  min-width: 0;
+  color: #344b63;
+  font-size: var(--access-label-size);
+  font-weight: 600;
+}
+
+.access-lab-field input {
+  width: 100%;
+  min-width: 0;
+  height: var(--access-control-height);
+  border: 1px solid var(--access-line);
+  border-radius: 12px;
+  background: var(--access-field);
+  color: #263e58;
+  font-size: var(--access-body-size);
+  font-weight: 450;
+  padding-inline: 14px;
+}
+
+.access-lab-field input::placeholder {
+  color: #63758a;
+}
+
+.access-lab-password {
+  position: relative;
+}
+
+.access-lab-password input {
+  padding-right: 52px;
+}
+
+.access-lab-password button {
+  position: absolute;
+  inset: 2px 2px 2px auto;
+  width: 44px;
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--access-link);
+}
+
+.access-lab-password button:hover {
+  background: #e5edf6;
+}
+
+.access-lab :focus-visible {
+  outline: 2px solid #4a7ba9;
+  outline-offset: 2px;
+}
+
+.access-lab-forgot {
+  justify-self: end;
+  padding-block: 3px;
+  font-size: 15px;
+}
+
+.access-lab-primary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: var(--access-control-height);
+  border: 1px solid transparent;
+  border-radius: 999px;
+  padding: 6px 16px;
+  color: #fff;
+  background: var(--access-accent);
+  font-size: var(--access-body-size);
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.access-lab-primary:hover {
+  background: #274e77;
+}
+
+.access-lab-footer {
+  margin: calc(2 * var(--module-section-space)) 0 0;
+  border-top: 1px solid var(--access-line);
+  padding-top: var(--module-content-space);
+}
+
+.access-lab-note {
+  margin: var(--module-content-space) 0 0;
+  color: var(--access-muted);
+  font-size: 12px;
+  text-align: center;
+}
+
+.access-lab-result-icon {
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: #ebf2fa;
+  color: var(--access-link);
+}
+
+.access-lab-field-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--module-content-space);
+}
+
+.access-lab-signup {
+  width: 100%;
+  margin: calc(2 * var(--module-section-space)) auto 0;
+}
+
+.access-lab-signup-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 30fr) minmax(0, 70fr);
+  grid-template-areas: "art form";
+  gap: var(--module-section-space);
+  padding: var(--module-content-space);
+  border: 1px solid var(--access-line);
+  border-radius: 30px;
+  background: #fff;
+  box-shadow: 0 24px 65px -34px #6886a56b;
+}
+
+.access-lab-signup-layout[data-clinic="true"] {
+  grid-template-columns: minmax(0, 70fr) minmax(0, 30fr);
+  grid-template-areas: "form art";
+}
+
+.access-lab-signup-visual {
+  grid-area: art;
+  justify-content: center;
+}
+
+.access-lab-signup-visual .access-lab-visual-copy {
+  padding: calc(2 * var(--module-section-space)) calc(2 * var(--module-section-space)) 0;
+}
+
+.access-lab-signup-visual img {
+  margin-top: calc(2 * var(--module-section-space));
+}
+
+.access-lab-signup-card {
+  grid-area: form;
+  min-width: 0;
+  padding: clamp(18px, 4vw, 40px);
+}
+
+.access-lab-signup-brand {
+  --access-back-space: calc(2 * var(--module-heading-action-height) + 4px);
+  display: grid;
+  grid-template-columns: minmax(var(--access-back-space), 1fr) minmax(0, 210px) minmax(var(--access-back-space), 1fr);
+  align-items: center;
+  min-height: 70px;
+  margin-bottom: var(--access-form-space);
+}
+
+.access-lab-signup-brand .access-lab-logo {
+  grid-column: 2;
+  grid-row: 1;
+  width: 100%;
+  margin: 0;
+}
+
+.access-lab-signup-brand .access-lab-signup-back {
+  grid-column: 1;
+  grid-row: 1;
+  justify-self: start;
+}
+
+.access-lab-signup-header {
+  text-align: center;
+}
+
+.access-lab-signup-login {
+  margin: 0;
+  color: var(--access-muted);
+  font-size: 14px;
+}
+
+.access-lab-signup-login a {
+  color: var(--access-link);
+  font-size: var(--access-body-size);
+  font-weight: 700;
+  text-decoration: underline;
+  text-underline-offset: 0.18em;
+}
+
+.access-lab-flow-back {
+  margin-bottom: var(--module-section-space);
+}
+
+.access-lab-signup-form .access-lab-error {
+  grid-column: 1 / -1;
+}
+
+.access-lab-signup-actions {
+  display: flex;
+  justify-content: center;
+}
+
+.access-lab-signup-actions .access-lab-primary {
+  min-width: min(100%, 210px);
+}
+
+.access-lab-signup-card > .access-lab-providers {
+  max-width: 528px;
+  margin-inline: auto;
+}
+
+.access-lab-field-grid > .client-select {
+  display: grid;
+  align-content: start;
+  gap: 6px;
+  min-width: 0;
+}
+
+.access-lab-field-grid > .client-select > label {
+  padding: 0;
+  color: #344b63;
+  font-size: var(--access-label-size);
+  font-weight: 600;
+  letter-spacing: normal;
+  text-transform: none;
+}
+
+.access-lab-field-grid .lab-select-trigger {
+  min-height: var(--access-control-height);
+  border-color: var(--access-line);
+  color: #344b63;
+  font-weight: 500;
+}
+
+.access-lab-field-grid .lab-select-menu {
+  border-color: var(--access-line);
+}
+
+.access-lab-field-grid .lab-select-menu button {
+  color: #344b63;
+}
+
+.access-lab-priorities {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.access-lab-priorities legend {
+  padding: 0;
+  margin-bottom: 6px;
+  color: #344b63;
+  font-size: 20px;
+  font-weight: 600;
+}
+
+.access-lab-clinic-priorities legend {
+  margin-bottom: var(--module-content-space);
+  font-size: var(--access-label-size);
+}
+
+@media (min-width: 461px) {
+  .access-lab-clinic-form {
+    row-gap: calc(var(--access-form-space) + var(--module-section-space));
+  }
+
+  .access-lab-clinic-form .access-lab-clinic-priorities > div {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .access-lab-clinic-form .access-lab-clinic-priorities label {
+    min-height: calc(var(--access-control-height) + var(--module-section-space));
+  }
+}
+
+.access-lab-priorities > div {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--module-content-space);
+}
+
+.access-lab-step-actions {
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--module-content-space);
+}
+
+.access-lab-step-actions.access-lab-end-actions {
+  justify-content: flex-end;
+}
+
+.access-lab-priorities label {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: var(--access-control-height);
+  padding: 8px 12px;
+  border: 1px solid var(--access-line);
+  border-radius: 12px;
+  background: var(--access-field);
+  color: #344b63;
+  font-size: 17px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.access-lab-priorities label:has(:checked) {
+  border-color: #adc7e2;
+  background: #e0edfb;
+  color: #234b75;
+}
+
+.access-lab-priorities input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  clip-path: inset(50%);
+}
+
+.access-lab-priorities label:has(:focus-visible) {
+  outline: 2px solid var(--access-link);
+  outline-offset: 2px;
+}
+
+.access-lab-priorities svg {
+  flex: none;
+  color: var(--access-link);
+}
+
+.access-lab-priority-check {
+  margin-inline-start: auto;
+  visibility: hidden;
+}
+
+.access-lab-priorities label:has(:checked) .access-lab-priority-check {
+  visibility: visible;
+}
+
+.access-lab-clinic-profile {
+  border: 1px solid var(--access-line);
+  border-radius: 12px;
+  background: var(--access-field);
+}
+
+.access-lab-clinic-profile summary {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  min-height: var(--access-control-height);
+  padding: 8px var(--module-content-space);
+  color: var(--access-link);
+  font-weight: 600;
+  cursor: pointer;
+  list-style: none;
+}
+
+.access-lab-clinic-profile summary::-webkit-details-marker {
+  display: none;
+}
+
+.access-lab-clinic-profile summary small {
+  margin-inline-start: 6px;
+  color: var(--access-muted);
+  font-size: 14px;
+  font-weight: 450;
+}
+
+.access-lab-clinic-profile[open] summary svg {
+  transform: rotate(180deg);
+}
+
+.access-lab-clinic-profile > div {
+  padding: 0 var(--module-content-space) var(--module-content-space);
+}
+
+.access-lab-clinic-profile input {
+  background: #fff;
+}
+
+.access-lab-recovery-method {
+  margin-top: calc(2 * var(--module-section-space));
+  color: var(--access-link);
+  font-size: 15px;
+}
+
+.access-lab-recovery-method summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+
+.access-lab-recovery-method p {
+  margin: 8px 0 0;
+  color: var(--access-muted);
+  line-height: 1.5;
+}
+
+.access-lab-text-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  min-height: var(--module-heading-action-height);
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--access-link);
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.access-lab-result {
+  justify-items: start;
+}
+
+.access-lab-result-icon {
+  width: 46px;
+  height: 46px;
+  margin-bottom: 4px;
+}
+
+.access-lab-result .access-lab-primary {
+  margin-top: var(--module-content-space);
+}
+
+.access-lab-result .access-lab-signup-actions {
+  width: 100%;
+}
+
+.access-lab-result .access-lab-signup-actions .access-lab-primary {
+  margin-top: 0;
+}
+
+.access-lab-error {
+  margin: 0;
+  color: #a52f3e;
+  font-size: 14px;
+}
+
+.access-lab-providers {
+  margin-top: calc(2 * var(--module-section-space));
+}
+
+.access-lab-providers p {
+  display: flex;
+  align-items: center;
+  gap: var(--module-content-space);
+  color: var(--access-muted);
+  font-size: 14px;
+  margin: 0 0 var(--module-content-space);
+}
+
+.access-lab-providers p::before,
+.access-lab-providers p::after {
+  content: "";
+  flex: 1;
+  height: 1px;
+  background: var(--access-line);
+}
+
+.access-lab-providers > div {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.access-lab-providers button {
+  min-height: 54px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 6px;
+  border: 1px solid var(--access-line);
+  border-radius: 12px;
+  background: #fff;
+  color: #263e58;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.access-lab-providers button small {
+  display: block;
+  margin-top: 2px;
+  color: var(--access-muted);
+  font-size: 10px;
+}
+
+.access-lab-providers svg {
+  width: 25px;
+  height: 25px;
+  flex: none;
+}
+
+.access-lab-providers button:hover {
+  background: var(--access-field);
+  border-color: #adc7e2;
+}
+
+.access-lab-provider-profile {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding: var(--module-content-space);
+  border: 1px solid var(--access-line);
+  border-radius: 12px;
+  background: var(--access-field);
+  color: #344b63;
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+
+.access-lab-password-guide {
+  display: grid;
+  gap: 5px;
+  color: var(--access-muted);
+  font-size: 13px;
+  font-weight: 450;
+}
+
+.access-lab-signup .access-lab-password-guide {
+  gap: 8px;
+  padding: var(--module-content-space);
+  border: 1px solid var(--access-line);
+  border-radius: 12px;
+  background: var(--access-field);
+}
+
+.access-lab-signup .access-lab-password-guide li {
+  padding: 3px 7px;
+  border: 1px solid var(--access-line);
+  border-radius: 999px;
+  background: #fff;
+}
+
+.access-lab-signup .access-lab-password-guide li[data-met="true"] {
+  border-color: #cce3d8;
+  background: #edf7f2;
+}
+
+.access-lab-password-level {
+  display: flex;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.access-lab-strength {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 4px;
+}
+
+.access-lab-strength span {
+  height: 4px;
+  border-radius: 9px;
+  background: #dce6ef;
+}
+
+.access-lab-strength[data-level="1"] span:first-child { background: #ad4855; }
+.access-lab-strength[data-level="2"] span:not(:last-child) { background: #a16a23; }
+.access-lab-strength[data-level="3"] span { background: #3c8467; }
+
+.access-lab-password-guide ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.access-lab-password-guide li {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+}
+
+.access-lab-password-guide li[data-met="true"] {
+  color: #2d684f;
+}
+
+.access-lab-unmet {
+  visibility: hidden;
+}
+
+.access-lab-sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+@media (max-width: 930px) {
+  .access-lab-signup {
+    max-width: 840px;
+  }
+
+  .access-lab-signup-layout,
+  .access-lab-signup-layout[data-clinic="true"] {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas: "form";
+    padding: 0;
+  }
+
+  .access-lab-signup-visual {
+    display: none;
+  }
+
+  .access-lab-topbar {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .access-lab-providers button {
+    flex-direction: column;
+    gap: 4px;
+    padding-block: 8px;
+    font-size: 13px;
+  }
+
+  .access-lab-navigation {
+    grid-row: 2;
+    grid-column: 1 / -1;
+    justify-self: start;
+  }
+}
+
+@media (max-width: 760px) {
+  .access-lab-priorities > div {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .gest-redesign.access-lab {
+    align-items: start;
+  }
+
+  .access-lab-card {
+    grid-template-columns: minmax(0, 1fr);
+    min-height: auto;
+  }
+
+  .access-lab-visual {
+    display: none;
+  }
+
+  .access-lab-panel {
+    padding: 20px clamp(6px, 3vw, 16px);
+  }
+}
+
+@media (max-width: 460px) {
+  .access-lab-field-grid,
+  .access-lab-priorities > div {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .access-lab-step-actions .access-lab-primary {
+    width: 100%;
+  }
+
+  .access-lab-signup-form > .access-lab-field-grid {
+    row-gap: var(--access-form-space);
+  }
+}
+
+.access-lab-remember {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  color: var(--access-muted);
+  font-size: 14px;
+}
+.access-lab .access-lab-remember input {
+  width: 16px;
+  height: 16px;
+  flex: none;
+  padding: 0;
+  accent-color: var(--access-accent);
+}
