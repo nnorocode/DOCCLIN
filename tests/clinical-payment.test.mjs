@@ -14,6 +14,15 @@ const draft=()=>({...payment.emptyClinicalPayment(date),receiptMode:'single',fee
 const encounter=()=>({id:'encounter-1',date,service:'Serviço',amount:1000,paymentMethod:'Crédito',cardBrand:'Visa',installments:10,payment:payment.paymentSnapshot(draft(),lines,100000,terms)});
 const record=item=>({patientId:'fixture-patient',patientName:'Paciente de teste',encounters:item?[item]:[],draft:{service:'Apenas rascunho'}});
 
+test('rascunhos de consulta devem indicar de 1 a 12 parcelas antes da finalização',()=>{
+  const snapshot=encounter().payment;
+  assert.equal(payment.paymentValidation(snapshot,1),null);
+  assert.equal(payment.paymentValidation(snapshot,12),null);
+  for (const count of [0, 2.5, 13, 24, NaN]) {
+    assert.match(payment.paymentValidation(snapshot,count),/Selecione de 1 a 12 parcelas/);
+  }
+});
+
 test('paciente em 10x e clínica à vista gera uma conta a receber e uma comissão a pagar',()=>{
   const transactions=payment.clinicalTransactions(record(encounter()));
   assert.equal(transactions.length,2);

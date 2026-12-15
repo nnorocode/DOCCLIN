@@ -3,7 +3,7 @@ import { CreditCard, WalletCards, UsersRound } from "lucide-react";
 import { ClientSelect } from "./ClientSelect";
 import { money } from "../../lib/operational-data";
 import { splitInstallments } from "./finance-model";
-import { commissionPreview, safePercent, type ClinicalPaymentDraft, type ClinicalPayment as PaymentSnapshot, type PaymentService, type ServiceTerms } from "../../lib/clinical-payment";
+import { commissionPreview, maxClinicalInstallments, safePercent, type ClinicalPaymentDraft, type ClinicalPayment as PaymentSnapshot, type PaymentService, type ServiceTerms } from "../../lib/clinical-payment";
 
 type Props = {
   value:ClinicalPaymentDraft; onChange:(value:ClinicalPaymentDraft)=>void;
@@ -25,7 +25,7 @@ export default function ClinicalPayment({value,onChange,method,onMethod,installm
       <div className="clinical-payment-columns">
         <section><h3><CreditCard size={16}/>Como o paciente paga</h3><div className="clinical-form-grid">
           <ClientSelect label="Forma de pagamento" value={method} options={["Pix","Crédito","Débito","Dinheiro","Boleto","Transferência","Plano"]} onChange={onMethod}/>
-          <ClientSelect label="Parcelas do paciente" value={`${installments}x`} options={Array.from({length:24},(_,index)=>`${index+1}x`)} onChange={next=>onInstallments(next.replace("x",""))}/>
+          <ClientSelect label="Parcelas do paciente" value={`${installments}x`} options={Array.from({length:maxClinicalInstallments},(_,index)=>`${index+1}x`)} onChange={next=>onInstallments(next.replace("x",""))}/>
           {isCard&&<label className="clinical-field">Bandeira do cartão<input value={brand} placeholder="Ex.: Visa, Mastercard" onChange={event=>onBrand(event.target.value)}/></label>}
         </div><p className="workflow-helper">{installments}x de aproximadamente {money(total/Math.max(1,Number(installments)||1))} · Total {money(total)}</p></section>
         <section><h3><WalletCards size={16}/>Como a clínica recebe</h3><div className="clinical-form-grid">

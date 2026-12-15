@@ -41,7 +41,12 @@ export function commissionPreview(lines: PaymentService[], totalCents: number, p
 export function paymentSnapshot(payment: ClinicalPaymentDraft, lines: PaymentService[], totalCents: number, terms: ServiceTerms): ClinicalPayment {
   return { ...payment, choices: structuredClone(payment.commissions), feePercent:safePercent(payment.feePercent), commissions:commissionPreview(lines,totalCents,payment,terms).filter(row=>row.amountCents>0) };
 }
-export function paymentValidation(payment: ClinicalPayment): string | null {
+export const maxClinicalInstallments = 12;
+
+export function paymentValidation(payment: ClinicalPayment, installments?: number): string | null {
+  if (installments !== undefined && (!Number.isInteger(installments) || installments < 1 || installments > maxClinicalInstallments)) {
+    return "Selecione de 1 a 12 parcelas do paciente na seção Pagamento.";
+  }
   if (!validIsoDate(payment.firstReceiptDate)) return "Informe a data do primeiro recebimento da clínica.";
   for (const row of payment.commissions) {
     if (!row.beneficiary) return `Informe quem receberá a comissão de ${row.service}.`;
