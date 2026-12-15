@@ -2,7 +2,7 @@
 import { CreditCard, WalletCards, UsersRound } from "lucide-react";
 import { ClientSelect } from "./ClientSelect";
 import { money } from "../../lib/operational-data";
-import { splitInstallments } from "./finance-model";
+import { allocateInstallmentAmount, splitInstallments } from "./finance-model";
 import { commissionPreview, maxClinicalInstallments, safePercent, type ClinicalPaymentDraft, type ClinicalPayment as PaymentSnapshot, type PaymentService, type ServiceTerms } from "../../lib/clinical-payment";
 
 type Props = {
@@ -12,13 +12,17 @@ type Props = {
 };
 const dateLabel=(value:string)=>value?new Date(`${value}T12:00:00`).toLocaleDateString("pt-BR"):"—";
 
+const receiptFeeCents = (total: number, percent: number) => Math.round(Math.round(total * 100) * Math.round(percent * 100) / 10_000);
+
 export default function ClinicalPayment({value,onChange,method,onMethod,installments,onInstallments,brand,onBrand,total,lines,terms}:Props) {
   const patch=(next:Partial<ClinicalPaymentDraft>)=>onChange({...value,...next});
   const count=value.receiptMode==="single"?1:Math.max(1,Number(installments)||1);
   const parts=splitInstallments("preview",Math.round(total*100),count,value.firstReceiptDate||new Date().toLocaleDateString("en-CA"));
   const commissions=commissionPreview(lines,Math.round(total*100),value,terms);
   const commissionTotal=commissions.reduce((sum,row)=>sum+row.amountCents,0)/100;
-  const fees=Math.round(total*value.feePercent)/100;
+  const feeCents = receiptFeeCents(total, value.feePercent);
+  const fees = feeCents / 100;
+  const feesByInstallment = allocateInstallmentAmount(feeCents, parts);
   const isCard=/crédito|débito/i.test(method);
   return <>
     <section className="client-record-panel clinical-payment-panel"><header><h2><WalletCards size={18}/>Pagamento e recebimento</h2></header>
@@ -36,7 +40,7 @@ export default function ClinicalPayment({value,onChange,method,onMethod,installm
         </div><p className="workflow-helper">Inclua a taxa da operação e eventual antecipação. {value.receiptMode==="single"?"Uma entrada prevista, mesmo se o paciente parcelar.":`${count} ${count===1?"entrada prevista":"entradas mensais previstas"}, conforme o parcelamento do paciente.`}</p></section>
       </div>
       <div className="clinical-payment-totals"><span>Total do paciente<strong>{money(total)}</strong></span><span>Taxas do recebimento<strong>{money(fees)}</strong></span><span>Líquido a receber<strong>{money(total-fees)}</strong></span><span>Comissões a pagar<strong>{money(commissionTotal)}</strong></span></div>
-      <details className="clinical-receipt-schedule"><summary>Ver previsão de {count} {count===1?"recebimento":"recebimentos"}</summary><div>{parts.map(part=><article key={part.id}><span>{part.number}/{part.total}</span><time>{dateLabel(part.dueDate)}</time><strong>{money((part.amountCents-Math.round(part.amountCents*value.feePercent/100))/100)}</strong></article>)}</div><p className="workflow-helper">Valores líquidos previstos. A confirmação do atendimento gera contas em aberto; a baixa é feita no Financeiro.</p></details>
+      <details className="clinical-receipt-schedule"><summary>Ver previsão de {count} {count===1?"recebimento":"recebimentos"}</summary><div>{parts.map((part,index)=><article key={part.id}><span>{part.number}/{part.total}</span><time>{dateLabel(part.dueDate)}</time><strong>{money((part.amountCents-feesByInstallment[index])/100)}</strong></article>)}</div><p className="workflow-helper">Valores líquidos previstos. A confirmação do atendimento gera contas em aberto; a baixa é feita no Financeiro.</p></details>
     </section>
     <section className="client-record-panel clinical-payment-commissions"><header><h2><UsersRound size={18}/>Comissões</h2></header><p className="workflow-helper">Cada comissão gera uma conta a pagar da clínica, separada do recebimento do paciente.</p>
       <div className="clinical-commission-list">{lines.map(line=>{
@@ -57,5 +61,6 @@ export default function ClinicalPayment({value,onChange,method,onMethod,installm
 export function ClinicalPaymentSummary({payment,total,method,installments,brand}:{payment?:PaymentSnapshot;total:number;method:string;installments:number;brand:string}) {
   if(!payment)return <p>{method} · {installments}x {brand}</p>;
   const count=payment.receiptMode==="single"?1:installments;
-  return <div className="clinical-payment-summary"><dl className="client-record-fields"><div><dt>Pagamento do paciente</dt><dd>{method} · {installments}x {brand}</dd></div><div><dt>Recebimento da clínica</dt><dd>{count===1?"Tudo de uma vez":`${count} parcelas mensais`} · {dateLabel(payment.firstReceiptDate)}{payment.processor?` · ${payment.processor}`:""}</dd></div><div><dt>Taxa do recebimento</dt><dd>{payment.feePercent}% · {money(Math.round(total*payment.feePercent)/100)}</dd></div><div><dt>Líquido a receber</dt><dd>{money(total-Math.round(total*payment.feePercent)/100)}</dd></div></dl>{payment.commissions.length>0&&<div className="clinical-payment-summary-commissions"><h3>Comissões a pagar</h3>{payment.commissions.map(row=><p key={row.id}><strong>{row.beneficiary} · {money(row.amountCents/100)}</strong><span>{row.service} · {row.rate}% · Vencimento {dateLabel(row.dueDate)}</span></p>)}</div>}</div>;
+  const fees = receiptFeeCents(total, payment.feePercent) / 100;
+  return <div className="clinical-payment-summary"><dl className="client-record-fields"><div><dt>Pagamento do paciente</dt><dd>{method} · {installments}x {brand}</dd></div><div><dt>Recebimento da clínica</dt><dd>{count===1?"Tudo de uma vez":`${count} parcelas mensais`} · {dateLabel(payment.firstReceiptDate)}{payment.processor?` · ${payment.processor}`:""}</dd></div><div><dt>Taxa do recebimento</dt><dd>{payment.feePercent}% · {money(fees)}</dd></div><div><dt>Líquido a receber</dt><dd>{money(total-fees)}</dd></div></dl>{payment.commissions.length>0&&<div className="clinical-payment-summary-commissions"><h3>Comissões a pagar</h3>{payment.commissions.map(row=><p key={row.id}><strong>{row.beneficiary} · {money(row.amountCents/100)}</strong><span>{row.service} · {row.rate}% · Vencimento {dateLabel(row.dueDate)}</span></p>)}</div>}</div>;
 }

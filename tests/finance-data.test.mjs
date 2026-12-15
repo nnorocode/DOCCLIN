@@ -45,3 +45,21 @@ test("fluxo de caixa da ordem entra na baixa e sai no estorno sem deduzir o mate
   assert.equal(balance(), 0);
   assert.equal(model.summarize([row], range, "accrual").grossCents, 15030);
 });
+
+test("taxas parceladas preservam o total entre meses, inclusive após estorno", () => {
+  const row = transaction({ grossCents: 9000, discountBps: 0, feeBps: 250, directCostCents: 0,
+    installments: model.splitInstallments("test", 9000, 2, "2026-10-31") });
+  row.installments.forEach(part => { part.status = "paid"; part.settledAt = part.dueDate; });
+  const months = [
+    { start: "2026-10-01", end: "2026-10-31" },
+    { start: "2026-11-01", end: "2026-11-30" },
+  ];
+  assert.deepEqual(model.allocateInstallmentAmount(225, row.installments), [113, 112]);
+  assert.deepEqual(months.map(month => model.summarize([row], month, "cash").feesCents), [113, 112]);
+  assert.equal(model.cashBalance([row]), 8775);
+  row.installments[0].status = "pending";
+  delete row.installments[0].settledAt;
+  assert.deepEqual(months.map(month => model.summarize([row], month, "cash").feesCents), [0, 112]);
+  assert.equal(model.cashBalance([row]), 4388);
+  assert.equal(model.summarize([row], months[0], "accrual").feesCents, 225);
+});

@@ -123,11 +123,31 @@ export function transactionValues(transaction: FinanceTransaction) {
   return { discountCents, afterDiscountCents, feeCents, taxCents, resultCents };
 }
 
+/** A parcela mantém seus centavos mesmo quando as outras são pagas em outro mês. */
+export function allocateInstallmentAmount(totalCents: number, installments: FinanceInstallment[]) {
+  const total = installments.reduce((sum, part) => sum + part.amountCents, 0);
+  let accumulated = 0;
+  let allocated = 0;
+  return installments.map(part => {
+    accumulated += part.amountCents;
+    const cumulativeShare = total ? Math.round(totalCents * accumulated / total) : 0;
+    const share = cumulativeShare - allocated;
+    allocated = cumulativeShare;
+    return share;
+  });
+}
+
 export function cashBalance(transactions: FinanceTransaction[], openingCents=0) {
   return transactions.filter(row=>!row.cancelled).reduce((balance,row)=>{
     const values=transactionValues(row);
-    const settled=row.installments.filter(part=>part.status!=="cancelled" && Boolean(part.settledAt)).reduce((sum,part)=>sum+part.amountCents,0);
-    const fees=row.kind==="income" ? Math.round(values.feeCents*settled/Math.max(values.afterDiscountCents,1)) : 0;
+    const feesByInstallment = allocateInstallmentAmount(values.feeCents, row.installments);
+    let settled = 0;
+    let fees = 0;
+    row.installments.forEach((part, index) => {
+      if (part.status === "cancelled" || !part.settledAt) return;
+      settled += part.amountCents;
+      if (row.kind === "income") fees += feesByInstallment[index];
+    });
     return balance+(row.kind==="income" ? settled-fees : -settled);
   },openingCents);
 }
@@ -183,18 +203,22 @@ export function summarize(
 
   for (const transaction of inRange) {
     const values = transactionValues(transaction);
-    const ratio = basis === "accrual"
-      ? (values.afterDiscountCents === 0 ? (transaction.installments.some(item=>item.status!=="cancelled") ? 1 : 0) : transaction.installments.filter(item=>item.status!=="cancelled").reduce((sum,item)=>sum+item.amountCents,0) / values.afterDiscountCents)
-      : transaction.installments
-          .filter((item) => item.status!=="cancelled" && appliesToRange(item.settledAt, range))
-          .reduce((sum, item) => sum + item.amountCents, 0) /
-        Math.max(values.afterDiscountCents, 1);
+    const included = transaction.installments.map(part =>
+      part.status !== "cancelled" && (basis === "accrual" || appliesToRange(part.settledAt, range))
+    );
+    const includedCents = transaction.installments.reduce((sum, part, index) =>
+      sum + (included[index] ? part.amountCents : 0), 0
+    );
+    const ratio = values.afterDiscountCents === 0
+      ? Number(basis === "accrual" && included.some(Boolean))
+      : includedCents / values.afterDiscountCents;
     transactionCount += 1;
     if (transaction.kind === "income") {
       grossCents += Math.round(transaction.grossCents * ratio);
       receivedCents += Math.round(values.afterDiscountCents * ratio);
       directCostsCents += Math.round(transaction.directCostCents * ratio);
-      feesCents += Math.round(values.feeCents * ratio);
+      feesCents += allocateInstallmentAmount(values.feeCents, transaction.installments)
+        .reduce((sum, fee, index) => sum + (included[index] ? fee : 0), 0);
       taxesCents += Math.round(values.taxCents * ratio);
       discountsCents += Math.round(values.discountCents * ratio);
     } else {

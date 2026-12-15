@@ -5,7 +5,7 @@ import { Banknote, Check, Plus, UsersRound } from "lucide-react";
 import { ClientSelect } from "./ClientsExperience";
 import FinanceMetric from "./FinanceMetric";
 import { money, useStoredData } from "../../lib/operational-data";
-import { transactionValues, type FinanceTransaction } from "./finance-model";
+import { allocateInstallmentAmount, transactionValues, type FinanceTransaction } from "./finance-model";
 type Bank = {id:string;name:string;opening:number;createdAt?:string};
 type Commission = {id:string;transactionId:string;professional:string;rate:number;paid:boolean;cancelled?:boolean;expenseId?:string};
 
@@ -18,7 +18,15 @@ export default function FinanceRegisters({mode,transactions,onSettle,onRegisterC
   const [open,setOpen]=useState(false);const [name,setName]=useState("");const [amount,setAmount]=useState("");const [source,setSource]=useState("");
   const bankLabel = (bank:Bank) => banks.filter(item=>item.name===bank.name).length > 1 ? `${bank.name} · ${bank.id}` : bank.name;
   const transactionLabel = (row:FinanceTransaction) => eligible.filter(item=>item.description===row.description).length > 1 ? `${row.description} · ${row.id}` : row.description;
-  const movements=transactions.filter(row=>!row.cancelled).flatMap(transaction=>transaction.installments.filter(part=>part.status==="paid" && part.settledAt).map(part=>({id:part.id,transaction,part,amount:(part.amountCents-(transaction.kind==="income"?Math.round(transactionValues(transaction).feeCents*part.amountCents/Math.max(transactionValues(transaction).afterDiscountCents,1)):0))/100*(transaction.kind==="income"?1:-1)})));
+  const movements = transactions.filter(row => !row.cancelled).flatMap(transaction => {
+    const income = transaction.kind === "income";
+    const fees = allocateInstallmentAmount(transactionValues(transaction).feeCents, transaction.installments);
+    return transaction.installments.flatMap((part, index) => {
+      if (part.status !== "paid" || !part.settledAt) return [];
+      const amount = income ? (part.amountCents - fees[index]) / 100 : -part.amountCents / 100;
+      return [{ id: part.id, transaction, part, amount }];
+    });
+  });
   const eligible=transactions.filter(row=>row.kind==="income" && !row.cancelled);
   const clinicalCommissions:Commission[]=transactions.filter(row=>(row.clinicalCommissionId||row.commissionOriginId)&&!row.cancelled).map(row=>({id:row.id,expenseId:row.id,transactionId:row.commissionOriginId??`CLIN-${row.clinicalEncounterId}`,professional:row.customer??"Profissional",rate:row.commissionRate??0,paid:row.installments.every(part=>part.status==="paid"),cancelled:row.installments.every(part=>part.status==="cancelled")}));
   const allCommissions=[...commissions.filter(row=>!clinicalCommissions.some(item=>item.expenseId===`COMMISSION-${row.id}`)).map(row=>{const expense=transactions.find(item=>item.id===`COMMISSION-${row.id}`);return {...row,expenseId:expense?.id,paid:expense?expense.installments.every(part=>part.status==="paid"):row.paid,cancelled:expense?.installments.every(part=>part.status==="cancelled")};}),...clinicalCommissions];
