@@ -57,6 +57,7 @@ test("taxas parceladas preservam o total entre meses, inclusive após estorno", 
   assert.deepEqual(model.allocateInstallmentAmount(225, row.installments), [113, 112]);
   assert.deepEqual(months.map(month => model.summarize([row], month, "cash").feesCents), [113, 112]);
   assert.equal(model.cashBalance([row]), 8775);
+  assert.equal(model.cashBalance([row], 0, "2026-10-31"), 4387);
   row.installments[0].status = "pending";
   delete row.installments[0].settledAt;
   assert.deepEqual(months.map(month => model.summarize([row], month, "cash").feesCents), [0, 112]);

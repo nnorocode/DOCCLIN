@@ -51,9 +51,8 @@ export function monthRanges(count = 12, now = new Date()) {
 
 export function financeRows(): FinanceTransaction[] { return readData<FinanceTransaction[]>("gest-finance-transactions", []); }
 export function availableCash(rows=financeRows(),until=new Date().toLocaleDateString("en-CA")) {
-  const datedRows=rows.map(row=>({...row,installments:row.installments.filter(part=>!part.settledAt || part.settledAt<=until)}));
   const banks=readData<Array<{opening:number;createdAt?:string}>>("gest-banks",[]).filter(row=>(row.createdAt?.slice(0,10)??periods.month.range.start)<=until);
-  return cashBalance(datedRows,banks.reduce((sum,row)=>sum+Math.round(row.opening*100),0));
+  return cashBalance(rows,banks.reduce((sum,row)=>sum+Math.round(row.opening*100),0),until);
 }
 export async function syncClinicalFinance(businessId: string) {
   if(isRemoteStorage())return;

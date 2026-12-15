@@ -137,14 +137,14 @@ export function allocateInstallmentAmount(totalCents: number, installments: Fina
   });
 }
 
-export function cashBalance(transactions: FinanceTransaction[], openingCents=0) {
+export function cashBalance(transactions: FinanceTransaction[], openingCents=0, until?: string) {
   return transactions.filter(row=>!row.cancelled).reduce((balance,row)=>{
     const values=transactionValues(row);
     const feesByInstallment = allocateInstallmentAmount(values.feeCents, row.installments);
     let settled = 0;
     let fees = 0;
     row.installments.forEach((part, index) => {
-      if (part.status === "cancelled" || !part.settledAt) return;
+      if (part.status === "cancelled" || !part.settledAt || (until && part.settledAt > until)) return;
       settled += part.amountCents;
       if (row.kind === "income") fees += feesByInstallment[index];
     });
