@@ -211,7 +211,9 @@ export default function ClinicalWorkspace({ initialSection, filePanels, patientI
     const next = { ...record, prescriptionDrafts: prescriptions, steps: record.steps.map((step) => selectedSteps.includes(step.id) ? { ...step, done: true } : step) };
     setSaving(true);setError('');
     try {
-      setRecord(await finalizeClinicalEncounter(businessId,next,encounter));toast('Atendimento finalizado e salvo.');
+      const result = await finalizeClinicalEncounter(businessId, next, encounter);
+      setRecord(result.record);
+      toast(result.alreadyFinalized ? "Atendimento já finalizado. O registro está no histórico clínico." : "Atendimento finalizado e salvo.");
       setObservations(""); setSelectedSteps([]); setProduct(""); setLot(""); setExpiry(""); setSection("Resumo"); onBack();
      } catch (cause) {
       const message = cause instanceof Error ? cause.message : "Não foi possível finalizar o atendimento.";

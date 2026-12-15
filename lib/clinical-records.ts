@@ -67,16 +67,19 @@ export async function saveClinicalRecord(businessId: string, record: ClinicalRec
   });
 }
 
-export async function finalizeClinicalEncounter(businessId:string,record:ClinicalRecord,encounter:ClinicalEncounter):Promise<ClinicalRecord>{
+export async function finalizeClinicalEncounter(businessId:string,record:ClinicalRecord,encounter:ClinicalEncounter):Promise<{ record: ClinicalRecord; alreadyFinalized: boolean }>{
  const db=getSupabase();
- if(!db){const next={...record,draft:undefined,encounters:[encounter,...record.encounters]};await saveClinicalRecord(businessId,next);return next;}
+ if(!db){const next={...record,draft:undefined,encounters:[encounter,...record.encounters]};await saveClinicalRecord(businessId,next);return { record: next, alreadyFinalized: false };}
  await flushStorage();
  const key=`${businessId}:${record.patientId}`,revision=revisionOf(record);
  if(!revision.version)await saveClinicalRecord(businessId,record);
  const result=await clinicalWrite(key,async()=>{
   const {data,error}=await db.rpc('finalize_encounter',{business:businessId,patient:record.patientId,document:await storeFiles(record,businessId,"clinical"),encounter,expected_version:revision.version});
   if(error)throw new Error(error.message);revision.version=data.version;
-  return withRevision(await resolveFiles(data.data as ClinicalRecord,businessId),revision);
+  return {
+    record: withRevision(await resolveFiles(data.data as ClinicalRecord,businessId),revision),
+    alreadyFinalized: data.already_finalized === true,
+  };
  });
  try { await refreshStorage(); } catch { if(typeof window!=="undefined")window.dispatchEvent(new CustomEvent("gest-app-toast",{detail:"Atendimento salvo. Recarregue para atualizar estoque e agenda."})); }
  if(typeof window!=='undefined'){window.dispatchEvent(new Event('gest-clinical-record-saved'));window.dispatchEvent(new Event('gest-finance-refresh'));}
