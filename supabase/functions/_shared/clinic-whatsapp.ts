@@ -1,0 +1,107 @@
+const env = (name: string) => Deno.env.get(name) ?? '';
+const encode = new TextEncoder();
+const toBase64 = (data: Uint8Array) => btoa(String.fromCharCode(...data));
+const fromBase64 = (data: string) => Uint8Array.from(atob(data), char => char.charCodeAt(0));
+
+export async function tokenCipher(value: string, scope: string, decrypt = false) {
+  const bytes = fromBase64(env('CLINIC_WHATSAPP_ENCRYPTION_KEY'));
+  if (bytes.length !== 32) throw new Error('encryption configuration');
+  const key = await crypto.subtle.importKey('raw', bytes, 'AES-GCM', false, ['encrypt','decrypt']);
+  const additionalData = encode.encode(scope);
+  if (decrypt) {
+    const [iv, cipher] = value.split('.');
+    return new TextDecoder().decode(await crypto.subtle.decrypt({name:'AES-GCM',iv:fromBase64(iv),additionalData},key,fromBase64(cipher)));
+  }
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const cipher = await crypto.subtle.encrypt({name:'AES-GCM',iv,additionalData},key,encode.encode(value));
+  return toBase64(iv)+'.'+toBase64(new Uint8Array(cipher));
+}
+
+export async function meta(path: string, token: string | null, payload?: object, params?: URLSearchParams) {
+  const version = env('META_GRAPH_VERSION') || 'v26.0';
+  if (!/^v\d+\.0$/.test(version)) throw new Error('graph version');
+  const response = await fetch('https://graph.facebook.com/'+version+'/'+path+(params ? '?'+params : ''), {
+    method:payload ? 'POST':'GET', redirect:'error',
+    headers:{'Content-Type':'application/json', ...(token ? {Authorization:'Bearer '+token} : {})},
+    body:payload ? JSON.stringify(payload) : undefined, signal:AbortSignal.timeout(8000),
+  });
+  const json = await response.json();
+  if (!response.ok || json.error) {
+    const error = new Error('Meta API');
+    // Explicit client rejection is safe to mark failed. Ambiguous delivery is never retried.
+    error.name = response.status >= 400 && response.status < 500 ? 'MetaRejected' : 'MetaUnavailable';
+    throw error;
+  }
+  return json;
+}
+
+export function normalizeClinicPhone(raw: unknown) {
+  if (typeof raw !== 'string' || !/^\+?[0-9().\s-]+$/.test(raw.trim())) return '';
+  const digits = raw.replace(/\D/g,'');
+  if (raw.trim().startsWith('+')) return /^[1-9]\d{7,14}$/.test(digits) ? digits : '';
+  if (/^55[1-9]\d{9,10}$/.test(digits)) return digits;
+  return /^[1-9]\d{9,10}$/.test(digits) ? '55'+digits : '';
+}
+
+const samples = {nome:'Paciente Exemplo',data:'30/12/2026',hora:'14:30'};
+export async function reminderTemplate(text: unknown) {
+  if (typeof text !== 'string') return null;
+  const clean=text.trim();
+  if (!clean.includes('{data}') || clean.length>1024 || /\{\{|\}\}/.test(clean)) return null;
+  const variables: Array<keyof typeof samples> = [];
+  const body=clean.replace(/\{(nome|data|hora)\}/g,(_,key:keyof typeof samples)=>{
+    variables.push(key);return '{{'+variables.length+'}}';
+  });
+  if (/[{}]/.test(body.replace(/\{\{\d+\}\}/g,'')) || !/^\p{L}/u.test(body) || /\}\}$/.test(body)) return null;
+  const hash=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',encode.encode(clean))),n=>n.toString(16).padStart(2,'0')).join('').slice(0,16);
+  return {name:'clinica_lembrete_consulta_'+hash,body,variables,examples:variables.map(key=>samples[key])};
+}
+
+export function eligibleReminders(timezone: string, now: Date, rule: any, agenda: any[], patients: any[]) {
+  if (!rule?.enabled || !Number.isInteger(rule.days) || rule.days<0 || rule.days>365) return [];
+  const pieces = Object.fromEntries(new Intl.DateTimeFormat('en-CA',{timeZone:timezone,year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).formatToParts(now).map(part=>[part.type,part.value]));
+  const localDate = pieces.year+'-'+pieces.month+'-'+pieces.day;
+  const target = new Date(localDate+'T00:00:00Z');
+  target.setUTCDate(target.getUTCDate()+rule.days);
+  const targetDate=target.toISOString().slice(0,10);
+  const currentMinute=Number(pieces.hour)*60+Number(pieces.minute);
+  if (currentMinute < 8*60 || currentMinute >= 20*60) return [];
+  const directory=new Map(patients.filter(p=>p?.whatsappReminderOptIn===true).map(p=>[p.id,p]));
+  return agenda.flatMap(event=>{
+    if (event?.date!==targetDate || event.eventType!=='consulta' || (event.status??'pending')!=='pending' || event.attendanceOutcome || !event.patientId || !Number.isSafeInteger(event.id) || !Number.isInteger(event.startMinutes) || event.startMinutes<0 || event.startMinutes>=1440 || (rule.days===0 && event.startMinutes<=currentMinute)) return [];
+    const patient=directory.get(event.patientId);
+    const recipient=normalizeClinicPhone(patient?.phone);
+    if (!recipient) return [];
+    const hora=String(Math.floor(event.startMinutes/60)).padStart(2,'0')+':'+String(event.startMinutes%60).padStart(2,'0');
+    const data=targetDate.split('-').reverse().join('/');
+    const values={nome:String(patient.name||'Paciente').trim().slice(0,120)||'Paciente',data:rule.text.includes('{hora}') ? data : data+' às '+hora,hora};
+    return [{recipient,values,requestKey:'reminder:'+event.id+':'+event.date+':'+event.startMinutes}];
+  });
+}
+
+export type ClinicLink = {business_id:string;account_id:string;phone_id:string;display_phone:string;token_encrypted:string;dry_run:boolean;reminder_template:string|null};
+export const deliveryEnabled = (link: ClinicLink) => !link.dry_run && env('CLINIC_WHATSAPP_LIVE_SEND') === 'true';
+export const linkScope = (link: ClinicLink) => link.business_id+':'+link.account_id+':'+link.phone_id;
+
+export async function sendClinicMessage(db: any, link: ClinicLink, recipient: string, key: string, text: string, content: object) {
+  const live=deliveryEnabled(link);
+  const token=live ? await tokenCipher(link.token_encrypted,linkScope(link),true) : null;
+  const existing=await db.from('clinic_whatsapp_messages').insert({business_id:link.business_id,phone_id:link.phone_id,recipient,request_key:live?key:"simulation:"+key,body:text,direction:'outbound',status:live?'processing':'simulated'}).select('id').single();
+  if(existing.error?.code==='23505') return 'duplicate';
+  if(existing.error) throw new Error('database');
+  if(!live) return 'simulated';
+  const update=async(values:object)=>{
+    const result=await db.from('clinic_whatsapp_messages').update(values).eq('id',existing.data.id).eq('business_id',link.business_id);
+    if(result.error) throw new Error('database');
+  };
+  try {
+    const response=await meta(link.phone_id+'/messages',token,{messaging_product:'whatsapp',to:recipient,...content});
+    const providerId=response.messages?.[0]?.id;
+    if(typeof providerId!=='string') throw new Error('delivery unknown');
+    await update({status:'accepted',provider_id:providerId});
+    return 'accepted';
+  } catch(error) {
+    if(error instanceof Error && error.name==='MetaRejected') {await update({status:'failed'});return 'failed';}
+    return 'processing';
+  }
+}

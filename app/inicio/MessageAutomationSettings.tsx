@@ -1,6 +1,7 @@
 "use client";
 import { readData, useStoredData } from "../../lib/operational-data";
 import { isRemoteStorage } from "../../lib/local-store";
+import {ClinicReminderActions} from "./ClinicWhatsApp";
 import { ClientSelect } from "./ClientSelect";
 import { MessageCircle } from "lucide-react";
 import { legacyMessageAutomationKey, messageAutomationKey, resolveMessageRules, type MessageRule } from "../../lib/message-automations";
@@ -11,7 +12,7 @@ export default function MessageAutomationSettings(){
  const rules=resolveMessageRules(storedRules);
  const update=(id:string,patch:Partial<MessageRule>)=>setStoredRules(current=>resolveMessageRules(current).map(rule=>rule.id===id?{...rule,...patch}:rule));
  return <section className="client-record-panel message-automation-settings"><header><h2><MessageCircle size={18}/>Automações de mensagens</h2></header>
-   <p className="workflow-helper">As configurações são compartilhadas com Mensagens. O envio automático ainda não está conectado.</p>
+   <p className="workflow-helper">A confirmação de consulta usa o WhatsApp vinculado à clínica. As outras regras ficam disponíveis para configuração.</p>
    {Array.isArray(legacyRules) && legacyRules.length > 0 && <button type="button" className="lab-create-activity" onClick={()=>setStoredRules(resolveMessageRules(legacyRules))}>Importar regras deste navegador para a empresa</button>}
    <div className="support-campaign-grid">{rules.map(rule=><details className="support-campaign-card" key={rule.id}>
      <summary><span><strong>{rule.title}</strong><small>{rule.days} dia{rule.days===1?"":"s"} · {rule.id==="aftercare"||rule.id==="reservation"?"após":"antes"}</small></span><i className={rule.enabled?"on":""}>{rule.enabled?"Habilitada":"Pausada"}</i></summary>
@@ -19,9 +20,10 @@ export default function MessageAutomationSettings(){
        <div className="automation-rule-heading"><span>Habilitar regra</span><button type="button" className={rule.enabled?"switch on":"switch"} role="switch" aria-checked={rule.enabled} aria-label={`Habilitar ${rule.title}`} onClick={()=>update(rule.id,{enabled:!rule.enabled})}><i/></button></div>
        <ClientSelect label={rule.id==="aftercare"?"Dias após o atendimento":rule.id==="birthday"?"Dias antes do aniversário":rule.id==="reservation"?"Dias após a pré-reserva":"Dias antes da consulta / retorno"} value={String(rule.days)} options={[...new Set([0,1,2,3,5,7,10,15,30,60,90,120,365,rule.days])].sort((a,b)=>a-b).map(String)} onChange={value=>update(rule.id,{days:Number(value)})}/>
        <label className="clinical-field">Mensagem<textarea rows={4} value={rule.text} onChange={e=>update(rule.id,{text:e.target.value})}/></label>
+       {rule.id==="confirmation" && <ClinicReminderActions text={rule.text}/> }
        <small className="workflow-helper">{remote ? "Configuração compartilhada com a empresa." : "Configuração desta demonstração."}</small>
      </div>
    </details>)}</div>
-   <small className="workflow-helper">Variáveis: {'{nome}'} e {'{data}'}. Respeite as preferências de contato do paciente.</small>
+   <small className="workflow-helper">Variáveis: {'{nome}'}, {'{data}'} e {'{hora}'}. Respeite as preferências de contato do paciente.</small>
  </section>;
 }

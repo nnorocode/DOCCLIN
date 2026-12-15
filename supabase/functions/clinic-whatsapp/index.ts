@@ -1,0 +1,148 @@
+import {body,caller,cors,rpc,service,secretMatches} from '../_shared/assistant-runtime.ts';
+import {deliveryEnabled,eligibleReminders,linkScope,meta,normalizeClinicPhone,reminderTemplate,sendClinicMessage,tokenCipher,type ClinicLink} from '../_shared/clinic-whatsapp.ts';
+
+const env=(name:string)=>Deno.env.get(name)??'';
+const numeric=(value:unknown): value is string=>typeof value==='string'&&/^[0-9]{5,30}$/.test(value);
+const columns='business_id,account_id,phone_id,display_phone,token_encrypted,dry_run,reminder_template';
+const appRule='state:Atendimento:message-automation-settings';
+type Database=ReturnType<typeof service>;
+
+async function runReminders(db:Database, link:ClinicLink, preview=false) {
+  const keys=['gest-agenda-events','gest-clients',appRule];
+  const data=await rpc(db,'clinic_whatsapp_reminder_inputs',{business:link.business_id});
+  const saved=Object.fromEntries((data??[]).map((row:{state_key:string;value:string|null})=>[row.state_key,JSON.parse(row.value??'[]')]));
+  const rule=Array.isArray(saved[appRule])?saved[appRule].find((row:any)=>row?.id==='confirmation'):null;
+  const spec=await reminderTemplate(rule?.text);
+  if(!spec||link.reminder_template!==spec.name)return {count:0,failed:0};
+  if(!preview&&deliveryEnabled(link)) {
+    const token=await tokenCipher(link.token_encrypted,linkScope(link),true);
+    const query=new URLSearchParams({name:spec.name,fields:'name,status,language,category'});
+    const existing=await meta(link.account_id+'/message_templates',token,undefined,query);
+    if(!existing.data?.some((row:any)=>row.name===spec.name&&row.status==='APPROVED'&&row.language==='pt_BR'&&row.category==='UTILITY'))return {count:0,failed:0};
+  }
+  const candidates=eligibleReminders(env('CLINIC_WHATSAPP_TIMEZONE')||'America/Sao_Paulo',new Date(),rule,saved[keys[0]]??[],saved[keys[1]]??[]);
+  let count=0,failed=0;
+  for(const {recipient,values,requestKey} of candidates) {
+    const text=rule.text.replace(/\{(nome|data|hora)\}/g,(_:string,key:keyof typeof values)=>values[key]);
+    const result=await sendClinicMessage(db,preview?{...link,dry_run:true}:link,recipient,requestKey,text,{
+      type:'template',template:{name:spec.name,language:{code:'pt_BR'},components:[{type:'body',parameters:spec.variables.map(key=>({type:'text',text:values[key]}))}]},
+    });
+    if(result==='simulated'||result==='accepted')count++;
+    if(result==='failed'||result==='processing')failed++;
+  }
+  return {count,failed};
+}
+
+Deno.serve(async request=>{
+  let headers;
+  try {headers=cors(request);} catch {return new Response(null,{status:403});}
+  const reply=(value:unknown,status=200)=>new Response(JSON.stringify(value),{status,headers});
+  if(request.method==='OPTIONS')return new Response(null,{status:204,headers});
+  if(request.method!=='POST')return reply({error:'Método inválido.'},405);
+  try {
+    const input=await body(request);
+    const db=service();
+    if(input.action==='run-reminders') {
+      const configured=env('CLINIC_WHATSAPP_WORKER_SECRET');
+      if(request.headers.has('origin')||!configured||!await secretMatches(request.headers.get('authorization')??'','Bearer '+configured))return reply({error:'Acesso negado.'},403);
+      let cursor='',failed=0,count=0;
+      while(true) {
+        let query=db.from('clinic_whatsapp_connections').select(columns).not('reminder_template','is',null).eq('dry_run',false).order('business_id').limit(25);
+        if(cursor)query=query.gt('business_id',cursor);
+        const {data,error}=await query;
+        if(error)throw new Error('database');
+        if(!data?.length)break;
+        for(const link of data as ClinicLink[]) {
+          cursor=link.business_id;
+          if(!deliveryEnabled(link))continue;
+          try {const result=await runReminders(db,link);count+=result.count;failed+=result.failed;}catch{failed++;}
+        }
+      }
+      return reply({count,failed});
+    }
+    const token=request.headers.get('authorization')??'';
+    if(!token.startsWith('Bearer '))return reply({error:'Entre novamente.'},401);
+    const user=caller(token);
+    const {data:{user:actor},error:invalid}=await user.auth.getUser();
+    if(invalid||!actor)return reply({error:'Entre novamente.'},401);
+    const business=input.business;
+    if(typeof business!=='string'||! /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(business))return reply({error:'Empresa inválida.'},400);
+    const membership=await user.from('business_members').select('id,role').eq('business_id',business).eq('user_id',actor.id).eq('active',true).maybeSingle();
+    if(membership.error)throw new Error('database');
+    const member=membership.data;
+    if(!member)return reply({error:'Acesso negado.'},403);
+    const admin=member.role==='owner'||member.role==='admin';
+    if(['connect','unlink','template','preview'].includes(input.action)&&!admin)return reply({error:'Somente a direção e a administração podem gerenciar a integração.'},403);
+    if(!admin) {
+      const permission=await user.from('module_permissions').select('allowed').eq('business_id',business).eq('member_id',member.id).eq('module','support').maybeSingle();
+      if(permission.error)throw new Error('database');
+      if(!permission.data?.allowed)return reply({error:'Sem acesso a Mensagens.'},403);
+    }
+    const result=await db.from('clinic_whatsapp_connections').select(columns).eq('business_id',business).maybeSingle();
+    if(result.error)throw new Error('database');
+    const link=result.data as ClinicLink|null;
+    const config={appId:env('META_APP_ID'),configId:env('META_WHATSAPP_CONFIG_ID'),version:env('META_GRAPH_VERSION')||'v26.0'};
+    const platformPhone=env('META_PLATFORM_PHONE_ID'),platformAccount=env('META_PLATFORM_WABA_ID');
+    const ready=numeric(config.appId)&&numeric(config.configId)&&numeric(platformPhone)&&numeric(platformAccount)&&Boolean(env('META_APP_SECRET')&&env('CLINIC_WHATSAPP_ENCRYPTION_KEY'));
+    if(input.action==='status')return reply({phone:link?.display_phone??null,simulated:!link||!deliveryEnabled(link),template:link?.reminder_template??null,signup:admin&&ready?config:null});
+    if(input.action==='connect') {
+      if(link)return reply({error:'Desconecte o número atual antes de vincular outro.'},409);
+      if(!ready)return reply({error:'A conexão com a Meta ainda aguarda configuração.'},503);
+      const {accountId,phoneId,code}=input;
+      if(!numeric(accountId)||!numeric(phoneId)||typeof code!=='string'||!code||code.length>3000||accountId===platformAccount||phoneId===platformPhone)return reply({error:'Use uma conta e um número próprios da clínica.'},400);
+      const exchange=await meta('oauth/access_token',null,undefined,new URLSearchParams({client_id:config.appId,client_secret:env('META_APP_SECRET'),code}));
+      if(typeof exchange.access_token!=='string'||!exchange.access_token)throw new Error('authorization');
+      const grant=exchange.access_token;
+      const phones=await meta(accountId+'/phone_numbers',grant,undefined,new URLSearchParams({fields:'id,display_phone_number',limit:'100'}));
+      const phone=phones.data?.find((row:any)=>row.id===phoneId&&typeof row.display_phone_number==='string');
+      if(!phone)return reply({error:'O número não pertence à conta autorizada.'},400);
+      const candidate:ClinicLink={business_id:business,account_id:accountId,phone_id:phoneId,display_phone:phone.display_phone_number,dry_run:true,token_encrypted:'',reminder_template:null};
+      candidate.token_encrypted=await tokenCipher(grant,linkScope(candidate));
+      await meta(accountId+'/subscribed_apps',grant,{});
+      const created=await db.from('clinic_whatsapp_connections').insert(candidate);
+      if(created.error?.code==='23505')return reply({error:'Esse número já está vinculado ou esta clínica já possui uma conexão.'},409);
+      if(created.error)throw new Error('database');
+      return reply({connected:true});
+    }
+    if(!link)return reply({error:'Conecte primeiro o WhatsApp da clínica.'},409);
+    if(input.action==='unlink') {
+      const removed=await db.from('clinic_whatsapp_connections').delete().eq('business_id',business).eq('phone_id',link.phone_id);
+      if(removed.error)throw new Error('database');
+      return reply({disconnected:true});
+    }
+    if(input.action==='threads')return reply({threads:await rpc(db,'clinic_whatsapp_threads',{business,sender:link.phone_id})});
+    if(input.action==='template') {
+      const spec=await reminderTemplate(input.text);
+      if(!spec)return reply({error:'Use o campo {data} e escreva texto no início e no fim da mensagem.'},400);
+      let status='SIMULATED';
+      if(deliveryEnabled(link)) {
+        const grant=await tokenCipher(link.token_encrypted,linkScope(link),true);
+        const existing=await meta(link.account_id+'/message_templates',grant,undefined,new URLSearchParams({name:spec.name,fields:'name,status,language'}));
+        const found=existing.data?.find((row:any)=>row.name===spec.name&&row.language==='pt_BR');
+        const review=found??await meta(link.account_id+'/message_templates',grant,{name:spec.name,language:'pt_BR',category:'UTILITY',components:[{type:'BODY',text:spec.body,example:{body_text:[spec.examples]}}]});
+        status=String(review.status??'PENDING');
+      }
+      const saved=await db.from('clinic_whatsapp_connections').update({reminder_template:spec.name}).eq('business_id',business).eq('phone_id',link.phone_id);
+      if(saved.error)throw new Error('database');
+      return reply({status});
+    }
+    if(input.action==='preview') {
+      if(deliveryEnabled(link))return reply({error:'Simulação disponível somente em modo de teste.'},403);
+      return reply(await runReminders(db,link,true));
+    }
+    const recipient=normalizeClinicPhone(typeof input.recipient==='string'&&input.recipient ? '+'+input.recipient : '');
+    if(!recipient)return reply({error:'Conversa inválida.'},400);
+    const messages=()=>db.from('clinic_whatsapp_messages').select('id,body,direction,status,occurred_at').eq('business_id',business).eq('phone_id',link.phone_id).eq('recipient',recipient);
+    if(input.action==='history') {
+      const rows=await messages().order('occurred_at',{ascending:false}).order('id',{ascending:false}).limit(100);
+      if(rows.error)throw new Error('database');
+      return reply({messages:(rows.data??[]).reverse()});
+    }
+    if(input.action!=='reply'||typeof input.text!=='string'||!input.text.trim()||input.text.trim().length>4096||typeof input.requestId!=='string'||! /^[a-f0-9-]{36}$/i.test(input.requestId))return reply({error:'Mensagem inválida.'},400);
+    const recent=await messages().eq('direction','inbound').gte('occurred_at',new Date(Date.now()-86400000).toISOString()).limit(1);
+    if(recent.error)throw new Error('database');
+    if(!recent.data?.length)return reply({error:'Aguarde uma mensagem do paciente para abrir a janela de resposta de 24 horas.'},409);
+    const text=input.text.trim();
+    return reply({status:await sendClinicMessage(db,link,recipient,'reply:'+input.requestId,text,{type:'text',text:{body:text,preview_url:false}})});
+  } catch {return reply({error:'Não foi possível concluir a operação. Confira o estado atual antes de tentar novamente.'},503);}
+});

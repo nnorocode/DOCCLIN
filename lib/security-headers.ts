@@ -7,8 +7,10 @@ export function contentSecurityPolicy(nonce?: string, development = false): stri
     }
   } catch { /* Unconfigured access fails closed independently. */ }
   if (development) connect.push("ws://localhost:*", "ws://127.0.0.1:*", "http://localhost:*", "http://127.0.0.1:*");
+  const metaEnabled = process.env.NEXT_PUBLIC_CLINIC_WHATSAPP_SIGNUP === "true";
+  if (metaEnabled) connect.push("https://www.facebook.com", "https://graph.facebook.com", "https://connect.facebook.net");
   const scripts = development ? "'self' 'unsafe-inline' 'unsafe-eval'" : `'self'${nonce ? ` 'nonce-${nonce}'` : ""}`;
-  return `default-src 'self'; script-src ${scripts}; script-src-attr 'none'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://tile.openstreetmap.org; font-src 'self' data:; connect-src ${connect.join(" ")}; frame-src 'self' data: blob:; media-src 'self' data: blob:; worker-src 'self' blob:; form-action 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'self'`;
+  return `default-src 'self'; script-src ${scripts}${metaEnabled ? " https://connect.facebook.net" : ""}; script-src-attr 'none'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://tile.openstreetmap.org; font-src 'self' data:; connect-src ${connect.join(" ")}; frame-src 'self' data: blob:${metaEnabled ? " https://www.facebook.com https://web.facebook.com https://staticxx.facebook.com" : ""}; media-src 'self' data: blob:; worker-src 'self' blob:; form-action 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'self'`;
 }
 export const securityHeaders: Record<string,string> = {
   "X-Content-Type-Options": "nosniff",

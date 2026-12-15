@@ -1,0 +1,231 @@
+"use client";
+
+import {useEffect,useRef,useState} from "react";
+import {MessageCircle} from "lucide-react";
+import {getSupabase,supabaseConfigured} from "../../lib/supabase/client";
+import {flushStorage} from "../../lib/local-store";
+import {useAccess} from "./AccessControl";
+
+type Signup={appId:string;configId:string;version:string};
+type Status={phone:string|null;simulated:boolean;template:string|null;signup:Signup|null};
+type Thread={recipient:string;contact_name:string;body:string;occurred_at:string};
+type Message={id:string;body:string;direction:"inbound"|"outbound";status:string;occurred_at:string};
+type MetaSdk={init:(options:object)=>void;login:(callback:(result:{authResponse?:{code?:string}})=>void,options:object)=>void};
+type MetaWindow=Window&{FB?:MetaSdk};
+const isManager=(role?:string)=>role==="owner"||role==="admin";
+const statuses:Record<string,string>={received:"Recebida",processing:"Aguardando confirmação",accepted:"Aceita",sent:"Enviada",delivered:"Entregue",read:"Lida",failed:"Falhou",simulated:"Simulada · sem envio"};
+
+async function whatsapp<T>(business:string,action:string,fields:Record<string,unknown>={}):Promise<T>{
+  const db=getSupabase();
+  if(!db)throw new Error("Integração indisponível.");
+  const {data,error}=await db.functions.invoke("clinic-whatsapp",{body:{business,action,...fields}});
+  if(error) {
+    const detail=await error.context?.json?.().catch(()=>null);
+    throw new Error(detail?.error??"Não foi possível acessar a integração de WhatsApp.");
+  }
+  return data;
+}
+
+let sdkLoad:Promise<MetaSdk>|undefined;
+function loadMetaSdk(){
+  const meta=window as MetaWindow;
+  if(meta.FB)return Promise.resolve(meta.FB);
+  sdkLoad??=new Promise<MetaSdk>((resolve,reject)=>{
+    const script=document.createElement("script");
+    script.src="https://connect.facebook.net/pt_BR/sdk.js";
+    script.async=true;
+    const timer=window.setTimeout(()=>script.onerror?.(new Event("error")),10000);
+    script.onload=()=>{
+      window.clearTimeout(timer);
+      if(meta.FB)resolve(meta.FB);else{script.remove();sdkLoad=undefined;reject(new Error("A Meta não carregou."));}
+    };
+    script.onerror=()=>{window.clearTimeout(timer);script.remove();sdkLoad=undefined;reject(new Error("A Meta não carregou."));};
+    document.head.appendChild(script);
+  });
+  return sdkLoad;
+}
+
+export function ClinicWhatsAppSettings(){
+  const member=useAccess().member;
+  return member&&supabaseConfigured&&isManager(member.role)?<Integration key={member.businessId+":"+member.userId} business={member.businessId}/>:null;
+}
+
+function Integration({business}:{business:string}){
+  const [status,setStatus]=useState<Status|null>(null);
+  const [sdk,setSdk]=useState<MetaSdk|null>(null);
+  const [note,setNote]=useState("");
+  const [busy,setBusy]=useState(false);
+  const listener=useRef<(()=>void)|null>(null);
+  useEffect(()=>{
+    let active=true;
+    void whatsapp<Status>(business,"status").then(result=>{
+      if(!active)return;
+      setStatus(result);
+      if(process.env.NEXT_PUBLIC_CLINIC_WHATSAPP_SIGNUP==="true"&&result.signup&&!result.phone) void loadMetaSdk().then(client=>{if(active)setSdk(client);}).catch(error=>{if(active)setNote(error.message);});
+    }).catch(error=>{if(active)setNote(error.message);});
+    return ()=>{active=false;listener.current?.();};
+  },[business]);
+
+  const connect=()=>{
+    if(!sdk||!status?.signup||busy)return;
+    const config=status.signup;
+    let code="",accountId="",phoneId="",finished=false;
+    const cleanup=()=>{window.clearTimeout(timeout);window.removeEventListener("message",receive);listener.current=null;};
+    const complete=()=>{
+      if(finished||!code||!accountId||!phoneId)return;
+      finished=true;
+      cleanup();
+      void whatsapp(business,"connect",{code,accountId,phoneId}).then(()=>whatsapp<Status>(business,"status")).then(setStatus).catch(error=>setNote(error.message)).finally(()=>setBusy(false));
+    };
+    const receive=(event:MessageEvent)=>{
+      if(!["https://www.facebook.com","https://web.facebook.com"].includes(event.origin))return;
+      let payload;
+      try{payload=typeof event.data==="string"?JSON.parse(event.data):event.data;}catch{return;}
+      if(payload?.type!=="WA_EMBEDDED_SIGNUP")return;
+      if(payload.event==="FINISH"||payload.event==="FINISH_WHATSAPP_BUSINESS_APP_ONBOARDING"){
+        accountId=payload.data?.waba_id??"";
+        phoneId=payload.data?.phone_number_id??"";
+        complete();
+      }
+      if(payload.event==="CANCEL"||payload.event==="ERROR"){finished=true;cleanup();setBusy(false);setNote("A Meta ainda não concluiu a conexão.");}
+    };
+    const timeout=window.setTimeout(()=>{finished=true;cleanup();setBusy(false);setNote("A conexão expirou. Abra a Meta para tentar novamente.");},180000);
+    listener.current=()=>{finished=true;cleanup();};
+    setBusy(true);setNote("");
+    window.addEventListener("message",receive);
+    try {
+      sdk.init({appId:config.appId,version:config.version,cookie:false,xfbml:false});
+      sdk.login(result=>{
+        if(finished)return;
+        code=result.authResponse?.code??"";
+        if(!code){finished=true;cleanup();setBusy(false);setNote("A Meta não autorizou a conexão.");return;}
+        complete();
+      },{config_id:config.configId,response_type:"code",override_default_response_type:true,extras:{setup:{},sessionInfoVersion:"3"}});
+    } catch {finished=true;cleanup();setBusy(false);setNote("Não foi possível abrir a conexão da Meta.");}
+  };
+
+  const disconnect=async()=>{
+    if(!window.confirm("Desvincular este número das conversas e dos lembretes da clínica?"))return;
+    setBusy(true);setNote("");
+    try {await whatsapp(business,"unlink");window.location.reload();}
+    catch(error){setNote((error as Error).message);setBusy(false);}
+  };
+
+  return <section className="client-record-panel">
+    <header><h2><MessageCircle size={18}/>WhatsApp da clínica</h2></header>
+    <p>{status?.phone ? status.phone+(status.simulated?" · Modo de teste, sem envio":" · Conectado") : status?.signup && process.env.NEXT_PUBLIC_CLINIC_WHATSAPP_SIGNUP==="true" ? "Vincule o número usado pela clínica para atender pacientes." : status ? "A conexão aguarda configuração da Meta." : "Consultando a conexão…"}</p>
+    {status?.phone?<button type="button" className="lab-create-activity" onClick={disconnect} disabled={busy}>Desconectar WhatsApp</button>:<button type="button" className="lab-create-activity" onClick={connect} disabled={!sdk||busy}>Conectar WhatsApp</button>}
+    {note&&<p role="status">{note}</p>}
+  </section>;
+}
+
+export function ClinicWhatsAppInbox(){
+  const member=useAccess().member;
+  return member&&supabaseConfigured?<Inbox key={member.businessId+":"+member.userId} business={member.businessId}/>:null;
+}
+
+function Inbox({business}:{business:string}){
+  const [status,setStatus]=useState<Status|null>(null);
+  const [threads,setThreads]=useState<Thread[]>([]);
+  const [messages,setMessages]=useState<Message[]>([]);
+  const [recipient,select]=useState("");
+  const [search,setSearch]=useState("");
+  const [draft,setDraft]=useState("");
+  const [error,setError]=useState("");
+  const [revision,refresh]=useState(0);
+  const [busy,setBusy]=useState(false);
+  const pending=useRef<{key:string;recipient:string;text:string}|null>(null);
+
+  useEffect(()=>{
+    let active=true,loading=false;
+    const fetchThreads=async()=>{
+      if(loading)return;
+      loading=true;
+      try {
+        const connection=await whatsapp<Status>(business,"status");
+        if(!active)return;
+        setStatus(connection);
+        if(!connection.phone){setThreads([]);setMessages([]);return;}
+        const data=await whatsapp<{threads:Thread[]}>(business,"threads");
+        if(active)setThreads(data.threads);
+      } catch {if(active){setStatus(null);setThreads([]);setMessages([]);setError("Não foi possível carregar as conversas.");}}
+      finally{loading=false;}
+    };
+    void fetchThreads();
+    const timer=window.setInterval(fetchThreads,10000);
+    return ()=>{active=false;window.clearInterval(timer);};
+  },[business,revision]);
+
+  useEffect(()=>{
+    if(!recipient||!status?.phone)return;
+    let active=true,loading=false;
+    const fetchHistory=async()=>{
+      if(loading)return;
+      loading=true;
+      try {
+        const data=await whatsapp<{messages:Message[]}>(business,"history",{recipient});
+        if(active)setMessages(data.messages);
+      } catch {if(active){setMessages([]);setError("Não foi possível carregar o histórico.");}}
+      finally{loading=false;}
+    };
+    void fetchHistory();
+    const timer=window.setInterval(fetchHistory,10000);
+    return ()=>{active=false;window.clearInterval(timer);};
+  },[business,recipient,status?.phone,revision]);
+
+  const send=async(event:React.FormEvent)=>{
+    event.preventDefault();
+    const text=draft.trim();
+    if(!text||!recipient||busy||!status?.phone)return;
+    setBusy(true);setError("");
+    if(pending.current?.text!==text||pending.current?.recipient!==recipient)pending.current={key:crypto.randomUUID(),recipient,text};
+    try {
+      const data=await whatsapp<{status:string}>(business,"reply",{recipient,text,requestId:pending.current.key});
+      if(data.status==="failed"||data.status==="processing")setError(statuses[data.status]);
+      pending.current=null;setDraft("");
+    } catch(cause){setError((cause as Error).message);}
+    finally{setBusy(false);refresh(value=>value+1);}
+  };
+  const selected=threads.find(thread=>thread.recipient===recipient);
+  return <>
+    {!status?.phone?<p role="status">{error||(status?"Vincule o número da clínica em Configurações → Integrações → WhatsApp.":"Consultando a integração…")}</p>:
+    <div className="support-inbox-shell">
+      <aside className="support-contact-list">
+        <header><input aria-label="Buscar conversa" placeholder="Buscar conversa..." value={search} onChange={event=>setSearch(event.target.value)}/><span>{threads.length} conversas</span></header>
+        <div>{threads.filter(thread=>(thread.contact_name+" "+thread.recipient).toLowerCase().includes(search.toLowerCase())).map(thread=><button key={thread.recipient} type="button" disabled={busy} className={thread.recipient===recipient?"active":""} onClick={()=>{setMessages([]);select(thread.recipient);setDraft("");setError("");}}><i>{thread.contact_name.slice(0,2)||"WA"}</i><span><strong>{thread.contact_name||"+"+thread.recipient}</strong><small>{thread.body}</small></span></button>)}</div>
+      </aside>
+      {selected?<article className="support-chat">
+        <header><strong>{selected.contact_name||"+"+selected.recipient}</strong><small>{status.simulated?"Teste · sem envio real":"WhatsApp da clínica"}</small></header>
+        <div className="support-chat-history">{messages.map(message=><div key={message.id} className={message.direction==="inbound"?"client":"team"}><span>{message.body}<time>{new Date(message.occurred_at).toLocaleString("pt-BR")} · {statuses[message.status]}</time></span></div>)}</div>
+        <form onSubmit={send}><footer><textarea className="support-message-draft" aria-label="Resposta" maxLength={4096} value={draft} onChange={event=>setDraft(event.target.value)}/><button type="submit" className="support-send" disabled={busy||!draft.trim()}>{status.simulated?"Simular resposta":"Responder"}</button></footer></form>
+      </article>:<p>{threads.length?"Selecione uma conversa.":"Nenhuma conversa recebida."}</p>}
+    </div>}
+    {status?.phone&&error&&<p role="status">{error}</p>}
+  </>;
+}
+
+export function ClinicReminderActions({text}:{text:string}){
+  const member=useAccess().member;
+  return member&&supabaseConfigured&&isManager(member.role)?<ReminderActions key={member.businessId+":"+member.userId} business={member.businessId} text={text}/>:null;
+}
+
+function ReminderActions({business,text}:{business:string;text:string}){
+  const [status,setStatus]=useState<Status|null>(null),[busy,setBusy]=useState(false),[note,setNote]=useState("");
+  useEffect(()=>{let active=true;void whatsapp<Status>(business,"status").then(result=>{if(active)setStatus(result);}).catch(()=>{});return()=>{active=false;};},[business]);
+  if(!status?.phone)return null;
+  const perform=async(action:"template"|"preview")=>{
+    setBusy(true);setNote("");
+    try {
+      await flushStorage();
+      const result=await whatsapp<{status?:string;count?:number}>(business,action,{text});
+      const labels:Record<string,string>={SIMULATED:"Modelo preparado no modo de teste.",PENDING:"Modelo em análise na Meta.",APPROVED:"Modelo aprovado pela Meta.",REJECTED:"Modelo rejeitado pela Meta."};
+      setNote(action==="template"?(labels[result.status??""]??"Status na Meta: "+result.status):(result.count??0)+" lembrete(s) simulado(s).");
+    } catch(error){setNote((error as Error).message);}
+    finally{setBusy(false);}
+  };
+  return <div>
+    <button type="button" className="lab-create-activity" disabled={busy} onClick={()=>void perform("template")}>{status.simulated?"Preparar modelo de teste":"Verificar ou enviar modelo para análise"}</button>
+    {status.simulated&&<button type="button" className="lab-create-activity" disabled={busy} onClick={()=>void perform("preview")}>Simular lembretes</button>}
+    {note&&<p role="status">{note}</p>}
+  </div>;
+}

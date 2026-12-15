@@ -15,3 +15,7 @@ verify_jwt = false
 [functions.assistant-worker]
 # Internal scheduler uses its dedicated secret; no browser/service key accepted.
 verify_jwt = false
+
+[functions.clinic-whatsapp]
+# Authenticated actions verify the user and membership, worker uses a dedicated secret.
+verify_jwt = false

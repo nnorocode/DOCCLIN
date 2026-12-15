@@ -6,10 +6,10 @@ Deno.serve(createHandler({
     const url = Deno.env.get('SUPABASE_URL');
     const key = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY');
     if (!url || !key) throw new Error('configuration');
-    const response = await fetch(`${url}/rest/v1/whatsapp_webhook_inbox?on_conflict=payload_hash`, {
+    const response = await fetch(`${url}/rest/v1/rpc/route_clinic_whatsapp_webhook`, {
       method: 'POST',
-      headers: {apikey: key, Authorization: `Bearer ${key}`, 'Content-Type': 'application/json', Prefer: 'resolution=ignore-duplicates,return=minimal'},
-      body: JSON.stringify({payload_hash: digest, payload}),
+      headers: {apikey:key, Authorization:`Bearer ${key}`, 'Content-Type':'application/json'},
+      body: JSON.stringify({digest,event:payload}),
       signal: AbortSignal.timeout(8000),
     });
     if (!response.ok) throw new Error('persistence');
