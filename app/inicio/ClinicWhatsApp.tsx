@@ -8,6 +8,7 @@ import {useAccess} from "./AccessControl";
 
 type Signup={appId:string;configId:string;version:string};
 type Status={phone:string|null;simulated:boolean;template:string|null;signup:Signup|null};
+type Registration={status:string;registrationAccepted?:boolean};
 type Thread={recipient:string;contact_name:string;body:string;occurred_at:string};
 type Message={id:string;body:string;direction:"inbound"|"outbound";status:string;occurred_at:string};
 type MetaSdk={init:(options:object)=>void;login:(callback:(result:{authResponse?:{code?:string}})=>void,options:object)=>void};
@@ -55,6 +56,8 @@ function Integration({business}:{business:string}){
   const [sdk,setSdk]=useState<MetaSdk|null>(null);
   const [note,setNote]=useState("");
   const [busy,setBusy]=useState(false);
+  const [registration,setRegistration]=useState<Registration|null>(null);
+  const registrationBusy=useRef(false);
   const listener=useRef<(()=>void)|null>(null);
   useEffect(()=>{
     let active=true;
@@ -65,6 +68,27 @@ function Integration({business}:{business:string}){
     }).catch(error=>{if(active)setNote(error.message);});
     return ()=>{active=false;listener.current?.();};
   },[business]);
+
+  const checkRegistration=async (form?:HTMLFormElement)=>{
+    if(!status?.phone||registrationBusy.current)return;
+    registrationBusy.current=true;
+    setBusy(true);setNote("");
+    const pin=form ? new FormData(form).get("registrationPin") : null;
+    form?.reset();
+    try{
+      const result=await whatsapp<Registration>(business,form?"register":"registration-status",form?{pin}:{});
+      setRegistration(result);
+      if(result.registrationAccepted&&result.status!=="CONNECTED")setNote("A Meta aceitou o registro. Atualize o status para confirmar a conexão.");
+    }catch(error){setNote((error as Error).message);}
+    finally{registrationBusy.current=false;setBusy(false);}
+  };
+
+  useEffect(()=>{
+    if(!status?.phone)return;
+    let active=true;
+    void whatsapp<Registration>(business,"registration-status").then(result=>{if(active)setRegistration(result);}).catch(()=>{if(active)setNote("Não foi possível consultar o status na Meta. Use Atualizar status.");});
+    return ()=>{active=false;};
+  },[business,status?.phone]);
 
   const connect=()=>{
     if(!sdk||!status?.signup||busy)return;
@@ -113,8 +137,18 @@ function Integration({business}:{business:string}){
 
   return <section className="client-record-panel">
     <header><h2><MessageCircle size={18}/>WhatsApp da clínica</h2></header>
-    <p>{status?.phone ? status.phone+(status.simulated?" · Modo de teste, sem envio":" · Conectado") : status?.signup && process.env.NEXT_PUBLIC_CLINIC_WHATSAPP_SIGNUP==="true" ? "Vincule o número usado pela clínica para atender pacientes." : status ? "A conexão aguarda configuração da Meta." : "Consultando a conexão…"}</p>
+    <p>{status?.phone ? status.phone+(status.simulated?" · Modo de teste, sem envio":"") : status?.signup && process.env.NEXT_PUBLIC_CLINIC_WHATSAPP_SIGNUP==="true" ? "Vincule o número usado pela clínica para atender pacientes." : status ? "A conexão aguarda configuração da Meta." : "Consultando a conexão…"}</p>
     {status?.phone?<button type="button" className="lab-create-activity" onClick={disconnect} disabled={busy}>Desconectar WhatsApp</button>:<button type="button" className="lab-create-activity" onClick={connect} disabled={!sdk||busy}>Conectar WhatsApp</button>}
+    {status?.phone&&<div>
+      <p role="status">{registration?.status==="CONNECTED"?"Conectado na Meta":registration?.status==="PENDING"||registration?.status==="UNREGISTERED"?"Registro pendente na Meta":registration?"Status na Meta: "+registration.status:"Status na Meta aguardando consulta"}</p>
+      <button type="button" className="lab-create-activity" onClick={()=>void checkRegistration()} disabled={busy}>Atualizar status</button>
+      {(registration?.status==="PENDING"||registration?.status==="UNREGISTERED")&&<form autoComplete="off" onSubmit={event=>{event.preventDefault();void checkRegistration(event.currentTarget);}}>
+        <label className="clinical-field">PIN de seis dígitos da verificação em duas etapas
+          <input name="registrationPin" type="password" inputMode="numeric" autoComplete="off" minLength={6} maxLength={6} pattern="[0-9]{6}" required disabled={busy}/>
+        </label>
+        <button type="submit" className="lab-create-activity" disabled={busy}>Registrar número na Meta</button>
+      </form>}
+    </div>}
     {note&&<p role="status">{note}</p>}
   </section>;
 }

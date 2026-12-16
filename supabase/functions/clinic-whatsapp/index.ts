@@ -72,7 +72,7 @@ Deno.serve(async request=>{
     const member=membership.data;
     if(!member)return reply({error:'Acesso negado.'},403);
     const admin=member.role==='owner'||member.role==='admin';
-    if(['connect','unlink','template','preview'].includes(input.action)&&!admin)return reply({error:'Somente a direção e a administração podem gerenciar a integração.'},403);
+    if(['connect','unlink','template','preview','registration-status','register'].includes(input.action)&&!admin)return reply({error:'Somente a direção e a administração podem gerenciar a integração.'},403);
     if(!admin) {
       const permission=await user.from('module_permissions').select('allowed').eq('business_id',business).eq('member_id',member.id).eq('module','support').maybeSingle();
       if(permission.error)throw new Error('database');
@@ -105,6 +105,27 @@ Deno.serve(async request=>{
       return reply({connected:true});
     }
     if(!link)return reply({error:'Conecte primeiro o WhatsApp da clínica.'},409);
+    if(input.action==='registration-status'||input.action==='register') {
+      if(link.phone_id===platformPhone||link.account_id===platformAccount)return reply({error:'Use somente o número da clínica.'},403);
+      if(input.action==='register'&&(typeof input.pin!=='string'||!/^\d{6}$/.test(input.pin)))return reply({error:'Informe um PIN de seis dígitos.'},400);
+      const grant=await tokenCipher(link.token_encrypted,linkScope(link),true);
+      const readStatus=async()=>{
+        const phone=await meta(link.phone_id,grant,undefined,new URLSearchParams({fields:'status'}));
+        return typeof phone.status==='string' ? phone.status.toUpperCase() : 'UNKNOWN';
+      };
+      const status=await readStatus();
+      if(input.action==='registration-status'||status==='CONNECTED')return reply({status});
+      if(!['PENDING','UNREGISTERED'].includes(status))return reply({error:'A Meta retornou o status '+status+'. Confira os detalhes no Gerenciador do WhatsApp antes de tentar registrar.'},409);
+      try {
+        const registration=await meta(link.phone_id+'/register',grant,{messaging_product:'whatsapp',pin:input.pin});
+        if(registration.success!==true)return reply({error:'A Meta ainda não confirmou o registro. Atualize o status antes de tentar novamente.'},502);
+      } catch (error) {
+        if(error instanceof Error && error.name==='MetaRejected')return reply({error:'A Meta recusou o registro. Confira o PIN e as pendências do número no Gerenciador do WhatsApp.'},409);
+        throw error;
+      }
+      const verified=await readStatus().catch(()=> 'UNKNOWN');
+      return reply({status:verified,registrationAccepted:true});
+    }
     if(input.action==='unlink') {
       const removed=await db.from('clinic_whatsapp_connections').delete().eq('business_id',business).eq('phone_id',link.phone_id);
       if(removed.error)throw new Error('database');
