@@ -1,11 +1,13 @@
 import {body,caller,cors,rpc,service,secretMatches} from '../_shared/assistant-runtime.ts';
-import {deliveryEnabled,eligibleReminders,linkScope,meta,normalizeClinicPhone,reminderTemplate,sendClinicMessage,tokenCipher,type ClinicLink} from '../_shared/clinic-whatsapp.ts';
+import {catalogTemplate,deliveryEnabled,eligibleReminders,linkScope,meta,normalizeClinicPhone,reminderTemplate,sendClinicMessage,tokenCipher,type ClinicLink} from '../_shared/clinic-whatsapp.ts';
 
 const env=(name:string)=>Deno.env.get(name)??'';
 const numeric=(value:unknown): value is string=>typeof value==='string'&&/^[0-9]{5,30}$/.test(value);
 const columns='business_id,account_id,phone_id,display_phone,token_encrypted,dry_run,reminder_template';
 const appRule='state:Atendimento:message-automation-settings';
 type Database=ReturnType<typeof service>;
+const catalogFields='name,title,body,requested_category,provider_category,status';
+const catalogActions=['catalog-list','catalog-submit','catalog-refresh'];
 
 async function runReminders(db:Database, link:ClinicLink, preview=false) {
   const keys=['gest-agenda-events','gest-clients',appRule];
@@ -96,7 +98,7 @@ Deno.serve(async request=>{
     const member=membership.data;
     if(!member)return reply({error:'Acesso negado.'},403);
     const admin=member.role==='owner'||member.role==='admin';
-    if(['connect','unlink','template','preview','registration-status','register'].includes(input.action)&&!admin)return reply({error:'Somente a direção e a administração podem gerenciar a integração.'},403);
+    if(['connect','unlink','template','preview','registration-status','register',...catalogActions].includes(input.action)&&!admin)return reply({error:'Somente a direção e a administração podem gerenciar a integração.'},403);
     if(!admin) {
       const permission=await user.from('module_permissions').select('allowed').eq('business_id',business).eq('member_id',member.id).eq('module','support').maybeSingle();
       if(permission.error)throw new Error('database');
@@ -140,6 +142,63 @@ Deno.serve(async request=>{
       return reply({connected:true});
     }
     if(!link)return reply({error:'Conecte primeiro o WhatsApp da clínica.'},409);
+    if(catalogActions.includes(input.action)) {
+      if(link.phone_id===platformPhone||link.account_id===platformAccount)return reply({error:'Use somente a conta de WhatsApp da clínica.'},403);
+      const scope={business_id:business,account_id:link.account_id};
+      const storage=db.from('clinic_whatsapp_templates');
+      if(input.action==='catalog-list') {
+        const rows=await storage.select(catalogFields).match(scope).order('updated_at',{ascending:false}).order('name');
+        if(rows.error)throw new Error('database');
+        return reply({models:rows.data,simulated:link.dry_run});
+      }
+      const spec=input.action==='catalog-submit' ? await catalogTemplate(input.title,input.text,input.category,business) : null;
+      if(input.action==='catalog-submit'&&!spec)return reply({error:'Informe um nome de 3 a 80 caracteres e texto de até 1.024 caracteres. Use apenas {nome}, {data} e {hora} como variáveis e coloque texto antes e depois delas.'},400);
+      const name=spec?.name??input.name;
+      if(typeof name!=='string'||!/^docclin_[a-z0-9_]{1,80}$/.test(name))return reply({error:'Modelo inválido.'},400);
+      const key={...scope,name};
+      const save=async(status:string,category:string|null)=>{
+        const saved=await storage.update({status,provider_category:category,updated_at:new Date().toISOString()}).match(key).select(catalogFields).single();
+        if(saved.error)throw new Error('database');
+        return saved.data;
+      };
+      if(spec) {
+        const draft=await storage.upsert({...key,title:spec.title,body:spec.text,requested_category:spec.category},{onConflict:'business_id,account_id,name',ignoreDuplicates:true});
+        if(draft.error)throw new Error('database');
+      }
+      const entry=await storage.select(catalogFields).match(key).maybeSingle();
+      if(entry.error)throw new Error('database');
+      if(!entry.data)return reply({error:'Modelo não encontrado.'},404);
+      if(link.dry_run) {
+        return reply({model:spec&&entry.data.status==='DRAFT'?await save('SIMULATED',null):entry.data});
+      }
+      if(spec) {
+        const cutoff=new Date(Date.now()-30000).toISOString();
+        const claim=await storage.update({status:'SUBMITTING',updated_at:new Date().toISOString()}).match(key)
+          .or('status.in.(DRAFT,SIMULATED,SUBMISSION_ERROR),and(status.eq.SUBMITTING,updated_at.lt.'+cutoff+')').select('name');
+        if(claim.error)throw new Error('database');
+        if(!claim.data?.length)return reply({model:entry.data});
+      }
+      try {
+        const grant=await tokenCipher(link.token_encrypted,linkScope(link),true);
+        const path=link.account_id+'/message_templates';
+        const listing=await meta(path,grant,undefined,new URLSearchParams({name,fields:'name,language,status,category'}));
+        let review=listing.data?.find((row:any)=>row.name===name&&row.language==='pt_BR');
+        if(!review&&spec) {
+          const component={type:'BODY',text:spec.body,...(spec.examples.length?{example:{body_text:[spec.examples]}}:{})};
+          review=await meta(path,grant,{name,language:'pt_BR',category:spec.category,components:[component]});
+        }
+        if(!review) {
+          const status=entry.data.status;
+          const submitted=!['DRAFT','SIMULATED','SUBMISSION_ERROR','SUBMITTING'].includes(status);
+          return reply({model:submitted?await save('UNAVAILABLE',entry.data.provider_category):entry.data});
+        }
+        return reply({model:await save(String(review.status??'PENDING'),typeof review.category==='string'?review.category:null)});
+      } catch (error) {
+        if(spec)await save('SUBMISSION_ERROR',null);
+        const rejected=error instanceof Error&&error.name==='MetaRejected';
+        return reply({error:rejected?'A Meta recusou a operação. Confira o texto, a categoria e as permissões da conta.':'A Meta não confirmou a operação. Atualize o status antes de tentar novamente.'},rejected?422:503);
+      }
+    }
     if(input.action==='registration-status'||input.action==='register') {
       if(link.phone_id===platformPhone||link.account_id===platformAccount)return reply({error:'Use somente o número da clínica.'},403);
       if(input.action==='register'&&(typeof input.pin!=='string'||!/^\d{6}$/.test(input.pin)))return reply({error:'Informe um PIN de seis dígitos.'},400);

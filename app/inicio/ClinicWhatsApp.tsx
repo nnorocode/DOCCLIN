@@ -295,6 +295,90 @@ export function ClinicReminderActions({text}:{text:string}){
   return member&&supabaseConfigured&&isManager(member.role)?<ReminderActions key={member.businessId+":"+member.userId} business={member.businessId} text={text}/>:null;
 }
 
+type CatalogModel={
+  name:string;
+  title:string;
+  body:string;
+  requested_category:"UTILITY"|"MARKETING";
+  provider_category:string|null;
+  status:string;
+};
+type CatalogResult={models:CatalogModel[];simulated:boolean};
+const modelLabels:Record<string,string>={
+  DRAFT:"Rascunho", SIMULATED:"Simulado", SUBMITTING:"Aguardando confirmação",
+  SUBMISSION_ERROR:"Envio não confirmado", PENDING:"Em análise", APPROVED:"Aprovado",
+  REJECTED:"Rejeitado", IN_APPEAL:"Em recurso", PAUSED:"Pausado", DISABLED:"Desativado",
+  UNAVAILABLE:"Indisponível", DELETED:"Excluído", PENDING_DELETION:"Exclusão pendente",
+  ARCHIVED:"Arquivado", LIMIT_EXCEEDED:"Limite atingido",
+};
+const modelCategories:Record<string,string>={UTILITY:"Utilidade",MARKETING:"Marketing",AUTHENTICATION:"Autenticação"};
+const emptyModel={title:"",text:"",category:"UTILITY"};
+
+export function ClinicTemplateCatalog(){
+  const member=useAccess().member;
+  return member&&supabaseConfigured&&isManager(member.role)?<TemplateCatalog key={member.businessId+":"+member.userId} business={member.businessId}/>:null;
+}
+
+function TemplateCatalog({business}:{business:string}){
+  const [catalog,setCatalog]=useState<CatalogResult|null>(null);
+  const [noPhone,setNoPhone]=useState(false);
+  const [draft,setDraft]=useState<typeof emptyModel|null>(null);
+  const [busy,setBusy]=useState(false);
+  const [notice,setNotice]=useState("");
+  useEffect(()=>{
+    let current=true;
+    void whatsapp<Status>(business,"status").then(async status=>{
+      if(!current)return;
+      if(!status.phone){setNoPhone(true);return;}
+      const result=await whatsapp<CatalogResult>(business,"catalog-list");
+      if(current)setCatalog(result);
+    }).catch(error=>{if(current)setNotice((error as Error).message);});
+    return ()=>{current=false;};
+  },[business]);
+
+  const perform=async(action:"catalog-submit"|"catalog-refresh",fields:Record<string,unknown>)=>{
+    if(busy)return;
+    setBusy(true);
+    setNotice("");
+    try {
+      const {model}=await whatsapp<{model:CatalogModel}>(business,action,fields);
+      setCatalog(current=>current&&({...current,models:[model,...current.models.filter(row=>row.name!==model.name)]}));
+      if(action==="catalog-submit"){
+        setDraft(null);
+        setNotice(model.status==="SIMULATED"?"Modelo salvo em modo de teste.":"Status do modelo: "+(modelLabels[model.status]??model.status)+".");
+      }
+    } catch(error) {
+      setNotice((error as Error).message);
+      if(action==="catalog-submit")await whatsapp<CatalogResult>(business,"catalog-list").then(setCatalog).catch(()=>{});
+    } finally {setBusy(false);}
+  };
+
+  return <section className="client-record-panel message-automation-settings">
+    <header><h2><MessageCircle size={18}/>Modelos do WhatsApp</h2></header>
+    {noPhone&&<p className="workflow-helper">Conecte o WhatsApp da clínica em Configurações → Integrações para cadastrar modelos.</p>}
+    {catalog&&<>
+      <p className="workflow-helper">{catalog.simulated?"Modo de teste. Os modelos ficam salvos no DocClin para conferência.":"Cadastre textos para aprovação na Meta. Modelos aprovados podem ser usados em Conversas após a janela de 24 horas."}</p>
+      {!draft&&<button type="button" className="lab-create-activity" disabled={busy} onClick={()=>{setNotice("");setDraft(emptyModel);}}>Novo modelo do WhatsApp</button>}
+      {draft&&<form className="automation-rule-fields" onSubmit={event=>{event.preventDefault();void perform("catalog-submit",draft);}}>
+        <label className="clinical-field">Nome do modelo<input required minLength={3} maxLength={80} value={draft.title} onChange={event=>setDraft({...draft,title:event.target.value})}/></label>
+        <label className="clinical-field">Categoria<select value={draft.category} onChange={event=>setDraft({...draft,category:event.target.value})}><option value="UTILITY">Utilidade</option><option value="MARKETING">Marketing</option></select></label>
+        <label className="clinical-field">Texto do modelo<textarea required maxLength={1024} rows={4} value={draft.text} onChange={event=>setDraft({...draft,text:event.target.value})}/></label>
+        <small className="workflow-helper">Variáveis disponíveis: {"{nome}"}, {"{data}"} e {"{hora}"}. Use dados fictícios ao escrever exemplos.</small>
+        <div>
+          <button type="submit" className="lab-create-activity" disabled={busy}>{catalog.simulated?"Salvar modelo de teste":"Enviar para aprovação"}</button>
+          <button type="button" className="lab-create-activity" disabled={busy} onClick={()=>setDraft(null)}>Cancelar</button>
+        </div>
+      </form>}
+      {catalog.models.length>0&&<div className="support-template-list">{catalog.models.map(model=><article key={model.name}>
+        <span><strong>{model.title}</strong><p>{model.body}</p><small>{modelCategories[model.provider_category??model.requested_category]} · {modelLabels[model.status]??model.status}</small></span>
+        {!catalog.simulated&&<button type="button" disabled={busy} onClick={()=>void perform("catalog-refresh",{name:model.name})}>Atualizar status</button>}
+        {!catalog.simulated&&["DRAFT","SIMULATED","SUBMISSION_ERROR","SUBMITTING","REJECTED","UNAVAILABLE"].includes(model.status)&&<button type="button" disabled={busy} onClick={()=>setDraft({title:model.title,text:model.body,category:model.requested_category})}>Revisar modelo</button>}
+      </article>)}</div>}
+    </>}
+    {notice&&<p role="status">{notice}</p>}
+  </section>;
+}
+
 function ReminderActions({business,text}:{business:string;text:string}){
   const [status,setStatus]=useState<Status|null>(null),[busy,setBusy]=useState(false),[note,setNote]=useState("");
   useEffect(()=>{let active=true;void whatsapp<Status>(business,"status").then(result=>{if(active)setStatus(result);}).catch(()=>{});return()=>{active=false;};},[business]);

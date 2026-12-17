@@ -1,7 +1,7 @@
 "use client";
 import { readData, useStoredData } from "../../lib/operational-data";
 import { isRemoteStorage } from "../../lib/local-store";
-import {ClinicReminderActions} from "./ClinicWhatsApp";
+import {ClinicReminderActions,ClinicTemplateCatalog} from "./ClinicWhatsApp";
 import { ClientSelect } from "./ClientSelect";
 import { MessageCircle } from "lucide-react";
 import { legacyMessageAutomationKey, messageAutomationKey, resolveMessageRules, type MessageRule } from "../../lib/message-automations";
@@ -11,7 +11,7 @@ export default function MessageAutomationSettings(){
  const legacyRules = remote && storedRules === null ? readData<MessageRule[] | null>(legacyMessageAutomationKey, null) : null;
  const rules=resolveMessageRules(storedRules);
  const update=(id:string,patch:Partial<MessageRule>)=>setStoredRules(current=>resolveMessageRules(current).map(rule=>rule.id===id?{...rule,...patch}:rule));
- return <section className="client-record-panel message-automation-settings"><header><h2><MessageCircle size={18}/>Automações de mensagens</h2></header>
+ return <><ClinicTemplateCatalog/><section className="client-record-panel message-automation-settings"><header><h2><MessageCircle size={18}/>Automações de mensagens</h2></header>
    <p className="workflow-helper">A confirmação de consulta usa o WhatsApp vinculado à clínica. As outras regras ficam disponíveis para configuração.</p>
    {Array.isArray(legacyRules) && legacyRules.length > 0 && <button type="button" className="lab-create-activity" onClick={()=>setStoredRules(resolveMessageRules(legacyRules))}>Importar regras deste navegador para a empresa</button>}
    <div className="support-campaign-grid">{rules.map(rule=><details className="support-campaign-card" key={rule.id}>
@@ -25,5 +25,5 @@ export default function MessageAutomationSettings(){
      </div>
    </details>)}</div>
    <small className="workflow-helper">Variáveis: {'{nome}'}, {'{data}'} e {'{hora}'}. Respeite as preferências de contato do paciente.</small>
- </section>;
+ </section></>;
 }

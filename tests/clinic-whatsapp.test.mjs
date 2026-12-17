@@ -9,6 +9,19 @@ const now=new Date('2026-12-15T16:00:00Z');
 const appointment={id:42,eventType:'consulta',status:'pending',date:'2026-12-16',startMinutes:870,patientId:'p'};
 const patient={id:'p',name:'Paciente Exemplo',phone:'(11) 90000-0000',whatsappReminderOptIn:true};
 
+test('clinic catalog builds stable account-safe names and uses fictitious approval examples',async()=>{
+  const body='Olá, {nome}! Sua consulta é em {data}.';
+  const model=await backend.catalogTemplate('Confirmação de consulta',body,'UTILITY','clinic-a');
+  assert.match(model.name,/^docclin_confirmacao_de_consulta_[0-9a-f]{24}$/);
+  assert.deepEqual(await backend.catalogTemplate('Confirmação de consulta',body,'UTILITY','clinic-a'),model);
+  assert.notEqual((await backend.catalogTemplate('Confirmação de consulta',body,'UTILITY','clinic-b')).name,model.name);
+  assert.equal(model.body,'Olá, {{1}}! Sua consulta é em {{2}}.');
+  assert.deepEqual(model.examples,['Paciente Exemplo','30/12/2026']);
+  assert.equal(await backend.catalogTemplate('Consulta','Olá, {documento}!','UTILITY','clinic-a'),null);
+  assert.equal(await backend.catalogTemplate('Consulta','Olá, {nome}','UTILITY','clinic-a'),null);
+  assert.equal(await backend.catalogTemplate('Consulta',body,'AUTHENTICATION','clinic-a'),null);
+});
+
 test('models and reminders use clinic calendar, patient ID, permission and unique slot',async()=>{
   const template=await backend.reminderTemplate(rule.text);
   assert.deepEqual(template.variables,['nome','data']);
@@ -39,7 +52,7 @@ test('routing uses both provider identifiers, deduplicates events, and blocks br
   const db=new PGlite();
   try{
     await db.exec("create role anon; create role authenticated; create role service_role bypassrls; create table public.businesses(id uuid primary key); create table public.business_state(business_id uuid,state_key text,value text);");
-    for(const file of ['20261028041057_whatsapp_webhook_inbox.sql','20261215202600_clinic_whatsapp.sql']){
+    for(const file of ['20261028041057_whatsapp_webhook_inbox.sql','20261215202600_clinic_whatsapp.sql','20261217140000_clinic_whatsapp_template_catalog.sql']){
       await db.exec(readFileSync(new URL('../supabase/migrations/'+file,import.meta.url),'utf8'));
     }
     const clinic='10000000-0000-0000-0000-000000000001';
@@ -57,6 +70,7 @@ test('routing uses both provider identifiers, deduplicates events, and blocks br
     await db.exec('reset role; set role authenticated');
     await assert.rejects(db.query('select * from public.clinic_whatsapp_connections'),/permission denied/);
     await assert.rejects(db.query('select * from public.clinic_whatsapp_messages'),/permission denied/);
+    await assert.rejects(db.query('select * from public.clinic_whatsapp_templates'),/permission denied/);
     await assert.rejects(db.query('select * from public.clinic_whatsapp_reminder_inputs($1)',[clinic]),/permission denied/);
   }finally{await db.close();}
 });

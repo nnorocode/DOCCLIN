@@ -44,6 +44,22 @@ export function normalizeClinicPhone(raw: unknown) {
 }
 
 const samples = {nome:'Paciente Exemplo',data:'30/12/2026',hora:'14:30'};
+export async function catalogTemplate(title: unknown, text: unknown, category: unknown, business: string) {
+  if (typeof title !== 'string' || typeof text !== 'string' || (category !== 'UTILITY' && category !== 'MARKETING')) return null;
+  const label = title.trim();
+  const clean = text.trim();
+  if (label.length < 3 || label.length > 80 || !clean || clean.length > 1024 || /\{\{|\}\}|\t/.test(clean)) return null;
+  const examples: string[] = [];
+  const body = clean.replace(/\{(nome|data|hora)\}/g, (_, key: keyof typeof samples) => {
+    examples.push(samples[key]);
+    return '{{'+examples.length+'}}';
+  });
+  if (/[{}]/.test(body.replace(/\{\{\d+\}\}/g,'')) || body.startsWith('{{') || body.endsWith('}}')) return null;
+  const slug = label.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,'_').replace(/^_+|_+$/g,'').slice(0,48) || 'mensagem';
+  const hash = Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',encode.encode(JSON.stringify([business,label,clean,category])))),n=>n.toString(16).padStart(2,'0')).join('').slice(0,24);
+  return {name:'docclin_'+slug+'_'+hash,title:label,text:clean,body,examples,category};
+}
+
 export async function reminderTemplate(text: unknown) {
   if (typeof text !== 'string') return null;
   const clean=text.trim();
