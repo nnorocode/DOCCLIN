@@ -9,6 +9,7 @@ import {useAccess} from "./AccessControl";
 type Signup={appId:string;configId:string;version:string};
 type Status={phone:string|null;simulated:boolean;template:string|null;signup:Signup|null};
 type Registration={status:string;registrationAccepted?:boolean};
+type ConversationStatus={phone:string|null;connected:boolean|null;replyMode:"live"|"simulation"|"disabled"};
 type Thread={recipient:string;contact_name:string;body:string;occurred_at:string};
 type Message={id:string;body:string;direction:"inbound"|"outbound";status:string;occurred_at:string};
 type MetaSdk={init:(options:object)=>void;login:(callback:(result:{authResponse?:{code?:string}})=>void,options:object)=>void};
@@ -159,7 +160,7 @@ export function ClinicWhatsAppInbox(){
 }
 
 function Inbox({business}:{business:string}){
-  const [status,setStatus]=useState<Status|null>(null);
+  const [status,setStatus]=useState<ConversationStatus|null>(null);
   const [threads,setThreads]=useState<Thread[]>([]);
   const [messages,setMessages]=useState<Message[]>([]);
   const [recipient,select]=useState("");
@@ -176,7 +177,7 @@ function Inbox({business}:{business:string}){
       if(loading)return;
       loading=true;
       try {
-        const connection=await whatsapp<Status>(business,"status");
+        const connection=await whatsapp<ConversationStatus>(business,"conversation-status");
         if(!active)return;
         setStatus(connection);
         if(!connection.phone){setThreads([]);setMessages([]);return;}
@@ -210,11 +211,11 @@ function Inbox({business}:{business:string}){
   const send=async(event:React.FormEvent)=>{
     event.preventDefault();
     const text=draft.trim();
-    if(!text||!recipient||busy||!status?.phone)return;
+    if(!text||!recipient||busy||!status?.phone||status.replyMode==="disabled")return;
     setBusy(true);setError("");
     if(pending.current?.text!==text||pending.current?.recipient!==recipient)pending.current={key:crypto.randomUUID(),recipient,text};
     try {
-      const data=await whatsapp<{status:string}>(business,"reply",{recipient,text,requestId:pending.current.key});
+      const data=await whatsapp<{status:string}>(business,"reply",{recipient,text,mode:status.replyMode,requestId:pending.current.key});
       if(data.status==="failed"||data.status==="processing")setError(statuses[data.status]);
       pending.current=null;setDraft("");
     } catch(cause){setError((cause as Error).message);}
@@ -222,25 +223,27 @@ function Inbox({business}:{business:string}){
   };
   const selected=threads.find(thread=>thread.recipient===recipient);
   return <>
-    {!status?.phone?<p role="status">{error||(status?"Vincule o número da clínica em Configurações → Integrações → WhatsApp.":"Consultando a integração…")}</p>:
+    {!status?.phone?<p role="status">{error||(status?"Você não pode enviar mensagens porque o WhatsApp da clínica está desconectado. Vá a Configurações → Integrações → WhatsApp da clínica.":"Consultando a integração…")}</p>:
+    <>
+    {status.replyMode==="disabled"&&<p role="status" className="workflow-helper">{status.connected===false?"Você não pode enviar mensagens porque o WhatsApp da clínica está desconectado.":status.connected===null?"Não foi possível confirmar a conexão com a Meta.":"O envio pelo WhatsApp da clínica está indisponível."} Confira Configurações → Integrações → WhatsApp da clínica.</p>}
     <div className="support-inbox-shell">
       <aside className="support-contact-list">
         <header><input aria-label="Buscar conversa" placeholder="Buscar conversa..." value={search} onChange={event=>setSearch(event.target.value)}/><span>{threads.length} conversas</span></header>
         <div>{threads.filter(thread=>(thread.contact_name+" "+thread.recipient).toLowerCase().includes(search.toLowerCase())).map(thread=><button key={thread.recipient} type="button" disabled={busy} className={thread.recipient===recipient?"active":""} onClick={()=>{setMessages([]);select(thread.recipient);setDraft("");setError("");}}><i>{thread.contact_name.slice(0,2)||"WA"}</i><span><strong>{thread.contact_name||"+"+thread.recipient}</strong><small>{thread.body}</small></span></button>)}</div>
       </aside>
       {selected?<article className="support-chat">
-        <header><strong>{selected.contact_name||"+"+selected.recipient}</strong><small>{status.simulated?"Teste · sem envio real":"WhatsApp da clínica"}</small></header>
+        <header><strong>{selected.contact_name||"+"+selected.recipient}</strong><small>{status.replyMode==="simulation"?"Teste · sem envio real":"WhatsApp da clínica"}</small></header>
         <div className="support-chat-history">{messages.map(message=><div key={message.id} className={message.direction==="inbound"?"client":"team"}><span>{message.body}<time>{new Date(message.occurred_at).toLocaleString("pt-BR")} · {statuses[message.status]}</time></span></div>)}</div>
-        <form className="support-chat-composer" onSubmit={send}>
+        {status.replyMode!=="disabled"&&<form className="support-chat-composer" onSubmit={send}>
           <textarea className="support-message-draft" aria-label="Resposta" placeholder="Digite sua resposta…" rows={1}
             maxLength={4096} value={draft} onChange={event=>setDraft(event.target.value)}/>
           <button type="submit" className="support-send" disabled={busy||!draft.trim()}>
             <ArrowUpRight size={17} aria-hidden="true"/>
-            {status.simulated?"Simular resposta":"Responder"}
+            {status.replyMode==="simulation"?"Simular resposta":"Responder"}
           </button>
-        </form>
+        </form>}
       </article>:<p>{threads.length?"Selecione uma conversa.":"Nenhuma conversa recebida."}</p>}
-    </div>}
+    </div></>}
     {status?.phone&&error&&<p role="status">{error}</p>}
   </>;
 }

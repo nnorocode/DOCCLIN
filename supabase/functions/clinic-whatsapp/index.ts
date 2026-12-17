@@ -84,7 +84,18 @@ Deno.serve(async request=>{
     const config={appId:env('META_APP_ID'),configId:env('META_WHATSAPP_CONFIG_ID'),version:env('META_GRAPH_VERSION')||'v26.0'};
     const platformPhone=env('META_PLATFORM_PHONE_ID'),platformAccount=env('META_PLATFORM_WABA_ID');
     const ready=numeric(config.appId)&&numeric(config.configId)&&numeric(platformPhone)&&numeric(platformAccount)&&Boolean(env('META_APP_SECRET')&&env('CLINIC_WHATSAPP_ENCRYPTION_KEY'));
+    // Restrict reply simulation to the existing DOCCLIN Testes fixture and its test number.
+    const canSimulateReply=Boolean(link?.dry_run&&business==='8ef4b6a8-a7ed-41fa-8ffc-e8ebb86b024f'&&link.phone_id==='1442208502317831');
+    const readPhoneStatus=async(connection:ClinicLink)=>{
+      const grant=await tokenCipher(connection.token_encrypted,linkScope(connection),true);
+      const phone=await meta(connection.phone_id,grant,undefined,new URLSearchParams({fields:'status'}));
+      return typeof phone.status==='string' ? phone.status.toUpperCase() : 'UNKNOWN';
+    };
     if(input.action==='status')return reply({phone:link?.display_phone??null,simulated:!link||!deliveryEnabled(link),template:link?.reminder_template??null,signup:admin&&ready?config:null});
+    if(input.action==='conversation-status'){
+      const connected=link ? await readPhoneStatus(link).then(status=>status==='CONNECTED').catch(()=>null) : false;
+      return reply({phone:link?.display_phone??null,connected,replyMode:connected?(canSimulateReply?'simulation':link&&deliveryEnabled(link)?'live':'disabled'):'disabled'});
+    }
     if(input.action==='connect') {
       if(link)return reply({error:'Desconecte o número atual antes de vincular outro.'},409);
       if(!ready)return reply({error:'A conexão com a Meta ainda aguarda configuração.'},503);
@@ -109,11 +120,7 @@ Deno.serve(async request=>{
       if(link.phone_id===platformPhone||link.account_id===platformAccount)return reply({error:'Use somente o número da clínica.'},403);
       if(input.action==='register'&&(typeof input.pin!=='string'||!/^\d{6}$/.test(input.pin)))return reply({error:'Informe um PIN de seis dígitos.'},400);
       const grant=await tokenCipher(link.token_encrypted,linkScope(link),true);
-      const readStatus=async()=>{
-        const phone=await meta(link.phone_id,grant,undefined,new URLSearchParams({fields:'status'}));
-        return typeof phone.status==='string' ? phone.status.toUpperCase() : 'UNKNOWN';
-      };
-      const status=await readStatus();
+      const status=await readPhoneStatus(link);
       if(input.action==='registration-status'||status==='CONNECTED')return reply({status});
       if(!['PENDING','UNREGISTERED'].includes(status))return reply({error:'A Meta retornou o status '+status+'. Confira os detalhes no Gerenciador do WhatsApp antes de tentar registrar.'},409);
       try {
@@ -123,7 +130,7 @@ Deno.serve(async request=>{
         if(error instanceof Error && error.name==='MetaRejected')return reply({error:'A Meta recusou o registro. Confira o PIN e as pendências do número no Gerenciador do WhatsApp.'},409);
         throw error;
       }
-      const verified=await readStatus().catch(()=> 'UNKNOWN');
+      const verified=await readPhoneStatus(link).catch(()=> 'UNKNOWN');
       return reply({status:verified,registrationAccepted:true});
     }
     if(input.action==='unlink') {
@@ -160,9 +167,13 @@ Deno.serve(async request=>{
       return reply({messages:(rows.data??[]).reverse()});
     }
     if(input.action!=='reply'||typeof input.text!=='string'||!input.text.trim()||input.text.trim().length>4096||typeof input.requestId!=='string'||! /^[a-f0-9-]{36}$/i.test(input.requestId))return reply({error:'Mensagem inválida.'},400);
+    const live=deliveryEnabled(link);
+    if(!live&&!canSimulateReply)return reply({error:'O envio ainda não está disponível. Confira Configurações → Integrações.'},409);
+    if(input.mode!==(live?'live':'simulation'))return reply({error:'O modo de envio mudou. Atualize a conversa antes de responder.'},409);
+    if(await readPhoneStatus(link)!=='CONNECTED')return reply({error:'O WhatsApp da clínica está desconectado. Confira Configurações → Integrações.'},409);
     const recent=await messages().eq('direction','inbound').gte('occurred_at',new Date(Date.now()-86400000).toISOString()).limit(1);
     if(recent.error)throw new Error('database');
-    if(!recent.data?.length)return reply({error:'Aguarde uma mensagem do paciente para abrir a janela de resposta de 24 horas.'},409);
+    if(!recent.data?.length)return reply({error:'A janela de 24 horas para texto livre está fechada. Uma nova mensagem do paciente reabre a janela.'},409);
     const text=input.text.trim();
     return reply({status:await sendClinicMessage(db,link,recipient,'reply:'+input.requestId,text,{type:'text',text:{body:text,preview_url:false}})});
   } catch {return reply({error:'Não foi possível concluir a operação. Confira o estado atual antes de tentar novamente.'},503);}
