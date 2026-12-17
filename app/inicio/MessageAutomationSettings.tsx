@@ -24,7 +24,8 @@ export default function MessageAutomationSettings({ readyMessages }: { readyMess
        {rule.id==="confirmation" && <ClinicReminderActions text={rule.text}/> }
        <small className="workflow-helper">{remote ? "Configuração compartilhada com a empresa." : "Configuração desta demonstração."}</small>
      </div>
-   </details>)}{readyMessages}</div>
+   </details>)}</div>
+   {readyMessages&&<div className="support-campaign-grid">{readyMessages}</div>}
    <small className="workflow-helper">Variáveis: {'{nome}'}, {'{data}'} e {'{hora}'}. Respeite as preferências de contato do paciente.</small>
  </section></>;
 }

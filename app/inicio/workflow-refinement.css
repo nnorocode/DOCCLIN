@@ -70,6 +70,12 @@
 .gest-redesign .message-automation-settings { display:grid; gap:16px; margin:0; }
 .gest-redesign .message-automation-settings > header { margin:0; }
 .gest-redesign .message-automation-settings .support-campaign-grid { margin:0; align-items:start; gap:12px; }
+.support-automation-panel:has(> .support-attendant-messages) > :is(.support-rule-grid,.support-attendant-messages) { gap:12px; }
+.support-automation-panel > .support-attendant-messages { margin-top:12px; }
+.support-attendant-messages .support-ready-message { min-width:0; overflow-wrap:anywhere; }
+@media (min-width:721px) {
+  .support-automation-panel:has(> .support-attendant-messages) > .support-rule-grid { grid-template-columns:repeat(2,minmax(0,1fr)); }
+}
 .gest-redesign .message-automation-settings h2 { display:flex; align-items:center; gap:8px; }
 .gest-redesign .message-automation-settings .lab-select-trigger { height:36px; min-height:36px; color:#607d98; font-size:13px; border-radius:18px; }
 .gest-redesign .message-automation-settings .lab-select-trigger span { color:inherit; }
