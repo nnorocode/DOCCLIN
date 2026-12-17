@@ -81,6 +81,11 @@
 .gest-redesign .automation-rule-heading .switch.on { background:#648bb7; }
 .gest-redesign .automation-rule-fields .client-select { width:100%; min-width:0; }
 .gest-redesign .automation-rule-fields .clinical-field { margin:0; }
+.gest-redesign .clinic-template-catalog { grid-template-columns:minmax(0,1fr); }
+.gest-redesign .clinic-template-catalog > * { grid-column:1; min-width:0; }
+.gest-redesign .clinic-template-catalog > button { justify-self:start; max-width:100%; }
+.clinic-template-catalog .support-template-list article { flex-wrap:wrap; overflow-wrap:anywhere; }
+.clinic-template-actions { display:flex; flex-wrap:wrap; gap:8px; }
 .gest-redesign .support-filter-box { display:flex; flex-wrap:nowrap; align-items:center; gap:6px; flex:0 0 auto; width:max-content; }
 .gest-redesign .support-filter-box > .client-select { flex:0 0 125px; width:125px; min-width:125px; z-index:auto; }
 .gest-redesign .support-filter-box > .client-select:has([aria-expanded="true"]) { z-index:250; }

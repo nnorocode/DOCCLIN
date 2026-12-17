@@ -353,7 +353,7 @@ function TemplateCatalog({business}:{business:string}){
     } finally {setBusy(false);}
   };
 
-  return <section className="client-record-panel message-automation-settings">
+  return <section className="client-record-panel message-automation-settings clinic-template-catalog">
     <header><h2><MessageCircle size={18}/>Modelos do WhatsApp</h2></header>
     {noPhone&&<p className="workflow-helper">Conecte o WhatsApp da clínica em Configurações → Integrações para cadastrar modelos.</p>}
     {catalog&&<>
@@ -364,15 +364,17 @@ function TemplateCatalog({business}:{business:string}){
         <label className="clinical-field">Categoria<select value={draft.category} onChange={event=>setDraft({...draft,category:event.target.value})}><option value="UTILITY">Utilidade</option><option value="MARKETING">Marketing</option></select></label>
         <label className="clinical-field">Texto do modelo<textarea required maxLength={1024} rows={4} value={draft.text} onChange={event=>setDraft({...draft,text:event.target.value})}/></label>
         <small className="workflow-helper">Variáveis disponíveis: {"{nome}"}, {"{data}"} e {"{hora}"}. Use dados fictícios ao escrever exemplos.</small>
-        <div>
+        <div className="clinic-template-actions">
           <button type="submit" className="lab-create-activity" disabled={busy}>{catalog.simulated?"Salvar modelo de teste":"Enviar para aprovação"}</button>
           <button type="button" className="lab-create-activity" disabled={busy} onClick={()=>setDraft(null)}>Cancelar</button>
         </div>
       </form>}
       {catalog.models.length>0&&<div className="support-template-list">{catalog.models.map(model=><article key={model.name}>
         <span><strong>{model.title}</strong><p>{model.body}</p><small>{modelCategories[model.provider_category??model.requested_category]} · {modelLabels[model.status]??model.status}</small></span>
-        {!catalog.simulated&&<button type="button" disabled={busy} onClick={()=>void perform("catalog-refresh",{name:model.name})}>Atualizar status</button>}
-        {!catalog.simulated&&["DRAFT","SIMULATED","SUBMISSION_ERROR","SUBMITTING","REJECTED","UNAVAILABLE"].includes(model.status)&&<button type="button" disabled={busy} onClick={()=>setDraft({title:model.title,text:model.body,category:model.requested_category})}>Revisar modelo</button>}
+        {!catalog.simulated&&<div className="clinic-template-actions">
+          <button type="button" disabled={busy} onClick={()=>void perform("catalog-refresh",{name:model.name})}>Atualizar status</button>
+          {["DRAFT","SIMULATED","SUBMISSION_ERROR","SUBMITTING","REJECTED","UNAVAILABLE"].includes(model.status)&&<button type="button" disabled={busy} onClick={()=>setDraft({title:model.title,text:model.body,category:model.requested_category})}>Revisar modelo</button>}
+        </div>}
       </article>)}</div>}
     </>}
     {notice&&<p role="status">{notice}</p>}
