@@ -1,7 +1,7 @@
 "use client";
 
 import {useEffect,useRef,useState} from "react";
-import {MessageCircle} from "lucide-react";
+import {ArrowUpRight,MessageCircle} from "lucide-react";
 import {getSupabase,supabaseConfigured} from "../../lib/supabase/client";
 import {flushStorage} from "../../lib/local-store";
 import {useAccess} from "./AccessControl";
@@ -231,7 +231,14 @@ function Inbox({business}:{business:string}){
       {selected?<article className="support-chat">
         <header><strong>{selected.contact_name||"+"+selected.recipient}</strong><small>{status.simulated?"Teste · sem envio real":"WhatsApp da clínica"}</small></header>
         <div className="support-chat-history">{messages.map(message=><div key={message.id} className={message.direction==="inbound"?"client":"team"}><span>{message.body}<time>{new Date(message.occurred_at).toLocaleString("pt-BR")} · {statuses[message.status]}</time></span></div>)}</div>
-        <form onSubmit={send}><footer><textarea className="support-message-draft" aria-label="Resposta" maxLength={4096} value={draft} onChange={event=>setDraft(event.target.value)}/><button type="submit" className="support-send" disabled={busy||!draft.trim()}>{status.simulated?"Simular resposta":"Responder"}</button></footer></form>
+        <form className="support-chat-composer" onSubmit={send}>
+          <textarea className="support-message-draft" aria-label="Resposta" placeholder="Digite sua resposta…" rows={1}
+            maxLength={4096} value={draft} onChange={event=>setDraft(event.target.value)}/>
+          <button type="submit" className="support-send" disabled={busy||!draft.trim()}>
+            <ArrowUpRight size={17} aria-hidden="true"/>
+            {status.simulated?"Simular resposta":"Responder"}
+          </button>
+        </form>
       </article>:<p>{threads.length?"Selecione uma conversa.":"Nenhuma conversa recebida."}</p>}
     </div>}
     {status?.phone&&error&&<p role="status">{error}</p>}

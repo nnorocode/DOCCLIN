@@ -8645,7 +8645,7 @@ button {
 .support-chat-history > div > span { max-width:min(78%,520px); padding:10px 12px 7px; display:grid; gap:5px; border-radius:6px 18px 18px 18px; color:#46534d; background:#fff; box-shadow:0 4px 14px rgba(54,72,62,.08); font-size:11px; line-height:1.4; }
 .support-chat-history > div.team > span { border-radius:18px 6px 18px 18px; background:#d9f4df; }.support-chat-history > div.ai > span { border-radius:18px 6px 18px 18px; background:#e2edf8; }
 .support-chat-history b { display:flex; align-items:center; gap:5px; color:#4b6d8d; font-size:9px; }.support-chat-history time { color:#839089; font-size:8px; text-align:right; }
-.support-chat > footer { padding:11px 14px; display:flex; align-items:center; gap:8px; border-top:1px solid #dce3df; background:rgba(255,255,255,.82); }
+.support-chat > :is(footer, .support-chat-composer) { padding:11px 14px; display:flex; align-items:center; gap:8px; border-top:1px solid #dce3df; background:rgba(255,255,255,.82); }
 .support-chat > footer input { min-width:0; height:42px; flex:1; padding:0 15px; border:1px solid #d7e0dc; border-radius:21px; outline:0; color:#425048; background:#fff; font-size:11px; }.support-chat > footer button { width:40px; height:40px; display:grid; place-items:center; border:1px solid #d6e0dc; border-radius:50%; color:#61736a; background:#fff; }.support-chat > footer .support-send { color:#fff; border-color:#5b9279; background:#639a80; }
 .support-automation-panel { min-height:520px; padding:20px; }.support-automation-panel > header { min-height:76px; display:flex; align-items:center; gap:12px; }.support-automation-panel > header > i { width:46px; height:46px; display:grid; place-items:center; border-radius:50%; color:#557da5; background:#dfebf6; }.support-automation-panel > header > div { display:grid; gap:3px; }.support-automation-panel > header small { color:#7790a8; font-size:8px; font-weight:750; letter-spacing:.08em; }.support-automation-panel > header h2 { margin:0; color:#37434f; font-size:18px; }.support-automation-panel > header p { margin:0; color:#77838f; font-size:10px; }.support-automation-panel > header .lab-create-activity { margin-left:auto; }
 .support-rule-grid { margin-top:16px; display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:12px; }.support-rule-grid article { min-height:150px; padding:18px; display:flex; align-items:flex-start; justify-content:space-between; gap:12px; border:1px solid rgba(255,255,255,.94); border-radius:24px; background:rgba(255,255,255,.7); box-shadow:inset 0 1px 1px #fff; }.support-rule-grid article > span { display:grid; gap:7px; }.support-rule-grid strong { color:#414d58; font-size:13px; }.support-rule-grid small { color:#798591; font-size:10px; line-height:1.4; }
@@ -8663,7 +8663,7 @@ button {
 .dark .lab-informative-card { background:linear-gradient(145deg,#233142,#1b2634) !important; }
 .dark :is(.lab-informative-card,.v2-metric) :is(span,small,p) { color:#b7c2ce !important; }.dark :is(.lab-informative-card,.v2-metric) :is(strong,b) { color:#f4f8fc !important; }
 .dark .lab-informative-copy small { color:#e4edf6 !important; background:#334456 !important; }
-.dark :is(.lab-select-trigger,.lab-select-menu,.client-local-search,.lab-search-form,input,textarea,select,.settings-form-field,.pricing-section,.support-contact-list > div > button,.support-chat > header,.support-chat > footer) { color:#e8eff7 !important; border-color:#3a4859 !important; background:#243142 !important; box-shadow:none !important; }
+.dark :is(.lab-select-trigger,.lab-select-menu,.client-local-search,.lab-search-form,input,textarea,select,.settings-form-field,.pricing-section,.support-contact-list > div > button,.support-chat > header,.support-chat > footer,.support-chat > .support-chat-composer) { color:#e8eff7 !important; border-color:#3a4859 !important; background:#243142 !important; box-shadow:none !important; }
 .dark input::placeholder,.dark textarea::placeholder { color:#8593a3 !important; }
 .dark .lab-select-menu button { color:#dbe5ef !important; }.dark .lab-select-menu button:hover,.dark .lab-select-menu button.active { color:#fff !important; background:#33465b !important; }
 .dark :is(.finance-tabs,.reports-category-tabs,.settings-modern-tabs,.support-workspace-tabs,.pricing-kind-switch) { border-color:#344255 !important; background:#172230 !important; box-shadow:none !important; }
@@ -8712,7 +8712,30 @@ button {
 .support-chat-history b { font-size:calc(var(--chat-font-size,14px) - 2px); }
 .support-chat-history time { font-size:calc(var(--chat-font-size,14px) - 2px); }
 .support-chat > footer input { font-size:var(--chat-font-size,14px); }
-.support-chat > footer .support-message-draft { min-width:0; min-height:42px; max-height:180px; flex:1; padding:11px 15px; border:1px solid #d7e0dc; border-radius:21px; outline:0; color:#425048; background:#fff; font:inherit; font-size:var(--chat-font-size,14px); line-height:1.4; resize:vertical; }
+.support-chat > :is(footer, .support-chat-composer) .support-message-draft { min-width:0; min-height:42px; max-height:180px; flex:1; padding:11px 15px; border:1px solid #d7e0dc; border-radius:21px; outline:0; color:#425048; background:#fff; font:inherit; font-size:var(--chat-font-size,14px); line-height:1.4; resize:vertical; }
+.support-chat-composer .support-message-draft:focus-visible {
+  outline:2px solid var(--gest-accent, #275477);
+  outline-offset:2px;
+}
+.support-chat-composer .support-send {
+  display:inline-flex;
+  align-items:center;
+  justify-content:center;
+  flex:none;
+  gap:6px;
+  min-height:42px;
+  padding:0 14px;
+  border:1px solid transparent;
+  border-radius:21px;
+  background:var(--gest-accent, #275477);
+  color:#fff;
+  font:inherit;
+  font-size:12px;
+  font-weight:600;
+  cursor:pointer;
+}
+.support-chat-composer .support-send:disabled { opacity:.5; cursor:default; }
+.dark .support-chat-composer .support-send { border-color:#66839b; }
 .support-font-controls { display:flex; align-items:center; gap:3px; margin-left:3px; }
 .support-font-controls button { min-width:34px; height:31px; padding:0 4px; border:1px solid #d8e4ef; border-radius:11px; color:#385b78; background:#f3f8fd; font-size:12px; font-weight:700; cursor:pointer; }
 .support-attach { width:40px; height:40px; display:grid; place-items:center; border:1px solid #d6e0dc; border-radius:50%; color:#61736a; background:#fff; cursor:pointer; }
