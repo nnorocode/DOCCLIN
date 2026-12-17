@@ -5,6 +5,7 @@ import {ArrowUpRight,MessageCircle,Search} from "lucide-react";
 import {getSupabase,supabaseConfigured} from "../../lib/supabase/client";
 import {flushStorage} from "../../lib/local-store";
 import {useAccess} from "./AccessControl";
+import {ClientSelect} from "./ClientSelect";
 
 type Signup={appId:string;configId:string;version:string};
 type Status={phone:string|null;simulated:boolean;template:string|null;signup:Signup|null};
@@ -139,6 +140,7 @@ function Integration({business}:{business:string}){
 
   return <section className="client-record-panel">
     <header><h2><MessageCircle size={18}/>WhatsApp da clínica</h2></header>
+    <p className="workflow-helper">Para usar as conversas e os lembretes no DocClin, a clínica precisa vincular seu número a uma conta na Plataforma WhatsApp Business da Meta. Os pacientes podem usar o WhatsApp comum.</p>
     <p>{status?.phone ? status.phone+(status.simulated?" · Modo de teste, sem envio":"") : status?.signup && process.env.NEXT_PUBLIC_CLINIC_WHATSAPP_SIGNUP==="true" ? "Vincule o número usado pela clínica para atender pacientes." : status ? "A conexão aguarda configuração da Meta." : "Consultando a conexão…"}</p>
     {status?.phone?<button type="button" className="lab-create-activity" onClick={disconnect} disabled={busy}>Desconectar WhatsApp</button>:<button type="button" className="lab-create-activity" onClick={connect} disabled={!sdk||busy}>Conectar WhatsApp</button>}
     {status?.phone&&<div>
@@ -357,11 +359,12 @@ function TemplateCatalog({business}:{business:string}){
     <header><h2><MessageCircle size={18}/>Modelos do WhatsApp</h2></header>
     {noPhone&&<p className="workflow-helper">Conecte o WhatsApp da clínica em Configurações → Integrações para cadastrar modelos.</p>}
     {catalog&&<>
-      <p className="workflow-helper">{catalog.simulated?"Modo de teste. Os modelos ficam salvos no DocClin para conferência.":"Cadastre textos para aprovação na Meta. Modelos aprovados podem ser usados em Conversas após a janela de 24 horas."}</p>
+      <p className="workflow-helper">Ao enviar um modelo para aprovação, o DocClin encaminha o texto à Meta para análise. Depois de aprovado, o modelo pode ser usado em Conversas após a janela de 24 horas.</p>
+      {catalog.simulated&&<p className="workflow-helper">Modo de teste. Os modelos são salvos apenas no DocClin.</p>}
       {!draft&&<button type="button" className="lab-create-activity" disabled={busy} onClick={()=>{setNotice("");setDraft(emptyModel);}}>Novo modelo do WhatsApp</button>}
       {draft&&<form className="automation-rule-fields" onSubmit={event=>{event.preventDefault();void perform("catalog-submit",draft);}}>
         <label className="clinical-field">Nome do modelo<input required minLength={3} maxLength={80} value={draft.title} onChange={event=>setDraft({...draft,title:event.target.value})}/></label>
-        <label className="clinical-field">Categoria<select value={draft.category} onChange={event=>setDraft({...draft,category:event.target.value})}><option value="UTILITY">Utilidade</option><option value="MARKETING">Marketing</option></select></label>
+        <ClientSelect label="Categoria" labelTrigger options={["Utilidade","Marketing"]} value={modelCategories[draft.category]} onChange={value=>setDraft({...draft,category:value==="Marketing"?"MARKETING":"UTILITY"})}/>
         <label className="clinical-field">Texto do modelo<textarea required maxLength={1024} rows={4} value={draft.text} onChange={event=>setDraft({...draft,text:event.target.value})}/></label>
         <small className="workflow-helper">Variáveis disponíveis: {"{nome}"}, {"{data}"} e {"{hora}"}. Use dados fictícios ao escrever exemplos.</small>
         <div className="clinic-template-actions">
