@@ -4,8 +4,9 @@ import { isRemoteStorage } from "../../lib/local-store";
 import {ClinicReminderActions,ClinicTemplateCatalog} from "./ClinicWhatsApp";
 import { ClientSelect } from "./ClientSelect";
 import { MessageCircle } from "lucide-react";
+import type { ReactNode } from "react";
 import { legacyMessageAutomationKey, messageAutomationKey, resolveMessageRules, type MessageRule } from "../../lib/message-automations";
-export default function MessageAutomationSettings(){
+export default function MessageAutomationSettings({ readyMessages }: { readyMessages?: ReactNode } = {}){
  const remote = isRemoteStorage();
  const [storedRules,setStoredRules]=useStoredData<MessageRule[] | null>(remote ? messageAutomationKey : legacyMessageAutomationKey,null);
  const legacyRules = remote && storedRules === null ? readData<MessageRule[] | null>(legacyMessageAutomationKey, null) : null;
@@ -23,7 +24,7 @@ export default function MessageAutomationSettings(){
        {rule.id==="confirmation" && <ClinicReminderActions text={rule.text}/> }
        <small className="workflow-helper">{remote ? "Configuração compartilhada com a empresa." : "Configuração desta demonstração."}</small>
      </div>
-   </details>)}</div>
+   </details>)}{readyMessages}</div>
    <small className="workflow-helper">Variáveis: {'{nome}'}, {'{data}'} e {'{hora}'}. Respeite as preferências de contato do paciente.</small>
  </section></>;
 }
