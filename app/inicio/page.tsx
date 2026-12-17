@@ -42,6 +42,7 @@ import FinanceExperience from "./FinanceExperience";
 import TimeClockExperience, { readClockState, countLateDays, type ClockState } from "./TimeClockExperience";
 import PurchaseMarketWatch from "./PurchaseMarketWatch";
 import InvestmentSimulator from "./InvestmentSimulator";
+import { legacyReadyMessageIndex, readyMessageTemplatesKey } from "../../lib/message-automations";
 import InfoHint from "./InfoHint";
 import { ClinicWhatsAppSettings, ClinicWhatsAppInbox } from "./ClinicWhatsApp";
 import { AccessProvider, AccessSettings, useAccess } from "./AccessControl";
@@ -4466,11 +4467,12 @@ function SupportView() {
   const [clientHistoryOpen, setClientHistoryOpen] = useState(false);
   const [campaigns, setCampaigns] = useState<AnnualCampaign[]>(buildAnnualCampaigns);
   const [campaignsLoaded, setCampaignsLoaded] = useState(false);
-  const [templates, setTemplates] = useStoredData<Array<[string, string]>>("gest-support-templates", [["Boas-vindas", "Olá! Seja bem-vindo à Bella Gestão. Como podemos ajudar?"], ["Confirmação", "Seu atendimento está confirmado. Se precisar alterar, responda esta mensagem."], ["Cobrança", "Olá! Enviamos os dados da sua cobrança. Posso ajudar com alguma dúvida?"], ["Encerramento", "Seu atendimento foi concluído. Ficamos à disposição sempre que precisar."]]);
+  const [templates, setTemplates] = useStoredData<Array<[string, string]>>(readyMessageTemplatesKey, [["Boas-vindas", "Olá! Seja bem-vindo à Bella Gestão. Como podemos ajudar?"], ["Confirmação", "Seu atendimento está confirmado. Se precisar alterar, responda esta mensagem."], ["Cobrança", "Olá! Enviamos os dados da sua cobrança. Posso ajudar com alguma dúvida?"], ["Encerramento", "Seu atendimento foi concluído. Ficamos à disposição sempre que precisar."]]);
   const readyMessageCards = (forVirtualAttendant: boolean) => templates.map(([title, text], index) => {
     // These two built-in entries keep their place when their labels are edited. New entries are appended.
     const belongsToVirtualAttendant = index === 0 || index === 3;
-    if (forVirtualAttendant !== belongsToVirtualAttendant) return null;
+    const hasAutomationCard = index === legacyReadyMessageIndex.appointmentConfirmed || index === legacyReadyMessageIndex.billingDue;
+    if (forVirtualAttendant !== belongsToVirtualAttendant || hasAutomationCard) return null;
     if (forVirtualAttendant) return <article className="support-campaign-card support-ready-message" key={index}>
       <span><strong>{title}</strong><small>Modelo pré-pronto</small><p>{text}</p></span>
       <button type="button" onClick={() => setTemplateEditor(index)}>Editar</button>
