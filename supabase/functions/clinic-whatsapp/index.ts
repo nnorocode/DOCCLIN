@@ -33,6 +33,30 @@ async function runReminders(db:Database, link:ClinicLink, preview=false) {
   return {count,failed};
 }
 
+// Use the linked account's approved text templates and recheck approval on send.
+async function approvedTemplates(link:ClinicLink,name?:string){
+  const grant=await tokenCipher(link.token_encrypted,linkScope(link),true);
+  const params=new URLSearchParams({fields:'name,language,status,components,parameter_format',status:'APPROVED',limit:'100'});
+  if(name)params.set('name',name);
+  const templates=[];
+  for(let page=0;page<10;page++){
+    const result=await meta(link.account_id+'/message_templates',grant,undefined,params);
+    for(const row of result.data??[]){
+      if(row.status!=='APPROVED'||typeof row.name!=='string'||typeof row.language!=='string'||!Array.isArray(row.components))continue;
+      const body=row.components.find((part:any)=>part.type==='BODY')?.text;
+      if(typeof body!=='string'||!body.trim())continue;
+      // Media headers and dynamic buttons require additional send parameters.
+      if(row.components.some((part:any)=>part.type==='HEADER'&&(part.format!=='TEXT'||part.text?.includes('{{'))||part.type==='BUTTONS'&&part.buttons?.some((button:any)=>!['URL','PHONE_NUMBER','QUICK_REPLY'].includes(button.type)||button.url?.includes('{{'))))continue;
+      const variables=[...new Set(Array.from(body.matchAll(/\{\{([a-zA-Z0-9_]+)\}\}/g),match=>match[1]))];
+      templates.push({name:row.name,language:row.language,body,variables,named:row.parameter_format==='NAMED'||variables.some(key=>!/^[0-9]+$/.test(key))});
+    }
+    const after=result.paging?.cursors?.after;
+    if(!result.paging?.next||typeof after!=='string')break;
+    params.set('after',after);
+  }
+  return templates;
+}
+
 Deno.serve(async request=>{
   let headers;
   try {headers=cors(request);} catch {return new Response(null,{status:403});}
@@ -161,19 +185,44 @@ Deno.serve(async request=>{
     const recipient=normalizeClinicPhone(typeof input.recipient==='string'&&input.recipient ? '+'+input.recipient : '');
     if(!recipient)return reply({error:'Conversa inválida.'},400);
     const messages=()=>db.from('clinic_whatsapp_messages').select('id,body,direction,status,occurred_at').eq('business_id',business).eq('phone_id',link.phone_id).eq('recipient',recipient);
+    const windowOpen=async()=>{
+      const recent=await messages().eq('direction','inbound').gt('occurred_at',new Date(Date.now()-86400000).toISOString()).limit(1);
+      if(recent.error)throw new Error('database');
+      return Boolean(recent.data?.length);
+    };
     if(input.action==='history') {
       const rows=await messages().order('occurred_at',{ascending:false}).order('id',{ascending:false}).limit(100);
       if(rows.error)throw new Error('database');
-      return reply({messages:(rows.data??[]).reverse()});
+      return reply({messages:(rows.data??[]).reverse(),windowOpen:await windowOpen()});
     }
-    if(input.action!=='reply'||typeof input.text!=='string'||!input.text.trim()||input.text.trim().length>4096||typeof input.requestId!=='string'||! /^[a-f0-9-]{36}$/i.test(input.requestId))return reply({error:'Mensagem inválida.'},400);
+    if(!['reply','reply-templates','reply-template'].includes(input.action))return reply({error:'Ação inválida.'},400);
     const live=deliveryEnabled(link);
     if(!live&&!canSimulateReply)return reply({error:'O envio ainda não está disponível. Confira Configurações → Integrações.'},409);
+    if(input.action==='reply-templates')return reply({templates:await approvedTemplates(link)});
+    if(typeof input.requestId!=='string'||! /^[a-f0-9-]{36}$/i.test(input.requestId))return reply({error:'Mensagem inválida.'},400);
     if(input.mode!==(live?'live':'simulation'))return reply({error:'O modo de envio mudou. Atualize a conversa antes de responder.'},409);
     if(await readPhoneStatus(link)!=='CONNECTED')return reply({error:'O WhatsApp da clínica está desconectado. Confira Configurações → Integrações.'},409);
-    const recent=await messages().eq('direction','inbound').gte('occurred_at',new Date(Date.now()-86400000).toISOString()).limit(1);
-    if(recent.error)throw new Error('database');
-    if(!recent.data?.length)return reply({error:'A janela de 24 horas para texto livre está fechada. Uma nova mensagem do paciente reabre a janela.'},409);
+    if(input.action==='reply-template'){
+      if(await windowOpen())return reply({error:'A janela foi reaberta. Atualize a conversa para responder.'},409);
+      const known=await messages().limit(1);
+      if(known.error)throw new Error('database');
+      if(!known.data?.length)return reply({error:'Conversa inválida.'},400);
+      if(typeof input.name!=='string'||! /^[a-z0-9_]{1,512}$/.test(input.name)||typeof input.language!=='string'||(live&&input.consent!==true))return reply({error:'Selecione um modelo e confirme a autorização de contato.'},400);
+      const model=(await approvedTemplates(link,input.name)).find(row=>row.name===input.name&&row.language===input.language);
+      if(!model)return reply({error:'Esse modelo já não está disponível ou aprovado na Meta.'},409);
+      const values=input.values;
+      if(!Array.isArray(values)||values.length!==model.variables.length||values.some(value=>typeof value!=='string'||!value.trim()||value.length>300||/[\r\n\t]/.test(value)))return reply({error:'Preencha os campos do modelo.'},400);
+      const entries=new Map(model.variables.map((key,index)=>[key,values[index].trim() as string]));
+      const body=model.body.replace(/\{\{([a-zA-Z0-9_]+)\}\}/g,(_,key)=>entries.get(key)??'');
+      if(body.length>4096)return reply({error:'A mensagem ficou longa demais.'},400);
+      const keys=model.named?model.variables:[...model.variables].sort((a,b)=>Number(a)-Number(b));
+      const parameters=keys.map(key=>({type:'text',text:entries.get(key),...(model.named?{parameter_name:key}:{})}));
+      return reply({status:await sendClinicMessage(db,link,recipient,'reply-template:'+input.requestId,body,{
+        type:'template',template:{name:model.name,language:{code:model.language},...(parameters.length?{components:[{type:'body',parameters}]}:{})},
+      })});
+    }
+    if(typeof input.text!=='string'||!input.text.trim()||input.text.trim().length>4096)return reply({error:'Mensagem inválida.'},400);
+    if(!await windowOpen())return reply({error:'A janela de 24 horas para texto livre está fechada. Escolha um modelo aprovado pela Meta.'},409);
     const text=input.text.trim();
     return reply({status:await sendClinicMessage(db,link,recipient,'reply:'+input.requestId,text,{type:'text',text:{body:text,preview_url:false}})});
   } catch {return reply({error:'Não foi possível concluir a operação. Confira o estado atual antes de tentar novamente.'},503);}

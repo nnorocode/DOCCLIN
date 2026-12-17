@@ -8736,6 +8736,11 @@ button {
 }
 .support-chat-composer .support-send:disabled { opacity:.5; cursor:default; }
 .dark .support-chat-composer .support-send { border-color:#66839b; }
+.support-chat:has(> .support-template-composer) { grid-template-rows:72px minmax(0,1fr) auto; }
+.support-chat > .support-template-composer { display:grid; align-items:start; max-height:min(280px,45vh); overflow:auto; }
+.support-template-composer .workflow-helper { margin:0; white-space:pre-wrap; overflow-wrap:anywhere; }
+.support-template-composer .support-send { justify-self:start; }
+
 .support-font-controls { display:flex; align-items:center; gap:3px; margin-left:3px; }
 .support-font-controls button { min-width:34px; height:31px; padding:0 4px; border:1px solid #d8e4ef; border-radius:11px; color:#385b78; background:#f3f8fd; font-size:12px; font-weight:700; cursor:pointer; }
 .support-attach { width:40px; height:40px; display:grid; place-items:center; border:1px solid #d6e0dc; border-radius:50%; color:#61736a; background:#fff; cursor:pointer; }
