@@ -226,7 +226,7 @@ Deno.serve(async request=>{
       let image:Blob|null=null;
       if(!checking){
         if(hasImage){
-          const state=await db.from('business_state').select('value').match({
+          const state=await user.from('business_state').select('value').match({
             business_id:business,state_key:seasonal?'gest-automatic-campaigns':appRule,
           }).maybeSingle();
           if(state.error)throw new Error('database');
