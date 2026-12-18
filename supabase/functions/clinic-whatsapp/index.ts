@@ -304,7 +304,7 @@ Deno.serve(async request=>{
       return reply(await runReminders(db,link,true));
     }
     const recipient=normalizeClinicPhone(typeof input.recipient==='string'&&input.recipient ? '+'+input.recipient : '');
-    if(!recipient)return reply({error:'Conversa inválida.'},400);
+    if(!recipient&&input.action!=='reply-templates')return reply({error:'Conversa inválida.'},400);
     const messages=()=>db.from('clinic_whatsapp_messages').select('id,body,direction,status,occurred_at').eq('business_id',business).eq('phone_id',link.phone_id).eq('recipient',recipient);
     const windowOpen=async()=>{
       const recent=await messages().eq('direction','inbound').gt('occurred_at',new Date(Date.now()-86400000).toISOString()).limit(1);
