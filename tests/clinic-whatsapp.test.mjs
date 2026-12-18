@@ -72,12 +72,17 @@ test('routing uses both provider identifiers, deduplicates events, and blocks br
   try{
     await db.exec("create role anon; create role authenticated; create role service_role bypassrls; create table public.businesses(id uuid primary key); create table public.business_state(business_id uuid,state_key text,value text);");
     await db.exec("create schema private; create table public.encounters(business_id uuid,id uuid,patient_id text,registered_at timestamptz,data jsonb); create table public.financial_transactions(business_id uuid,id text,encounter_id uuid,data jsonb);");
-    for(const file of ['20261028041057_whatsapp_webhook_inbox.sql','20261215202600_clinic_whatsapp.sql','20261217140000_clinic_whatsapp_template_catalog.sql','20261218140000_clinic_whatsapp_automation_events.sql']){
+    for(const file of ['20261028041057_whatsapp_webhook_inbox.sql','20261215202600_clinic_whatsapp.sql','20261217140000_clinic_whatsapp_template_catalog.sql','20261218140000_clinic_whatsapp_automation_events.sql','20261218141000_clinic_whatsapp_custom_automations.sql']){
       await db.exec(readFileSync(new URL('../supabase/migrations/'+file,import.meta.url),'utf8'));
     }
     const clinic='10000000-0000-0000-0000-000000000001';
     await db.query('insert into public.businesses values($1)',[clinic]);
     await db.query("insert into public.clinic_whatsapp_connections(business_id,account_id,phone_id,display_phone,token_encrypted) values($1,'10001','10002','exemplo','fixture')",[clinic]);
+    await db.query("insert into public.clinic_whatsapp_templates(business_id,account_id,name,title,body,requested_category,status) values($1,'10001','docclin_example','Modelo de teste','Olá!','UTILITY','SIMULATED')",[clinic]);
+    const addRule=(account)=>db.query("insert into public.clinic_whatsapp_custom_automations(business_id,account_id,template_name,title,trigger_kind,days) values($1,$2,'docclin_example','Regra de teste','appointmentConfirmed',0) returning enabled",[clinic,account]);
+    assert.equal((await addRule('10001')).rows[0].enabled,false);
+    await assert.rejects(addRule('10001'),/duplicate key/);
+    await assert.rejects(addRule('10009'),/foreign key/);
     const pending={id:7,eventType:'consulta',patientId:'p',date:'2099-12-31',status:'pending'};
     await db.query("insert into public.business_state values($1,'gest-agenda-events',$2)",[clinic,JSON.stringify([pending])]);
     for(const status of ['confirmed','pending','confirmed']){
@@ -99,6 +104,7 @@ test('routing uses both provider identifiers, deduplicates events, and blocks br
     await assert.rejects(db.query('select * from public.clinic_whatsapp_connections'),/permission denied/);
     await assert.rejects(db.query('select * from public.clinic_whatsapp_messages'),/permission denied/);
     await assert.rejects(db.query('select * from public.clinic_whatsapp_templates'),/permission denied/);
+    await assert.rejects(db.query('select * from public.clinic_whatsapp_custom_automations'),/permission denied/);
     await assert.rejects(db.query('select * from public.clinic_whatsapp_reminder_inputs($1)',[clinic]),/permission denied/);
     await assert.rejects(db.query('select public.clinic_whatsapp_automation_inputs($1,current_date,current_date)',[clinic]),/permission denied/);
   }finally{await db.close();}

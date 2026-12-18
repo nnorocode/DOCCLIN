@@ -73,7 +73,7 @@ export async function reminderTemplate(text: unknown) {
   return {name:'clinica_lembrete_consulta_'+hash,body,variables,examples:variables.map(key=>samples[key])};
 }
 
-export function eligibleReminders(timezone: string, now: Date, rule: any, agenda: any[], patients: any[]) {
+export function eligibleReminders(timezone: string, now: Date, rule: any, agenda: any[], patients: any[], preview = false) {
   if (!rule?.enabled || !Number.isInteger(rule.days) || rule.days<0 || rule.days>365) return [];
   const pieces = Object.fromEntries(new Intl.DateTimeFormat('en-CA',{timeZone:timezone,year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).formatToParts(now).map(part=>[part.type,part.value]));
   const localDate = pieces.year+'-'+pieces.month+'-'+pieces.day;
@@ -81,7 +81,7 @@ export function eligibleReminders(timezone: string, now: Date, rule: any, agenda
   target.setUTCDate(target.getUTCDate()+rule.days);
   const targetDate=target.toISOString().slice(0,10);
   const currentMinute=Number(pieces.hour)*60+Number(pieces.minute);
-  if (currentMinute < 8*60 || currentMinute >= 20*60) return [];
+  if (!preview&&(currentMinute < 8*60 || currentMinute >= 20*60)) return [];
   const directory=new Map(patients.filter(p=>p?.whatsappReminderOptIn===true).map(p=>[p.id,p]));
   return agenda.flatMap(event=>{
     if (event?.date!==targetDate || event.eventType!=='consulta' || (event.status??'pending')!=='pending' || event.attendanceOutcome || !event.patientId || !Number.isSafeInteger(event.id) || !Number.isInteger(event.startMinutes) || event.startMinutes<0 || event.startMinutes>=1440 || (rule.days===0 && event.startMinutes<=currentMinute)) return [];

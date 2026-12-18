@@ -1,7 +1,7 @@
 "use client";
 import { readData, useStoredData } from "../../lib/operational-data";
 import { isRemoteStorage } from "../../lib/local-store";
-import {ClinicReminderActions,ClinicTemplateCatalog} from "./ClinicWhatsApp";
+import {ClinicCustomAutomations,ClinicReminderActions,ClinicTemplateCatalog} from "./ClinicWhatsApp";
 import { ClientSelect } from "./ClientSelect";
 import { MessageCircle } from "lucide-react";
 import type { ReactNode } from "react";
@@ -29,6 +29,7 @@ export default function MessageAutomationSettings({ readyMessages }: { readyMess
  const orderedRules=[...rules.filter(rule=>rule.id!=="birthday"),...rules.filter(rule=>rule.id==="birthday")];
  return <div className="message-automation-panels"><ClinicTemplateCatalog/><section className="client-record-panel message-automation-settings"><header><h2><MessageCircle size={18}/>Mensagens automáticas cadastradas</h2></header>
    <p className="workflow-helper">Para enviar pelo WhatsApp, habilite a regra, envie o texto para aprovação da Meta e registre a autorização do paciente. A cobrança usa parcelas a receber vinculadas a um atendimento.</p>
+   <ClinicCustomAutomations/>
    {Array.isArray(legacyRules) && legacyRules.length > 0 && <button type="button" className="lab-create-activity" onClick={()=>setStoredRules(resolveMessageRules(legacyRules,previousTemplates))}>Importar regras deste navegador para a empresa</button>}
    <div className="support-campaign-grid message-automation-rules">{orderedRules.map(renderRule)}</div>
    {readyMessages&&<div className="support-campaign-grid">{readyMessages}</div>}

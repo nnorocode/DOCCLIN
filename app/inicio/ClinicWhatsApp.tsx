@@ -298,6 +298,86 @@ function Inbox({business}:{business:string}){
   </>;
 }
 
+const customTriggers=[
+  {id:"reservation",label:"Pré-reserva criada",direction:"após"},
+  {id:"confirmation",label:"Consulta a confirmar",direction:"antes"},
+  {id:"appointmentConfirmed",label:"Consulta confirmada",direction:"após"},
+  {id:"aftercare",label:"Atendimento concluído",direction:"após"},
+  {id:"return",label:"Retorno marcado no atendimento",direction:"antes"},
+  {id:"birthday",label:"Aniversário do paciente",direction:"antes"},
+  {id:"billingDue",label:"Vencimento de parcela a receber",direction:"antes"},
+];
+type CustomAutomation={id:string;title:string;trigger_kind:string;days:number;template_name:string;enabled:boolean};
+type AutomationCatalog={rules:CustomAutomation[];templates:{name:string;title:string;triggers:string[]}[];simulated:boolean};
+
+export function ClinicCustomAutomations(){
+  const member=useAccess().member;
+  return member&&supabaseConfigured&&isManager(member.role)?<CustomAutomations key={member.businessId+":"+member.userId} business={member.businessId}/>:null;
+}
+
+function CustomAutomations({business}:{business:string}){
+  const [catalog,setCatalog]=useState<AutomationCatalog|null>(null);
+  const [draft,setDraft]=useState({title:"",trigger:"appointmentConfirmed",days:0,template:""});
+  const [open,setOpen]=useState(false);
+  const [busy,setBusy]=useState(false);
+  const [notice,setNotice]=useState("");
+  const trigger=customTriggers.find(item=>item.id===draft.trigger)!;
+  const models=catalog?.templates.filter(model=>model.triggers.includes(draft.trigger))??[];
+  const options=models.map((model,index)=>model.title+(models.some((other,i)=>i!==index&&other.title===model.title)?" · "+model.name.slice(-8):""));
+  const selected=models.findIndex(model=>model.name===draft.template);
+  const load=async()=>{
+    setBusy(true);setNotice("");
+    try{setCatalog(await whatsapp<AutomationCatalog>(business,"custom-list"));setOpen(true);}
+    catch(error){setNotice((error as Error).message);}
+    finally{setBusy(false);}
+  };
+  useEffect(()=>{
+    let active=true;
+    void whatsapp<AutomationCatalog>(business,"custom-list").then(result=>{if(active)setCatalog(result);}).catch(()=>{});
+    return()=>{active=false;};
+  },[business]);
+  const action=async(name:string,fields:Record<string,unknown>)=>{
+    setBusy(true);setNotice("");
+    try{
+      const result=await whatsapp<{rule?:CustomAutomation;count?:number}>(business,name,fields);
+      const rule=result.rule;
+      if(rule)setCatalog(current=>current&&({...current,rules:name==="custom-save"?[...current.rules,rule]:current.rules.map(item=>item.id===rule.id?rule:item)}));
+      if(name==="custom-save"){
+        setOpen(false);setDraft({title:"",trigger:"appointmentConfirmed",days:0,template:""});setNotice("Automação salva como pausada.");
+      }
+      if(name==="custom-preview")setNotice((result.count??0)+" envio(s) simulado(s).");
+    }catch(error){setNotice((error as Error).message);}
+    finally{setBusy(false);}
+  };
+  return <>
+    {!open&&<div><button type="button" className="lab-create-activity" disabled={busy} onClick={()=>void load()}>Nova automação</button></div>}
+    {open&&<form className="support-campaign-card automation-rule-fields" onSubmit={event=>{event.preventDefault();void action("custom-save",draft);}}>
+      <label className="clinical-field">Nome da automação<input required minLength={3} maxLength={80} value={draft.title} onChange={event=>setDraft({...draft,title:event.target.value})}/></label>
+      <ClientSelect label="Gatilho" labelTrigger value={trigger.label} options={customTriggers.map(item=>item.label)} onChange={label=>setDraft({...draft,trigger:customTriggers.find(item=>item.label===label)!.id,template:""})}/>
+      <label className="clinical-field">Prazo em dias {trigger.direction} do evento<input required type="number" min={0} max={365} step={1} value={draft.days} onChange={event=>setDraft({...draft,days:event.target.value===""?0:Number(event.target.value)})}/></label>
+      <ClientSelect label={catalog?.simulated?"Modelo de teste":"Modelo aprovado pela Meta"} labelTrigger value={options[selected]??"Selecione um modelo"} options={options} onChange={value=>setDraft({...draft,template:models[options.indexOf(value)].name})}/>
+      {!models.length&&<small className="workflow-helper">{catalog?.simulated?"Prepare um modelo compatível em Modelos do WhatsApp.":"Aprove um modelo compatível em Modelos do WhatsApp e atualize o status."}</small>}
+      <div className="clinic-template-actions">
+        <button type="submit" className="lab-create-activity" disabled={busy||selected<0}>Salvar automação</button>
+        <button type="button" className="lab-create-activity" disabled={busy} onClick={()=>setOpen(false)}>Cancelar</button>
+      </div>
+    </form>}
+    {!!catalog?.rules.length&&<div className="support-campaign-grid message-automation-rules">{catalog.rules.map(rule=>{
+      const event=customTriggers.find(item=>item.id===rule.trigger_kind);
+      const model=catalog.templates.find(item=>item.name===rule.template_name);
+      return <details className="support-campaign-card" key={rule.id}>
+        <summary><span><strong>{rule.title}</strong><small>{event?.label} · {rule.days} dia(s) {event?.direction}</small></span><i className={rule.enabled?"on":""}>{rule.enabled?"Habilitada":"Pausada"}</i></summary>
+        <div className="automation-rule-fields">
+          <div className="automation-rule-heading"><span>Habilitar regra</span><button type="button" className={rule.enabled?"switch on":"switch"} role="switch" aria-checked={rule.enabled} aria-label={`Habilitar ${rule.title}`} disabled={busy} onClick={()=>void action("custom-toggle",{id:rule.id,enabled:!rule.enabled})}><i/></button></div>
+          <small className="workflow-helper">{model?.title??"Modelo indisponível. Confira o status em Modelos do WhatsApp."}</small>
+          {catalog.simulated&&<div><button type="button" className="lab-create-activity" disabled={busy||!model} onClick={()=>void action("custom-preview",{id:rule.id})}>Simular automação</button></div>}
+        </div>
+      </details>;
+    })}</div>}
+    {notice&&<p role="status" className="workflow-helper">{notice}</p>}
+  </>;
+}
+
 export function ClinicReminderActions({text,rule="confirmation"}:{text:string;rule?:string}){
   const member=useAccess().member;
   return member&&supabaseConfigured&&isManager(member.role)?<ReminderActions key={member.businessId+":"+member.userId} business={member.businessId} text={text} rule={rule}/>:null;
