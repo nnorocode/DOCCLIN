@@ -47,6 +47,7 @@ export type Client = {
   taxId?: string;
   phone?: string;
   whatsappReminderOptIn?: boolean;
+  whatsappAutomationOptIn?: boolean;
   address?: string;
   city?: string;
   cityState?: string;
@@ -541,6 +542,7 @@ export function ClientForm({
   const [taxId,setTaxId]=useState(client?.taxId??"");
   const [phone,setPhone]=useState(client?.phone??"");
   const [whatsappReminderOptIn,setWhatsappReminderOptIn]=useState(client?.whatsappReminderOptIn===true);
+  const [whatsappAutomationOptIn,setWhatsappAutomationOptIn]=useState(client?.whatsappAutomationOptIn===true);
   const [address,setAddress]=useState(client?.address??"");
   const [city,setCity]=useState(client?.city??client?.cityState??"");
   const [photoError,setPhotoError]=useState("");
@@ -575,6 +577,7 @@ export function ClientForm({
             birthday,
             photo,
             taxId,phone,address,city,cityState:city,whatsappReminderOptIn: Boolean(phone.trim() && whatsappReminderOptIn),
+            whatsappAutomationOptIn: Boolean(phone.trim() && whatsappAutomationOptIn),
           });
         }}
       >
@@ -607,9 +610,10 @@ export function ClientForm({
           <ClientSelect compact label="Tipo" value={type} onChange={setType} options={["Pessoa Física", "Pessoa Jurídica"]} />
           <label>
             Telefone / WhatsApp
-            <input value={phone} onChange={event=>{setPhone(event.target.value);setWhatsappReminderOptIn(false);}} placeholder="(00) 00000-0000" />
+            <input value={phone} onChange={event=>{setPhone(event.target.value);setWhatsappReminderOptIn(false);setWhatsappAutomationOptIn(false);}} placeholder="(00) 00000-0000" />
           </label>
           <label><input type="checkbox" checked={whatsappReminderOptIn} disabled={!phone.trim()} onChange={event=>setWhatsappReminderOptIn(event.target.checked)} />Paciente autorizou lembretes de consulta por WhatsApp</label>
+          <label><input type="checkbox" checked={whatsappAutomationOptIn} disabled={!phone.trim()} onChange={event=>setWhatsappAutomationOptIn(event.target.checked)} />Paciente autorizou outras mensagens automáticas por WhatsApp, incluindo lembretes de cobrança e aniversário</label>
           <label>
             E-mail
             <input value={email} onChange={(event) => setEmail(event.target.value)} placeholder="cliente@email.com" />

@@ -95,6 +95,75 @@ export function eligibleReminders(timezone: string, now: Date, rule: any, agenda
   });
 }
 
+export const automationKinds = ['reservation','appointmentConfirmed','aftercare','return','birthday','billingDue'] as const;
+type AutomationKind = typeof automationKinds[number];
+type AutomationInput = {
+  patients: {id:string;name:string;phone:string;birthday?:string}[];
+  agenda: {id:string;rule:string;at:string;patientId:string;date:string;startMinutes:number}[];
+  visits: {id:string;patientId:string;at:string;date:string;returnDate?:string}[];
+  billing: {id:string;part:string;patientId:string;date:string}[];
+};
+
+export function clinicDate(timezone:string, date:Date) {
+  if(!Number.isFinite(date.getTime()))return '';
+  return new Intl.DateTimeFormat('sv-SE',{timeZone:timezone,year:'numeric',month:'2-digit',day:'2-digit'}).format(date);
+}
+
+export function shiftClinicDate(day:string, offset:number) {
+  if(!/^\d{4}-\d{2}-\d{2}$/.test(day))return '';
+  const date=new Date(day+'T12:00:00Z');
+  if(!Number.isFinite(date.getTime())||date.toISOString().slice(0,10)!==day)return '';
+  date.setUTCDate(date.getUTCDate()+offset);
+  return date.toISOString().slice(0,10);
+}
+
+export function automationCandidates(timezone:string, now:Date, kind:AutomationKind, days:number, input:AutomationInput, preview=false) {
+  const today=clinicDate(timezone,now);
+  const hour=Number(new Intl.DateTimeFormat('en-GB',{timeZone:timezone,hour:'2-digit',hourCycle:'h23'}).format(now));
+  if((!preview&&(hour<8||hour>=20))||!Number.isInteger(days)||days<0||days>365)return [];
+  const before=shiftClinicDate(today,days), after=shiftClinicDate(today,-days);
+  const patients=new Map(input.patients.map(patient=>[patient.id,patient]));
+  const candidates:{id:string;patientId:string;date:string;time?:number}[]=[];
+  if(kind==='reservation'||kind==='appointmentConfirmed'){
+    for(const event of input.agenda)
+      if(event.rule===kind&&event.date>=today&&clinicDate(timezone,new Date(event.at))===after)
+        candidates.push({id:event.id,patientId:event.patientId,date:event.date,time:event.startMinutes});
+  }
+  if(kind==='aftercare'||kind==='return'){
+    for(const visit of input.visits){
+      if(kind==='aftercare'&&clinicDate(timezone,new Date(visit.at))===after)
+        candidates.push({id:visit.id,patientId:visit.patientId,date:visit.date||after});
+      if(kind==='return'&&visit.returnDate===before)
+        candidates.push({id:visit.patientId+':'+before,patientId:visit.patientId,date:before});
+    }
+  }
+  if(kind==='billingDue'){
+    for(const part of input.billing)
+      if(part.date===before)candidates.push({id:part.id+':'+part.part,patientId:part.patientId,date:before});
+  }
+  if(kind==='birthday'){
+    for(const patient of patients.values()){
+      if(!patient.birthday||!shiftClinicDate(patient.birthday,0))continue;
+      const monthDay=patient.birthday.slice(5);
+      const expected=before.slice(0,5)+monthDay;
+      if(before===(shiftClinicDate(expected,0)||before.slice(0,5)+'02-28'))
+        candidates.push({id:patient.id+':'+before.slice(0,4),patientId:patient.id,date:before});
+    }
+  }
+  return candidates.flatMap(candidate=>{
+    const patient=patients.get(candidate.patientId);
+    const recipient=normalizeClinicPhone(patient?.phone);
+    if(!patient||!recipient||!shiftClinicDate(candidate.date,0))return [];
+    const time=candidate.time;
+    const hora=typeof time==='number'&&Number.isInteger(time)&&time>=0&&time<1440
+      ? String(Math.floor(time/60)).padStart(2,'0')+':'+String(time%60).padStart(2,'0') : '';
+    return [{
+      recipient,requestKey:'automation:'+kind+':'+candidate.id,
+      values:{nome:String(patient.name||'Paciente').trim().slice(0,120)||'Paciente',data:candidate.date.split('-').reverse().join('/'),hora},
+    }];
+  });
+}
+
 export type ClinicLink = {business_id:string;account_id:string;phone_id:string;display_phone:string;token_encrypted:string;dry_run:boolean;reminder_template:string|null};
 export const deliveryEnabled = (link: ClinicLink) => !link.dry_run && env('CLINIC_WHATSAPP_LIVE_SEND') === 'true';
 export const linkScope = (link: ClinicLink) => link.business_id+':'+link.account_id+':'+link.phone_id;

@@ -9,6 +9,25 @@ const now=new Date('2026-12-15T16:00:00Z');
 const appointment={id:42,eventType:'consulta',status:'pending',date:'2026-12-16',startMinutes:870,patientId:'p'};
 const patient={id:'p',name:'Paciente Exemplo',phone:'(11) 90000-0000',whatsappReminderOptIn:true};
 
+test('automation candidates follow their business event, consent and clinic time',()=>{
+  const inputs={
+    patients:[{...patient,birthday:'2000-12-15'}],
+    agenda:[
+      {id:'1',rule:'reservation',at:'2026-12-15T14:00:00Z',patientId:'p',date:'2026-12-16',startMinutes:870},
+      {id:'2',rule:'appointmentConfirmed',at:'2026-12-15T15:00:00Z',patientId:'p',date:'2026-12-16',startMinutes:870},
+    ],
+    visits:[{id:'3',patientId:'p',at:'2026-12-14T16:00:00Z',date:'2026-12-14',returnDate:'2026-12-16'}],
+    billing:[{id:'4',part:'1',patientId:'p',date:'2026-12-16'},{id:'5',part:'1',patientId:'other',date:'2026-12-16'}],
+  };
+  const wants={reservation:[0,'1'],appointmentConfirmed:[0,'2'],aftercare:[1,'3'],return:[1,'p:2026-12-16'],birthday:[0,'p:2026'],billingDue:[1,'4:1']};
+  for(const [kind,[days,key]] of Object.entries(wants)){
+    const select=(date,rows)=>backend.automationCandidates('America/Sao_Paulo',date,kind,days,rows);
+    assert.deepEqual(select(now,inputs).map(row=>row.requestKey),['automation:'+kind+':'+key]);
+    assert.deepEqual(select(now,{...inputs,patients:[]}),[]);
+    assert.deepEqual(select(new Date('2026-12-15T07:00:00Z'),inputs),[]);
+  }
+});
+
 test('clinic catalog builds stable account-safe names and uses fictitious approval examples',async()=>{
   const body='Olá, {nome}! Sua consulta é em {data}.';
   const model=await backend.catalogTemplate('Confirmação de consulta',body,'UTILITY','clinic-a');
@@ -52,12 +71,21 @@ test('routing uses both provider identifiers, deduplicates events, and blocks br
   const db=new PGlite();
   try{
     await db.exec("create role anon; create role authenticated; create role service_role bypassrls; create table public.businesses(id uuid primary key); create table public.business_state(business_id uuid,state_key text,value text);");
-    for(const file of ['20261028041057_whatsapp_webhook_inbox.sql','20261215202600_clinic_whatsapp.sql','20261217140000_clinic_whatsapp_template_catalog.sql']){
+    await db.exec("create schema private; create table public.encounters(business_id uuid,id uuid,patient_id text,registered_at timestamptz,data jsonb); create table public.financial_transactions(business_id uuid,id text,encounter_id uuid,data jsonb);");
+    for(const file of ['20261028041057_whatsapp_webhook_inbox.sql','20261215202600_clinic_whatsapp.sql','20261217140000_clinic_whatsapp_template_catalog.sql','20261218140000_clinic_whatsapp_automation_events.sql']){
       await db.exec(readFileSync(new URL('../supabase/migrations/'+file,import.meta.url),'utf8'));
     }
     const clinic='10000000-0000-0000-0000-000000000001';
     await db.query('insert into public.businesses values($1)',[clinic]);
     await db.query("insert into public.clinic_whatsapp_connections(business_id,account_id,phone_id,display_phone,token_encrypted) values($1,'10001','10002','exemplo','fixture')",[clinic]);
+    const pending={id:7,eventType:'consulta',patientId:'p',date:'2099-12-31',status:'pending'};
+    await db.query("insert into public.business_state values($1,'gest-agenda-events',$2)",[clinic,JSON.stringify([pending])]);
+    for(const status of ['confirmed','pending','confirmed']){
+      await db.query("update public.business_state set value=$2 where business_id=$1",[clinic,JSON.stringify([{...pending,status}])]);
+    }
+    assert.deepEqual((await db.query("select rule from public.clinic_whatsapp_agenda_events order by rule")).rows.map(r=>r.rule),['appointmentConfirmed','reservation']);
+    const inputs=await db.query("select public.clinic_whatsapp_automation_inputs($1,current_date,current_date+2) as inputs",[clinic]);
+    assert.deepEqual(inputs.rows[0].inputs.agenda.map(r=>r.rule),['appointmentConfirmed']);
     const event=(account,phone)=>({object:'whatsapp_business_account',entry:[{id:account,changes:[{field:'messages',value:{metadata:{phone_number_id:phone},messages:[{from:'5511900000000',id:'wamid.fixture',type:'text',text:{body:'Texto fictício'}}]}}]}]});
     await db.exec('set role service_role');
     for(const [digit,account,phone] of [['a','10000','10002'],['b','10001','10000'],['c','10001','10002'],['d','10001','10002']]){
@@ -72,5 +100,6 @@ test('routing uses both provider identifiers, deduplicates events, and blocks br
     await assert.rejects(db.query('select * from public.clinic_whatsapp_messages'),/permission denied/);
     await assert.rejects(db.query('select * from public.clinic_whatsapp_templates'),/permission denied/);
     await assert.rejects(db.query('select * from public.clinic_whatsapp_reminder_inputs($1)',[clinic]),/permission denied/);
+    await assert.rejects(db.query('select public.clinic_whatsapp_automation_inputs($1,current_date,current_date)',[clinic]),/permission denied/);
   }finally{await db.close();}
 });

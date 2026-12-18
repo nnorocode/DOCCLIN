@@ -12,7 +12,7 @@ type Status={phone:string|null;simulated:boolean;template:string|null;signup:Sig
 type Registration={status:string;registrationAccepted?:boolean};
 type ConversationStatus={phone:string|null;connected:boolean|null;replyMode:"live"|"simulation"|"disabled"};
 type Thread={recipient:string;contact_name:string;body:string;occurred_at:string};
-type ApprovedTemplate={name:string;language:string;body:string;variables:string[]};
+type ApprovedTemplate={name:string;title?:string;language:string;body:string;variables:string[]};
 type Message={id:string;body:string;direction:"inbound"|"outbound";status:string;occurred_at:string};
 type MetaSdk={init:(options:object)=>void;login:(callback:(result:{authResponse?:{code?:string}})=>void,options:object)=>void};
 type MetaWindow=Window&{FB?:MetaSdk};
@@ -167,9 +167,11 @@ function Inbox({business}:{business:string}){
   const [threads,setThreads]=useState<Thread[]>([]);
   const [messages,setMessages]=useState<Message[]>([]);
   const [chosenRecipient,select]=useState("");
-  const recipient=threads.some(thread=>thread.recipient===chosenRecipient)?chosenRecipient:threads[0]?.recipient??"";
+  const [starting,setStarting]=useState(false);
+  const [phone,setPhone]=useState("");
+  const recipient=starting?phone.replace(/\D/g,""):threads.some(thread=>thread.recipient===chosenRecipient)?chosenRecipient:threads[0]?.recipient??"";
   const [replyWindow,setReplyWindow]=useState<{recipient:string;open:boolean}|null>(null);
-  const windowOpen=replyWindow?.recipient===recipient?replyWindow.open:null;
+  const windowOpen=starting?false:replyWindow?.recipient===recipient?replyWindow.open:null;
   const [models,setModels]=useState<ApprovedTemplate[]|null>(null);
   const [modelError,setModelError]=useState(false);
   const [modelIndex,setModelIndex]=useState("");
@@ -204,7 +206,7 @@ function Inbox({business}:{business:string}){
   },[business,revision]);
 
   useEffect(()=>{
-    if(!recipient||!status?.phone)return;
+    if(starting||!recipient||!status?.phone)return;
     let active=true,loading=false;
     const fetchHistory=async()=>{
       if(loading)return;
@@ -218,17 +220,17 @@ function Inbox({business}:{business:string}){
     void fetchHistory();
     const timer=window.setInterval(fetchHistory,10000);
     return ()=>{active=false;window.clearInterval(timer);};
-  },[business,recipient,status?.phone,revision]);
+  },[business,recipient,status?.phone,revision,starting]);
 
   const replyMode=status?.replyMode;
   useEffect(()=>{
-    if(windowOpen!==false||!recipient||!replyMode||replyMode==="disabled")return;
+    if(windowOpen!==false||(!starting&&!recipient)||!replyMode||replyMode==="disabled")return;
     let active=true;
     void whatsapp<{templates:ApprovedTemplate[]}>(business,"reply-templates",{recipient}).then(result=>{
       if(active){setModels(result.templates);setModelError(false);}
     }).catch(()=>{if(active)setModelError(true);});
     return ()=>{active=false;};
-  },[business,recipient,windowOpen,replyMode]);
+  },[business,starting,windowOpen,replyMode]);
 
   const send=async(event:React.FormEvent)=>{
     event.preventDefault();
@@ -241,25 +243,28 @@ function Inbox({business}:{business:string}){
     setBusy(true);setError("");
     if(pending.current?.text!==identity||pending.current?.recipient!==recipient)pending.current={key:crypto.randomUUID(),recipient,text:identity};
     try {
-      const data=await whatsapp<{status:string}>(business,useTemplate?"reply-template":"reply",{recipient,...payload,mode:status.replyMode,requestId:pending.current.key});
+      const data=await whatsapp<{status:string}>(business,useTemplate?"reply-template":"reply",{recipient,...payload,start:starting,mode:status.replyMode,requestId:pending.current.key});
       if(data.status==="failed"||data.status==="processing")setError(statuses[data.status]);
       pending.current=null;setDraft("");setModelIndex("");setValues([]);setConsent(false);
+      if(starting&&["accepted","simulated","duplicate"].includes(data.status)){select(recipient);setStarting(false);setPhone("");}
     } catch(cause){setError((cause as Error).message);}
     finally{setBusy(false);refresh(value=>value+1);}
   };
-  const selected=threads.find(thread=>thread.recipient===recipient);
+  const selected=starting?null:threads.find(thread=>thread.recipient===recipient);
   return <>
     {!status?.phone?<p role="status">{error||(status?"Você não pode enviar mensagens porque o WhatsApp da clínica está desconectado. Vá a Configurações → Integrações → WhatsApp da clínica.":"Consultando a integração…")}</p>:
     <>
     {status.replyMode==="disabled"&&<p role="status" className="workflow-helper">{status.connected===false?"Você não pode enviar mensagens porque o WhatsApp da clínica está desconectado.":status.connected===null?"Não foi possível confirmar a conexão com a Meta.":"O envio pelo WhatsApp da clínica está indisponível."} Confira Configurações → Integrações → WhatsApp da clínica.</p>}
     <div className="support-inbox-shell">
       <aside className="support-contact-list">
-        <header><div className="lab-search-form client-local-search"><Search size={17} aria-hidden="true"/><input aria-label="Buscar conversa" placeholder="Buscar conversa..." value={search} onChange={event=>setSearch(event.target.value)}/></div><span>{threads.length} conversas</span></header>
-        <div>{threads.filter(thread=>(thread.contact_name+" "+thread.recipient).toLowerCase().includes(search.toLowerCase())).map(thread=><button key={thread.recipient} type="button" disabled={busy} className={thread.recipient===recipient?"active":""} onClick={()=>{if(thread.recipient===recipient)return;setMessages([]);setReplyWindow(null);select(thread.recipient);setDraft("");setModelIndex("");setValues([]);setConsent(false);setError("");}}><i>{thread.contact_name.slice(0,2)||"WA"}</i><span><strong>{thread.contact_name||"+"+thread.recipient}</strong><small>{thread.body}</small></span></button>)}</div>
+        <header><div className="lab-search-form client-local-search"><Search size={17} aria-hidden="true"/><input aria-label="Buscar conversa" placeholder="Buscar conversa..." value={search} onChange={event=>setSearch(event.target.value)}/></div><span>{threads.length} conversas</span>
+          {status.replyMode!=="disabled"&&<button type="button" className="lab-create-activity" disabled={busy} onClick={()=>{setStarting(!starting);setPhone("");setModelIndex("");setValues([]);setConsent(false);setError("");}}>{starting?"Cancelar nova conversa":"Nova conversa"}</button>}
+        </header>
+        <div>{threads.filter(thread=>(thread.contact_name+" "+thread.recipient).toLowerCase().includes(search.toLowerCase())).map(thread=><button key={thread.recipient} type="button" disabled={busy} className={!starting&&thread.recipient===recipient?"active":""} onClick={()=>{if(!starting&&thread.recipient===recipient)return;setStarting(false);setMessages([]);setReplyWindow(null);select(thread.recipient);setDraft("");setModelIndex("");setValues([]);setConsent(false);setError("");}}><i>{thread.contact_name.slice(0,2)||"WA"}</i><span><strong>{thread.contact_name||"+"+thread.recipient}</strong><small>{thread.body}</small></span></button>)}</div>
       </aside>
-      {selected?<article className="support-chat">
-        <header><strong>{selected.contact_name||"+"+selected.recipient}</strong><small>{status.replyMode==="simulation"?"Teste · sem envio real":"WhatsApp da clínica"}</small></header>
-        <div className="support-chat-history">{messages.map(message=><div key={message.id} className={message.direction==="inbound"?"client":"team"}><span>{message.body}<time>{new Date(message.occurred_at).toLocaleString("pt-BR")} · {statuses[message.status]}</time></span></div>)}</div>
+      {selected||starting?<article className="support-chat">
+        <header><strong>{starting?"Nova conversa":selected?.contact_name||"+"+recipient}</strong><small>{status.replyMode==="simulation"?"Teste · sem envio real":"WhatsApp da clínica"}</small></header>
+        {!starting&&<div className="support-chat-history">{messages.map(message=><div key={message.id} className={message.direction==="inbound"?"client":"team"}><span>{message.body}<time>{new Date(message.occurred_at).toLocaleString("pt-BR")} · {statuses[message.status]}</time></span></div>)}</div>}
         {status.replyMode!=="disabled"&&windowOpen===true&&<form className="support-chat-composer" onSubmit={send}>
           <textarea className="support-message-draft" aria-label="Resposta" placeholder="Digite sua resposta…" rows={1}
             maxLength={4096} value={draft} onChange={event=>setDraft(event.target.value)}/>
@@ -269,11 +274,12 @@ function Inbox({business}:{business:string}){
           </button>
         </form>}
         {status.replyMode!=="disabled"&&windowOpen===false&&<form className="support-chat-composer support-template-composer" onSubmit={send}>
-          <p className="workflow-helper">A janela de 24 horas terminou. Escolha um modelo aprovado pela Meta para retomar o contato.</p>
-          {modelError?<p role="status" className="workflow-helper">Não foi possível consultar os modelos na Meta.</p>:models?.length===0?<p role="status" className="workflow-helper">Nenhum modelo de texto aprovado está disponível nesta conta.</p>:models?<label className="clinical-field">Modelo aprovado pela Meta
+          <p className="workflow-helper">{starting?"Escolha um modelo para iniciar o contato.":"Escolha um modelo para retomar o contato."} A janela de 24 horas abre quando o paciente envia uma mensagem.</p>
+          {starting&&<label className="clinical-field">Telefone com código do país<input type="tel" required maxLength={24} value={phone} placeholder="+55 11 99999-9999" onChange={event=>setPhone(event.target.value)}/></label>}
+          {modelError?<p role="status" className="workflow-helper">Não foi possível consultar os modelos.</p>:models?.length===0?<p role="status" className="workflow-helper">{status.replyMode==="simulation"?"Cadastre um modelo de teste em Mensagens automáticas.":"Nenhum modelo de texto aprovado está disponível nesta conta."}</p>:models?<label className="clinical-field">{status.replyMode==="simulation"?"Modelo de teste":"Modelo aprovado pela Meta"}
             <select value={modelIndex} onChange={event=>{setModelIndex(event.target.value);setValues([]);setConsent(false);}}>
               <option value="">Selecione um modelo</option>
-              {models.map((item,index)=><option key={item.name+":"+item.language} value={index}>{item.name} · {item.language}</option>)}
+              {models.map((item,index)=><option key={item.name+":"+item.language} value={index}>{item.title??item.name} · {item.language}</option>)}
             </select>
           </label>:<p role="status" className="workflow-helper">Consultando modelos aprovados…</p>}
           {model&&<>
@@ -281,7 +287,7 @@ function Inbox({business}:{business:string}){
               onChange={event=>setValues(current=>Array.from({length:model.variables.length},(_,i)=>i===index?event.target.value:current[i]??""))}/></label>)}
             <p className="workflow-helper">{model.body.replace(/\{\{([a-zA-Z0-9_]+)\}\}/g,(placeholder,key)=>values[model.variables.indexOf(key)]?.trim()||placeholder)}</p>
             {status.replyMode==="live"&&<label className="workflow-helper"><input type="checkbox" checked={consent} onChange={event=>setConsent(event.target.checked)}/> O destinatário autorizou o contato pelo WhatsApp.</label>}
-            <button type="submit" className="support-send" disabled={busy||model.variables.some((_,index)=>!values[index]?.trim())||(status.replyMode==="live"&&!consent)}>
+            <button type="submit" className="support-send" disabled={busy||(starting&&!/^\+?[1-9]\d{7,14}$/.test((phone.startsWith("+")?"+":"")+recipient))||model.variables.some((_,index)=>!values[index]?.trim())||(status.replyMode==="live"&&!consent)}>
               <ArrowUpRight size={17} aria-hidden="true"/>{status.replyMode==="simulation"?"Simular modelo":"Enviar modelo"}
             </button>
           </>}
@@ -292,9 +298,9 @@ function Inbox({business}:{business:string}){
   </>;
 }
 
-export function ClinicReminderActions({text}:{text:string}){
+export function ClinicReminderActions({text,rule="confirmation"}:{text:string;rule?:string}){
   const member=useAccess().member;
-  return member&&supabaseConfigured&&isManager(member.role)?<ReminderActions key={member.businessId+":"+member.userId} business={member.businessId} text={text}/>:null;
+  return member&&supabaseConfigured&&isManager(member.role)?<ReminderActions key={member.businessId+":"+member.userId} business={member.businessId} text={text} rule={rule}/>:null;
 }
 
 type CatalogModel={
@@ -384,7 +390,7 @@ function TemplateCatalog({business}:{business:string}){
   </section>;
 }
 
-function ReminderActions({business,text}:{business:string;text:string}){
+function ReminderActions({business,text,rule}:{business:string;text:string;rule:string}){
   const [status,setStatus]=useState<Status|null>(null),[busy,setBusy]=useState(false),[note,setNote]=useState("");
   useEffect(()=>{let active=true;void whatsapp<Status>(business,"status").then(result=>{if(active)setStatus(result);}).catch(()=>{});return()=>{active=false;};},[business]);
   if(!status?.phone)return null;
@@ -392,7 +398,9 @@ function ReminderActions({business,text}:{business:string;text:string}){
     setBusy(true);setNote("");
     try {
       await flushStorage();
-      const result=await whatsapp<{status?:string;count?:number}>(business,action,{text});
+      const endpoint=rule==="confirmation"?action:action==="template"?"automation-template":"automation-preview";
+      const response=await whatsapp<{status?:string;count?:number;model?:{status:string}}>(business,endpoint,{text,rule});
+      const result={...response,status:response.model?.status??response.status};
       const labels:Record<string,string>={SIMULATED:"Modelo preparado no modo de teste.",PENDING:"Modelo em análise na Meta.",APPROVED:"Modelo aprovado pela Meta.",REJECTED:"Modelo rejeitado pela Meta."};
       setNote(action==="template"?(labels[result.status??""]??"Status na Meta: "+result.status):(result.count??0)+" lembrete(s) simulado(s).");
     } catch(error){setNote((error as Error).message);}
@@ -400,7 +408,7 @@ function ReminderActions({business,text}:{business:string;text:string}){
   };
   return <div>
     <button type="button" className="lab-create-activity" disabled={busy} onClick={()=>void perform("template")}>{status.simulated?"Preparar modelo de teste":"Verificar ou enviar modelo para análise"}</button>
-    {status.simulated&&<button type="button" className="lab-create-activity" disabled={busy} onClick={()=>void perform("preview")}>Simular lembretes</button>}
+    {status.simulated&&<button type="button" className="lab-create-activity" disabled={busy} onClick={()=>void perform("preview")}>{rule==="confirmation"?"Simular lembretes":"Simular envio"}</button>}
     {note&&<p role="status">{note}</p>}
   </div>;
 }
