@@ -67,9 +67,11 @@
 .gest-redesign .workflow-helper { display:block; margin:0; color:#738295; font-size:12px; line-height:1.6; }
 .gest-redesign .purchase-market-detail > header > .client-select { display:block!important; position:relative; flex:0 1 132px; width:132px; max-width:100%; min-width:0!important; }
 .gest-redesign .purchase-market-detail > header .client-select .lab-select { width:100%!important; min-width:0!important; max-width:100%; }
+.gest-redesign .message-automation-panels { display:grid; gap:var(--module-section-space,16px); min-width:0; }
 .gest-redesign .message-automation-settings { display:grid; gap:16px; margin:0; }
 .gest-redesign .message-automation-settings > header { margin:0; }
 .gest-redesign .message-automation-settings .support-campaign-grid { margin:0; align-items:start; gap:12px; }
+.message-automation-rules > .support-campaign-card:last-child:nth-child(odd) { grid-column:1/-1; }
 .support-automation-panel:has(> .support-attendant-messages) > :is(.support-rule-grid,.support-attendant-messages) { gap:12px; }
 .support-automation-panel > .support-attendant-messages { margin-top:12px; }
 .support-attendant-messages .support-ready-message { min-width:0; overflow-wrap:anywhere; }

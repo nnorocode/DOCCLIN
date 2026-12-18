@@ -28,13 +28,12 @@ export default function MessageAutomationSettings({ readyMessages }: { readyMess
      </div>
    </details>;
  };
- const isAdditional=(rule:MessageRule)=>Object.hasOwn(additionalMessageRuleTiming,rule.id);
- return <><ClinicTemplateCatalog/><section className="client-record-panel message-automation-settings"><header><h2><MessageCircle size={18}/>Automações de mensagens</h2></header>
+ const orderedRules=[...rules.filter(rule=>rule.id!=="birthday"),...rules.filter(rule=>rule.id==="birthday")];
+ return <div className="message-automation-panels"><ClinicTemplateCatalog/><section className="client-record-panel message-automation-settings"><header><h2><MessageCircle size={18}/>Mensagens automáticas cadastradas</h2></header>
    <p className="workflow-helper">O envio automático pelo WhatsApp está disponível para Confirmação de consulta. Nas demais regras, você pode preparar o texto e o prazo.</p>
    {Array.isArray(legacyRules) && legacyRules.length > 0 && <button type="button" className="lab-create-activity" onClick={()=>setStoredRules(resolveMessageRules(legacyRules,previousTemplates))}>Importar regras deste navegador para a empresa</button>}
-   <div className="support-campaign-grid">{rules.filter(rule=>!isAdditional(rule)).map(renderRule)}</div>
-   <div className="support-campaign-grid">{rules.filter(isAdditional).map(renderRule)}</div>
+   <div className="support-campaign-grid message-automation-rules">{orderedRules.map(renderRule)}</div>
    {readyMessages&&<div className="support-campaign-grid">{readyMessages}</div>}
    <small className="workflow-helper">Variáveis: {'{nome}'}, {'{data}'} e {'{hora}'}. Respeite as preferências de contato do paciente.</small>
- </section></>;
+ </section></div>;
 }
