@@ -3,17 +3,14 @@ import {automationCandidates,automationKinds,catalogTemplate,clinicDate,delivery
 
 const env=(name:string)=>Deno.env.get(name)??'';
 const numeric=(value:unknown): value is string=>typeof value==='string'&&/^[0-9]{5,30}$/.test(value);
-const columns='business_id,account_id,phone_id,display_phone,token_encrypted,dry_run,reminder_template,greeting_template';
+const columns='business_id,account_id,phone_id,display_phone,token_encrypted,dry_run,reminder_template';
 const appRule='state:Atendimento:message-automation-settings';
 type Database=ReturnType<typeof service>;
 const catalogFields='name,title,body,requested_category,provider_category,status';
-const catalogActions=['catalog-list','catalog-submit','catalog-refresh'];
 const automationTitles={
   reservation:'Pré-reserva',appointmentConfirmed:'Confirmação',aftercare:'Pós-atendimento',
   return:'Retorno',birthday:'Aniversário',billingDue:'Cobrança',
 };
-const greetingTitle='Saudação da clínica';
-const greetingText='Olá! Aqui é a equipe da clínica. Podemos falar com você por este WhatsApp?';
 
 async function runAutomations(db:Database,link:ClinicLink,previewKind?:string) {
   const settings=await rpc(db,'clinic_whatsapp_reminder_inputs',{business:link.business_id});
@@ -88,29 +85,6 @@ async function runReminders(db:Database, link:ClinicLink, preview=false) {
 }
 
 // Use the linked account's approved text templates and recheck approval on send.
-async function approvedTemplates(link:ClinicLink,name?:string){
-  const grant=await tokenCipher(link.token_encrypted,linkScope(link),true);
-  const params=new URLSearchParams({fields:'name,language,status,components,parameter_format',status:'APPROVED',limit:'100'});
-  if(name)params.set('name',name);
-  const templates=[];
-  for(let page=0;page<10;page++){
-    const result=await meta(link.account_id+'/message_templates',grant,undefined,params);
-    for(const row of result.data??[]){
-      if(row.status!=='APPROVED'||typeof row.name!=='string'||typeof row.language!=='string'||!Array.isArray(row.components))continue;
-      const body=row.components.find((part:any)=>part.type==='BODY')?.text;
-      if(typeof body!=='string'||!body.trim())continue;
-      // Media headers and dynamic buttons require additional send parameters.
-      if(row.components.some((part:any)=>part.type==='HEADER'&&(part.format!=='TEXT'||part.text?.includes('{{'))||part.type==='BUTTONS'&&part.buttons?.some((button:any)=>!['URL','PHONE_NUMBER','QUICK_REPLY'].includes(button.type)||button.url?.includes('{{'))))continue;
-      const variables=[...new Set(Array.from(body.matchAll(/\{\{([a-zA-Z0-9_]+)\}\}/g),match=>match[1]))];
-      templates.push({name:row.name,language:row.language,body,variables,named:row.parameter_format==='NAMED'||variables.some(key=>!/^[0-9]+$/.test(key))});
-    }
-    const after=result.paging?.cursors?.after;
-    if(!result.paging?.next||typeof after!=='string')break;
-    params.set('after',after);
-  }
-  return templates;
-}
-
 Deno.serve(async request=>{
   let headers;
   try {headers=cors(request);} catch {return new Response(null,{status:403});}
@@ -151,7 +125,7 @@ Deno.serve(async request=>{
     const member=membership.data;
     if(!member)return reply({error:'Acesso negado.'},403);
     const admin=member.role==='owner'||member.role==='admin';
-    if(['connect','unlink','template','preview','automation-preview','automation-template','registration-status','register',...catalogActions,"greeting-template"].includes(input.action)&&!admin)return reply({error:'Somente a direção e a administração podem gerenciar a integração.'},403);
+    if(['connect','unlink','template','preview','automation-preview','automation-template','registration-status','register'].includes(input.action)&&!admin)return reply({error:'Somente a direção e a administração podem gerenciar a integração.'},403);
     if(!admin) {
       const permission=await user.from('module_permissions').select('allowed').eq('business_id',business).eq('member_id',member.id).eq('module','support').maybeSingle();
       if(permission.error)throw new Error('database');
@@ -195,16 +169,6 @@ Deno.serve(async request=>{
       return reply({connected:true});
     }
     if(!link)return reply({error:'Conecte primeiro o WhatsApp da clínica.'},409);
-    const editingGreeting=input.action==='greeting-template';
-    if(input.action==='catalog-submit')return reply({error:'Edite a saudação ou abra uma regra de automação existente.'},400);
-    const defaultGreeting=await catalogTemplate(greetingTitle,greetingText,'MARKETING',business);
-    const greetingName=link.greeting_template??defaultGreeting?.name;
-    if(editingGreeting){
-      if(typeof input.text!=='string'||!input.text.trim()||/[{}]/.test(input.text))return reply({error:'Informe o texto da saudação, sem variáveis.'},400);
-      input.action='catalog-submit';
-      input.title=greetingTitle;
-      input.category='MARKETING';
-    }
     if(input.action==='automation-preview'||input.action==='automation-template') {
       const kind=automationKinds.find(rule=>rule===input.rule);
       if(!kind)return reply({error:'Regra inválida.'},400);
@@ -212,31 +176,18 @@ Deno.serve(async request=>{
         if(!link.dry_run)return reply({error:'Simulação disponível somente em modo de teste.'},403);
         return reply(await runAutomations(db,link,kind));
       }
-      input.action='catalog-submit';
       input.title='Automação · '+automationTitles[kind];
       input.category=kind==='birthday'?'MARKETING':'UTILITY';
     }
-    if(catalogActions.includes(input.action)) {
+    if(input.action==='automation-template') {
       if(link.phone_id===platformPhone||link.account_id===platformAccount)return reply({error:'Use somente a conta de WhatsApp da clínica.'},403);
       const scope={business_id:business,account_id:link.account_id};
       const storage=db.from('clinic_whatsapp_templates');
-      if(input.action==='catalog-list') {
-        const rows=await storage.select(catalogFields).match(scope).eq('name',greetingName??'').maybeSingle();
-        if(rows.error)throw new Error('database');
-        return reply({model:rows.data,text:rows.data?.body??greetingText,simulated:link.dry_run});
-      }
-      const spec=input.action==='catalog-submit' ? await catalogTemplate(input.title,input.text,input.category,business) : null;
-      if(input.action==='catalog-submit'&&!spec)return reply({error:'Informe um nome de 3 a 80 caracteres e texto de até 1.024 caracteres. Use apenas {nome}, {data} e {hora} como variáveis e coloque texto antes e depois delas.'},400);
-      const name=spec?.name??input.name;
+      const spec=await catalogTemplate(input.title,input.text,input.category,business);
+      if(!spec)return reply({error:'Informe um nome de 3 a 80 caracteres e texto de até 1.024 caracteres. Use apenas {nome}, {data} e {hora} como variáveis e coloque texto antes e depois delas.'},400);
+      const name=spec.name;
       if(typeof name!=='string'||!/^docclin_[a-z0-9_]{1,80}$/.test(name))return reply({error:'Modelo inválido.'},400);
       const key={...scope,name};
-      if(input.action==='catalog-refresh'&&name!==greetingName)return reply({error:'Saudação indisponível.'},404);
-      const selectGreeting=async()=>{
-        if(!editingGreeting)return;
-        const selected=await db.from('clinic_whatsapp_connections').update({greeting_template:name})
-          .match({...scope,phone_id:link.phone_id});
-        if(selected.error)throw new Error('database');
-      };
       const save=async(status:string,category:string|null)=>{
         const saved=await storage.update({status,provider_category:category,updated_at:new Date().toISOString()}).match(key).select(catalogFields).single();
         if(saved.error)throw new Error('database');
@@ -251,7 +202,6 @@ Deno.serve(async request=>{
       if(!entry.data)return reply({error:'Modelo não encontrado.'},404);
       if(link.dry_run) {
         const model=spec&&entry.data.status==='DRAFT'?await save('SIMULATED',null):entry.data;
-        await selectGreeting();
         return reply({model});
       }
       if(spec) {
@@ -260,7 +210,6 @@ Deno.serve(async request=>{
           .or('status.in.(DRAFT,SIMULATED,SUBMISSION_ERROR),and(status.eq.SUBMITTING,updated_at.lt.'+cutoff+')').select('name');
         if(claim.error)throw new Error('database');
         if(!claim.data?.length){
-          if(['APPROVED','PENDING','REJECTED'].includes(entry.data.status))await selectGreeting();
           return reply({model:entry.data});
         }
       }
@@ -279,7 +228,6 @@ Deno.serve(async request=>{
           return reply({model:submitted?await save('UNAVAILABLE',entry.data.provider_category):entry.data});
         }
         const model=await save(String(review.status??'PENDING'),typeof review.category==='string'?review.category:null);
-        await selectGreeting();
         return reply({model});
       } catch (error) {
         if(spec)await save('SUBMISSION_ERROR',null);
@@ -330,7 +278,7 @@ Deno.serve(async request=>{
       return reply(await runReminders(db,link,true));
     }
     const recipient=normalizeClinicPhone(typeof input.recipient==='string'&&input.recipient ? '+'+input.recipient : '');
-    if(!recipient&&input.action!=='reply-templates')return reply({error:'Conversa inválida.'},400);
+    if(!recipient)return reply({error:'Conversa inválida.'},400);
     const messages=()=>db.from('clinic_whatsapp_messages').select('id,body,direction,status,occurred_at').eq('business_id',business).eq('phone_id',link.phone_id).eq('recipient',recipient);
     const windowOpen=async()=>{
       const recent=await messages().eq('direction','inbound').gt('occurred_at',new Date(Date.now()-86400000).toISOString()).limit(1);
@@ -342,49 +290,14 @@ Deno.serve(async request=>{
       if(rows.error)throw new Error('database');
       return reply({messages:(rows.data??[]).reverse(),windowOpen:await windowOpen()});
     }
-    if(!['reply','reply-templates','reply-template'].includes(input.action))return reply({error:'Ação inválida.'},400);
+    if(input.action!=='reply')return reply({error:'Ação inválida.'},400);
     const live=deliveryEnabled(link);
     if(!live&&!canSimulateReply)return reply({error:'O envio ainda não está disponível. Confira Configurações → Integrações.'},409);
-    const conversationTemplates=async(name?:string)=>{
-      if(!greetingName||(name&&name!==greetingName))return [];
-      const query=db.from('clinic_whatsapp_templates').select('name,body,status')
-        .eq('business_id',business).eq('account_id',link.account_id).eq('title',greetingTitle).eq('name',greetingName);
-      const result=await query.maybeSingle();
-      if(result.error)throw new Error('database');
-      const row=result.data;
-      if(!row||(!live&&row.status!=='SIMULATED'))return [];
-      const spec=await catalogTemplate(greetingTitle,row.body,'MARKETING',business);
-      if(!spec||spec.name!==greetingName||spec.examples.length)return [];
-      if(live)return (await approvedTemplates(link,greetingName)).filter(item=>item.name===greetingName&&item.language==='pt_BR'&&item.body===spec.body&&item.variables.length===0);
-      return [{name:greetingName,title:greetingTitle,language:'pt_BR',body:spec.body,variables:[],named:false}];
-    };
-    if(input.action==='reply-templates')return reply({templates:await conversationTemplates()});
     if(typeof input.requestId!=='string'||! /^[a-f0-9-]{36}$/i.test(input.requestId))return reply({error:'Mensagem inválida.'},400);
     if(input.mode!==(live?'live':'simulation'))return reply({error:'O modo de envio mudou. Atualize a conversa antes de responder.'},409);
     if(await readPhoneStatus(link)!=='CONNECTED')return reply({error:'O WhatsApp da clínica está desconectado. Confira Configurações → Integrações.'},409);
-    if(input.action==='reply-template'){
-      if(await windowOpen())return reply({error:'A janela foi reaberta. Atualize a conversa para responder.'},409);
-      if(input.start!==true){
-        const known=await messages().limit(1);
-        if(known.error)throw new Error('database');
-        if(!known.data?.length)return reply({error:'Conversa inválida.'},400);
-      }
-      if(typeof input.name!=='string'||! /^[a-z0-9_]{1,512}$/.test(input.name)||typeof input.language!=='string'||(live&&input.consent!==true))return reply({error:'Selecione um modelo e confirme a autorização de contato.'},400);
-      const model=(await conversationTemplates(input.name)).find(row=>row.name===input.name&&row.language===input.language);
-      if(!model)return reply({error:'Esse modelo já não está disponível ou aprovado na Meta.'},409);
-      const values=input.values;
-      if(!Array.isArray(values)||values.length!==model.variables.length||values.some(value=>typeof value!=='string'||!value.trim()||value.length>300||/[\r\n\t]/.test(value)))return reply({error:'Preencha os campos do modelo.'},400);
-      const entries=new Map(model.variables.map((key,index)=>[key,values[index].trim() as string]));
-      const body=model.body.replace(/\{\{([a-zA-Z0-9_]+)\}\}/g,(_,key)=>entries.get(key)??'');
-      if(body.length>4096)return reply({error:'A mensagem ficou longa demais.'},400);
-      const keys=model.named?model.variables:[...model.variables].sort((a,b)=>Number(a)-Number(b));
-      const parameters=keys.map(key=>({type:'text',text:entries.get(key),...(model.named?{parameter_name:key}:{})}));
-      return reply({status:await sendClinicMessage(db,link,recipient,'reply-template:'+input.requestId,body,{
-        type:'template',template:{name:model.name,language:{code:model.language},...(parameters.length?{components:[{type:'body',parameters}]}:{})},
-      })});
-    }
     if(typeof input.text!=='string'||!input.text.trim()||input.text.trim().length>4096)return reply({error:'Mensagem inválida.'},400);
-    if(!await windowOpen())return reply({error:'A janela de 24 horas para texto livre está fechada. Escolha um modelo aprovado pela Meta.'},409);
+    if(!await windowOpen())return reply({error:'A janela de 24 horas para texto livre está fechada. Aguarde uma mensagem do paciente.'},409);
     const text=input.text.trim();
     return reply({status:await sendClinicMessage(db,link,recipient,'reply:'+input.requestId,text,{type:'text',text:{body:text,preview_url:false}})});
   } catch {return reply({error:'Não foi possível concluir a operação. Confira o estado atual antes de tentar novamente.'},503);}

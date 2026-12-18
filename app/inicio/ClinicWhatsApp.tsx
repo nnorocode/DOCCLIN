@@ -11,7 +11,6 @@ type Status={phone:string|null;simulated:boolean;template:string|null;signup:Sig
 type Registration={status:string;registrationAccepted?:boolean};
 type ConversationStatus={phone:string|null;connected:boolean|null;replyMode:"live"|"simulation"|"disabled"};
 type Thread={recipient:string;contact_name:string;body:string;occurred_at:string};
-type ApprovedTemplate={name:string;title?:string;language:string;body:string;variables:string[]};
 type Message={id:string;body:string;direction:"inbound"|"outbound";status:string;occurred_at:string};
 type MetaSdk={init:(options:object)=>void;login:(callback:(result:{authResponse?:{code?:string}})=>void,options:object)=>void};
 type MetaWindow=Window&{FB?:MetaSdk};
@@ -168,15 +167,9 @@ function Inbox({business}:{business:string}){
   const [threads,setThreads]=useState<Thread[]>([]);
   const [messages,setMessages]=useState<Message[]>([]);
   const [chosenRecipient,select]=useState("");
-  const [starting,setStarting]=useState(false);
-  const [phone,setPhone]=useState("");
-  const recipient=starting?phone.replace(/\D/g,""):threads.some(thread=>thread.recipient===chosenRecipient)?chosenRecipient:threads[0]?.recipient??"";
+  const recipient=threads.some(thread=>thread.recipient===chosenRecipient)?chosenRecipient:threads[0]?.recipient??"";
   const [replyWindow,setReplyWindow]=useState<{recipient:string;open:boolean}|null>(null);
-  const windowOpen=starting?false:replyWindow?.recipient===recipient?replyWindow.open:null;
-  const [models,setModels]=useState<ApprovedTemplate[]|null>(null);
-  const [modelError,setModelError]=useState(false);
-  const [consent,setConsent]=useState(false);
-  const model=models?.[0];
+  const windowOpen=replyWindow?.recipient===recipient?replyWindow.open:null;
   const [search,setSearch]=useState("");
   const [draft,setDraft]=useState("");
   const [error,setError]=useState("");
@@ -205,7 +198,7 @@ function Inbox({business}:{business:string}){
   },[business,revision]);
 
   useEffect(()=>{
-    if(starting||!recipient||!status?.phone)return;
+    if(!recipient||!status?.phone)return;
     let active=true,loading=false;
     const fetchHistory=async()=>{
       if(loading)return;
@@ -219,37 +212,23 @@ function Inbox({business}:{business:string}){
     void fetchHistory();
     const timer=window.setInterval(fetchHistory,10000);
     return ()=>{active=false;window.clearInterval(timer);};
-  },[business,recipient,status?.phone,revision,starting]);
-
-  const replyMode=status?.replyMode;
-  useEffect(()=>{
-    if(windowOpen!==false||(!starting&&!recipient)||!replyMode||replyMode==="disabled")return;
-    let active=true;
-    void whatsapp<{templates:ApprovedTemplate[]}>(business,"reply-templates",{recipient}).then(result=>{
-      if(active){setModels(result.templates);setModelError(false);}
-    }).catch(()=>{if(active)setModelError(true);});
-    return ()=>{active=false;};
-  },[business,starting,windowOpen,replyMode]);
+  },[business,recipient,status?.phone,revision]);
 
   const send=async(event:React.FormEvent)=>{
     event.preventDefault();
     const text=draft.trim();
-    const useTemplate=windowOpen===false;
-    if(!recipient||busy||!status?.phone||status.replyMode==="disabled"||windowOpen===null)return;
-    if(useTemplate?(!model||(status.replyMode==="live"&&!consent)):!text)return;
-    const payload=useTemplate&&model?{name:model.name,language:model.language,values:[],consent}:{text};
-    const identity=JSON.stringify(payload);
+    if(!recipient||busy||!status?.phone||status.replyMode==="disabled"||windowOpen!==true||!text)return;
+    const identity=text;
     setBusy(true);setError("");
     if(pending.current?.text!==identity||pending.current?.recipient!==recipient)pending.current={key:crypto.randomUUID(),recipient,text:identity};
     try {
-      const data=await whatsapp<{status:string}>(business,useTemplate?"reply-template":"reply",{recipient,...payload,start:starting,mode:status.replyMode,requestId:pending.current.key});
+      const data=await whatsapp<{status:string}>(business,"reply",{recipient,text,mode:status.replyMode,requestId:pending.current.key});
       if(data.status==="failed"||data.status==="processing")setError(statuses[data.status]);
-      pending.current=null;setDraft("");setConsent(false);
-      if(starting&&["accepted","simulated","duplicate"].includes(data.status)){select(recipient);setStarting(false);setPhone("");}
+      pending.current=null;setDraft("");
     } catch(cause){setError((cause as Error).message);}
     finally{setBusy(false);refresh(value=>value+1);}
   };
-  const selected=starting?null:threads.find(thread=>thread.recipient===recipient);
+  const selected=threads.find(thread=>thread.recipient===recipient);
   return <>
     {!status?.phone?<p role="status">{error||(status?"Você não pode enviar mensagens porque o WhatsApp da clínica está desconectado. Vá a Configurações → Integrações → WhatsApp da clínica.":"Consultando a integração…")}</p>:
     <>
@@ -257,13 +236,12 @@ function Inbox({business}:{business:string}){
     <div className="support-inbox-shell">
       <aside className="support-contact-list">
         <header><div className="lab-search-form client-local-search"><Search size={17} aria-hidden="true"/><input aria-label="Buscar conversa" placeholder="Buscar conversa..." value={search} onChange={event=>setSearch(event.target.value)}/></div><span>{threads.length} conversas</span>
-          {status.replyMode!=="disabled"&&<button type="button" className="lab-create-activity" disabled={busy} onClick={()=>{setStarting(!starting);setPhone("");setConsent(false);setError("");}}>{starting?"Cancelar nova conversa":"Nova conversa"}</button>}
         </header>
-        <div>{threads.filter(thread=>(thread.contact_name+" "+thread.recipient).toLowerCase().includes(search.toLowerCase())).map(thread=><button key={thread.recipient} type="button" disabled={busy} className={!starting&&thread.recipient===recipient?"active":""} onClick={()=>{if(!starting&&thread.recipient===recipient)return;setStarting(false);setMessages([]);setReplyWindow(null);select(thread.recipient);setDraft("");setConsent(false);setError("");}}><i>{thread.contact_name.slice(0,2)||"WA"}</i><span><strong>{thread.contact_name||"+"+thread.recipient}</strong><small>{thread.body}</small></span></button>)}</div>
+        <div>{threads.filter(thread=>(thread.contact_name+" "+thread.recipient).toLowerCase().includes(search.toLowerCase())).map(thread=><button key={thread.recipient} type="button" disabled={busy} className={thread.recipient===recipient?"active":""} onClick={()=>{if(thread.recipient===recipient)return;setMessages([]);setReplyWindow(null);select(thread.recipient);setDraft("");setError("");}}><i>{thread.contact_name.slice(0,2)||"WA"}</i><span><strong>{thread.contact_name||"+"+thread.recipient}</strong><small>{thread.body}</small></span></button>)}</div>
       </aside>
-      {selected||starting?<article className="support-chat">
-        <header><strong>{starting?"Nova conversa":selected?.contact_name||"+"+recipient}</strong><small>{status.replyMode==="simulation"?"Teste · sem envio real":"WhatsApp da clínica"}</small></header>
-        {!starting&&<div className="support-chat-history">{messages.map(message=><div key={message.id} className={message.direction==="inbound"?"client":"team"}><span>{message.body}<time>{new Date(message.occurred_at).toLocaleString("pt-BR")} · {statuses[message.status]}</time></span></div>)}</div>}
+      {selected?<article className="support-chat">
+        <header><strong>{selected.contact_name||"+"+recipient}</strong><small>{status.replyMode==="simulation"?"Teste · sem envio real":"WhatsApp da clínica"}</small></header>
+        {<div className="support-chat-history">{messages.map(message=><div key={message.id} className={message.direction==="inbound"?"client":"team"}><span>{message.body}<time>{new Date(message.occurred_at).toLocaleString("pt-BR")} · {statuses[message.status]}</time></span></div>)}</div>}
         {status.replyMode!=="disabled"&&windowOpen===true&&<form className="support-chat-composer" onSubmit={send}>
           <textarea className="support-message-draft" aria-label="Resposta" placeholder="Digite sua resposta…" rows={1}
             maxLength={4096} value={draft} onChange={event=>setDraft(event.target.value)}/>
@@ -272,17 +250,9 @@ function Inbox({business}:{business:string}){
             {status.replyMode==="simulation"?"Simular resposta":"Responder"}
           </button>
         </form>}
-        {status.replyMode!=="disabled"&&windowOpen===false&&<form className="support-chat-composer support-template-composer" onSubmit={send}>
-          <p className="workflow-helper">{starting?"Use a saudação para iniciar o contato.":"Use a saudação para retomar o contato."} A janela de 24 horas abre quando o paciente envia uma mensagem.</p>
-          {starting&&<label className="clinical-field">Telefone com código do país<input type="tel" required maxLength={24} value={phone} placeholder="+55 11 99999-9999" onChange={event=>setPhone(event.target.value)}/></label>}
-          {modelError?<p role="status" className="workflow-helper">Não foi possível consultar a saudação.</p>:models?.length===0?<p role="status" className="workflow-helper">{status.replyMode==="simulation"?"Salve a saudação de teste em Mensagens automáticas.":"A saudação da clínica precisa ser aprovada pela Meta."}</p>:model?<>
-            {status.replyMode==="live"&&<label className="workflow-helper"><input type="checkbox" checked={consent} onChange={event=>setConsent(event.target.checked)}/> O destinatário autorizou o contato pelo WhatsApp.</label>}
-            <button type="submit" className="support-greeting-bubble" disabled={busy||(starting&&!/^[1-9]\d{7,14}$/.test(recipient))||(status.replyMode==="live"&&!consent)}>
-              <span>{model.body}</span>
-              <small><ArrowUpRight size={15} aria-hidden="true"/>{status.replyMode==="simulation"?"Simular saudação":"Enviar saudação"}</small>
-            </button>
-          </>:<p role="status" className="workflow-helper">Consultando a saudação…</p>}
-        </form>}
+        {status.replyMode!=="disabled"&&windowOpen===false&&<div className="support-chat-composer support-template-composer">
+          <p className="workflow-helper">Aguarde uma mensagem do paciente para responder. Os lembretes são configurados em Automações de mensagens.</p>
+        </div>}
       </article>:<p>{threads.length?"Selecione uma conversa.":"Nenhuma conversa recebida."}</p>}
     </div></>}
     {status?.phone&&error&&<p role="status">{error}</p>}
@@ -292,84 +262,6 @@ function Inbox({business}:{business:string}){
 export function ClinicReminderActions({text,rule="confirmation"}:{text:string;rule?:string}){
   const member=useAccess().member;
   return member&&supabaseConfigured&&isManager(member.role)?<ReminderActions key={member.businessId+":"+member.userId} business={member.businessId} text={text} rule={rule}/>:null;
-}
-
-type CatalogModel={
-  name:string;
-  title:string;
-  body:string;
-  requested_category:"UTILITY"|"MARKETING";
-  provider_category:string|null;
-  status:string;
-};
-type CatalogResult={model:CatalogModel|null;text:string;simulated:boolean};
-const modelLabels:Record<string,string>={
-  DRAFT:"Rascunho", SIMULATED:"Simulado", SUBMITTING:"Aguardando confirmação",
-  SUBMISSION_ERROR:"Envio não confirmado", PENDING:"Em análise", APPROVED:"Aprovado",
-  REJECTED:"Rejeitado", IN_APPEAL:"Em recurso", PAUSED:"Pausado", DISABLED:"Desativado",
-  UNAVAILABLE:"Indisponível", DELETED:"Excluído", PENDING_DELETION:"Exclusão pendente",
-  ARCHIVED:"Arquivado", LIMIT_EXCEEDED:"Limite atingido",
-};
-export function ClinicTemplateCatalog(){
-  const member=useAccess().member;
-  return member&&supabaseConfigured&&isManager(member.role)?<TemplateCatalog key={member.businessId+":"+member.userId} business={member.businessId}/>:null;
-}
-
-function TemplateCatalog({business}:{business:string}){
-  const [catalog,setCatalog]=useState<CatalogResult|null>(null);
-  const [noPhone,setNoPhone]=useState(false);
-  const [draft,setDraft]=useState<string|null>(null);
-  const [busy,setBusy]=useState(false);
-  const [notice,setNotice]=useState("");
-  useEffect(()=>{
-    let current=true;
-    void whatsapp<Status>(business,"status").then(async status=>{
-      if(!current)return;
-      if(!status.phone){setNoPhone(true);return;}
-      const result=await whatsapp<CatalogResult>(business,"catalog-list");
-      if(current)setCatalog(result);
-    }).catch(error=>{if(current)setNotice((error as Error).message);});
-    return ()=>{current=false;};
-  },[business]);
-
-  const perform=async(action:"catalog-refresh"|"greeting-template",fields:Record<string,unknown>)=>{
-    if(busy)return;
-    setBusy(true);
-    setNotice("");
-    try {
-      const {model}=await whatsapp<{model:CatalogModel}>(business,action,fields);
-      setCatalog(current=>current&&({...current,model,text:model.body}));
-      if(action!=="catalog-refresh"){
-        setDraft(null);
-        setNotice(model.status==="SIMULATED"?"Modelo salvo em modo de teste.":"Status do modelo: "+(modelLabels[model.status]??model.status)+".");
-      }
-    } catch(error) {
-      setNotice((error as Error).message);
-      if(action==="greeting-template")await whatsapp<CatalogResult>(business,"catalog-list").then(setCatalog).catch(()=>{});
-    } finally {setBusy(false);}
-  };
-
-  return <section className="client-record-panel message-automation-settings clinic-template-catalog">
-    <header><h2><MessageCircle size={18}/>Saudação do WhatsApp</h2></header>
-    {noPhone&&<p className="workflow-helper">Conecte o WhatsApp da clínica em Configurações → Integrações.</p>}
-    {catalog&&<>
-      <p className="workflow-helper">{catalog.simulated?"Modo de teste, sem envio real.":"A Meta precisa aprovar o texto da saudação antes de ele ficar disponível em Conversas."}</p>
-      {draft===null?<div className="support-template-list"><article>
-        <span><strong>Saudação da clínica</strong><p>{catalog.text}</p><small>{catalog.model?(modelLabels[catalog.model.status]??catalog.model.status):"Aguardando configuração"}</small></span>
-        <div className="clinic-template-actions">
-          <button type="button" disabled={busy} onClick={()=>{setNotice("");setDraft(catalog.text);}}>Editar texto</button>
-          {!catalog.simulated&&catalog.model&&<button type="button" disabled={busy} onClick={()=>void perform("catalog-refresh",{name:catalog.model!.name})}>Atualizar status</button>}
-        </div>
-      </article></div>:<form className="automation-rule-fields" onSubmit={event=>{event.preventDefault();void perform("greeting-template",{text:draft});}}>
-        <label className="clinical-field">Texto da saudação<textarea required maxLength={1024} rows={4} value={draft} onChange={event=>setDraft(event.target.value)}/></label>
-        <div className="clinic-template-actions">
-          <button type="submit" className="lab-create-activity" disabled={busy||!draft.trim()}>{catalog.simulated?"Salvar saudação de teste":"Salvar e enviar para aprovação"}</button>
-          <button type="button" className="lab-create-activity" disabled={busy} onClick={()=>setDraft(null)}>Cancelar</button>
-        </div>
-      </form>}
-    </>}
-    {notice&&<p role="status">{notice}</p>}
-  </section>;
 }
 
 function ReminderActions({business,text,rule}:{business:string;text:string;rule:string}){

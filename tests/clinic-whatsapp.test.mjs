@@ -9,6 +9,11 @@ const now=new Date('2026-12-15T16:00:00Z');
 const appointment={id:42,eventType:'consulta',status:'pending',date:'2026-12-16',startMinutes:870,patientId:'p'};
 const patient={id:'p',name:'Paciente Exemplo',phone:'(11) 90000-0000',whatsappReminderOptIn:true};
 
+test('recognizes simple patient greetings without answering clinical questions',()=>{
+  for(const body of ['Oi!', 'Olá, tudo bem?','Bom dia 😊','E aí?'])assert.equal(backend.isPatientGreeting(body),true);
+  for(const body of ['Qual o horário?', 'Olá, estou com dor', '[Mensagem sem texto]'])assert.equal(backend.isPatientGreeting(body),false);
+});
+
 test('automation candidates follow their business event, consent and clinic time',()=>{
   const inputs={
     patients:[{...patient,birthday:'2000-12-15'}],
@@ -72,7 +77,7 @@ test('routing uses both provider identifiers, deduplicates events, and blocks br
   try{
     await db.exec("create role anon; create role authenticated; create role service_role bypassrls; create table public.businesses(id uuid primary key); create table public.business_state(business_id uuid,state_key text,value text);");
     await db.exec("create schema private; create table public.encounters(business_id uuid,id uuid,patient_id text,registered_at timestamptz,data jsonb); create table public.financial_transactions(business_id uuid,id text,encounter_id uuid,data jsonb);");
-    for(const file of ['20261028041057_whatsapp_webhook_inbox.sql','20261215202600_clinic_whatsapp.sql','20261217140000_clinic_whatsapp_template_catalog.sql','20261218140000_clinic_whatsapp_automation_events.sql','20261218141000_clinic_whatsapp_custom_automations.sql']){
+    for(const file of ['20261028041057_whatsapp_webhook_inbox.sql','20261215202600_clinic_whatsapp.sql','20261217140000_clinic_whatsapp_template_catalog.sql','20261218140000_clinic_whatsapp_automation_events.sql','20261218141000_clinic_whatsapp_custom_automations.sql','20261218143000_clinic_whatsapp_virtual_welcome.sql']){
       await db.exec(readFileSync(new URL('../supabase/migrations/'+file,import.meta.url),'utf8'));
     }
     const clinic='10000000-0000-0000-0000-000000000001';
@@ -99,6 +104,12 @@ test('routing uses both provider identifiers, deduplicates events, and blocks br
     const history=await db.query('select * from public.clinic_whatsapp_threads($1,$2)',[clinic,'10002']);
     assert.equal(history.rows.length,1);
     assert.equal(history.rows[0].body,'Texto fictício');
+    const welcome=()=>db.query("select * from public.clinic_whatsapp_virtual_welcome($1,'10002','wamid.fixture')",[clinic]);
+    assert.equal((await welcome()).rows.length,0);
+    await db.exec('reset role');
+    await db.query("insert into public.business_state values($1,'state:Atendimento:virtual-replies','{\"greeting\":true}')",[clinic]);
+    await db.exec('set role service_role');
+    assert.deepEqual((await welcome()).rows,[{recipient:'5511900000000',greeting:'Olá! Como podemos ajudar?'}]);
     assert.equal((await db.query('select count(*)::int as count from public.clinic_whatsapp_messages')).rows[0].count,1);
     await db.exec('reset role; set role authenticated');
     await assert.rejects(db.query('select * from public.clinic_whatsapp_connections'),/permission denied/);
