@@ -94,6 +94,15 @@
 .gest-redesign .clinic-template-catalog > button { justify-self:start; max-width:100%; }
 .clinic-template-catalog .support-template-list article { flex-wrap:wrap; overflow-wrap:anywhere; }
 .clinic-template-actions { display:flex; flex-wrap:wrap; gap:8px; }
+.support-template-composer .support-greeting-bubble { display:grid; gap:8px; justify-self:start; width:fit-content; max-width:100%; padding:12px 15px; text-align:left; border:1px solid #c3e4ce; border-radius:18px 6px 18px 18px; background:#d9f4df; color:#254a36; font:inherit; overflow-wrap:anywhere; }
+.support-greeting-bubble small { display:flex; align-items:center; gap:5px; font-weight:600; }
+.support-greeting-bubble:disabled { opacity:.65; cursor:default; }
+.dark .support-template-composer .support-greeting-bubble { border-color:#3d654f; background:#244835; color:#e7efe9; }
+.settings-modern .settings-whatsapp-connection { display:grid; gap:12px; margin-top:var(--module-section-space,12px); padding:14px; }
+.settings-modern .settings-whatsapp-connection > header { min-height:0; height:auto; padding:0; margin:0; }
+.gest-redesign .settings-modern .settings-whatsapp-connection > header h3 { font-size:var(--gest-font-body,12px)!important; }
+.settings-modern .settings-whatsapp-connection p { margin:0; line-height:1.5; }
+.settings-whatsapp-status { display:grid; gap:8px; }
 .support-tools-tabs > div { flex:1 0 auto; display:flex; align-items:center; justify-content:center; gap:6px; padding:0 12px; border-radius:20px; color:#687684; white-space:nowrap; }
 .support-tools-tabs > div.active { color:#315d91; background:#fff; box-shadow:0 7px 18px rgba(57,67,73,.08),inset 0 1px 1px #fff; }
 .dark .support-tools-tabs > div.active { background:#2a3b4f; box-shadow:none; }

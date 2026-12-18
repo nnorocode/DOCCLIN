@@ -5,7 +5,6 @@ import {ArrowUpRight,MessageCircle,Search} from "lucide-react";
 import {getSupabase,supabaseConfigured} from "../../lib/supabase/client";
 import {flushStorage} from "../../lib/local-store";
 import {useAccess} from "./AccessControl";
-import {ClientSelect} from "./ClientSelect";
 
 type Signup={appId:string;configId:string;version:string};
 type Status={phone:string|null;simulated:boolean;template:string|null;signup:Signup|null};
@@ -138,14 +137,16 @@ function Integration({business}:{business:string}){
     catch(error){setNote((error as Error).message);setBusy(false);}
   };
 
-  return <section className="client-record-panel">
-    <header><h2><MessageCircle size={18}/>WhatsApp da clínica</h2></header>
+  return <section className="client-record-panel settings-whatsapp-connection">
+    <header><h3><MessageCircle size={16}/>WhatsApp da clínica</h3></header>
     <p className="workflow-helper">Para usar as conversas e os lembretes no DocClin, a clínica precisa vincular seu número a uma conta na Plataforma WhatsApp Business da Meta. Os pacientes podem usar o WhatsApp comum.</p>
     <p>{status?.phone ? status.phone+(status.simulated?" · Modo de teste, sem envio":"") : status?.signup && process.env.NEXT_PUBLIC_CLINIC_WHATSAPP_SIGNUP==="true" ? "Vincule o número usado pela clínica para atender pacientes." : status ? "A conexão aguarda configuração da Meta." : "Consultando a conexão…"}</p>
+    <div className="clinic-template-actions">
     {status?.phone?<button type="button" className="lab-create-activity" onClick={disconnect} disabled={busy}>Desconectar WhatsApp</button>:<button type="button" className="lab-create-activity" onClick={connect} disabled={!sdk||busy}>Conectar WhatsApp</button>}
-    {status?.phone&&<div>
+    {status?.phone&&<button type="button" className="lab-create-activity" onClick={()=>void checkRegistration()} disabled={busy}>Atualizar status</button>}
+    </div>
+    {status?.phone&&<div className="settings-whatsapp-status">
       <p role="status">{registration?.status==="CONNECTED"?"Conectado na Meta":registration?.status==="PENDING"||registration?.status==="UNREGISTERED"?"Registro pendente na Meta":registration?"Status na Meta: "+registration.status:"Status na Meta aguardando consulta"}</p>
-      <button type="button" className="lab-create-activity" onClick={()=>void checkRegistration()} disabled={busy}>Atualizar status</button>
       {(registration?.status==="PENDING"||registration?.status==="UNREGISTERED")&&<form autoComplete="off" onSubmit={event=>{event.preventDefault();void checkRegistration(event.currentTarget);}}>
         <label className="clinical-field">PIN de seis dígitos da verificação em duas etapas
           <input name="registrationPin" type="password" inputMode="numeric" autoComplete="off" minLength={6} maxLength={6} pattern="[0-9]{6}" required disabled={busy}/>
@@ -174,10 +175,8 @@ function Inbox({business}:{business:string}){
   const windowOpen=starting?false:replyWindow?.recipient===recipient?replyWindow.open:null;
   const [models,setModels]=useState<ApprovedTemplate[]|null>(null);
   const [modelError,setModelError]=useState(false);
-  const [modelIndex,setModelIndex]=useState("");
-  const [values,setValues]=useState<string[]>([]);
   const [consent,setConsent]=useState(false);
-  const model=modelIndex===""?undefined:models?.[Number(modelIndex)];
+  const model=models?.[0];
   const [search,setSearch]=useState("");
   const [draft,setDraft]=useState("");
   const [error,setError]=useState("");
@@ -237,15 +236,15 @@ function Inbox({business}:{business:string}){
     const text=draft.trim();
     const useTemplate=windowOpen===false;
     if(!recipient||busy||!status?.phone||status.replyMode==="disabled"||windowOpen===null)return;
-    if(useTemplate?(!model||model.variables.some((_,index)=>!values[index]?.trim())||(status.replyMode==="live"&&!consent)):!text)return;
-    const payload=useTemplate&&model?{name:model.name,language:model.language,values,consent}:{text};
+    if(useTemplate?(!model||(status.replyMode==="live"&&!consent)):!text)return;
+    const payload=useTemplate&&model?{name:model.name,language:model.language,values:[],consent}:{text};
     const identity=JSON.stringify(payload);
     setBusy(true);setError("");
     if(pending.current?.text!==identity||pending.current?.recipient!==recipient)pending.current={key:crypto.randomUUID(),recipient,text:identity};
     try {
       const data=await whatsapp<{status:string}>(business,useTemplate?"reply-template":"reply",{recipient,...payload,start:starting,mode:status.replyMode,requestId:pending.current.key});
       if(data.status==="failed"||data.status==="processing")setError(statuses[data.status]);
-      pending.current=null;setDraft("");setModelIndex("");setValues([]);setConsent(false);
+      pending.current=null;setDraft("");setConsent(false);
       if(starting&&["accepted","simulated","duplicate"].includes(data.status)){select(recipient);setStarting(false);setPhone("");}
     } catch(cause){setError((cause as Error).message);}
     finally{setBusy(false);refresh(value=>value+1);}
@@ -258,9 +257,9 @@ function Inbox({business}:{business:string}){
     <div className="support-inbox-shell">
       <aside className="support-contact-list">
         <header><div className="lab-search-form client-local-search"><Search size={17} aria-hidden="true"/><input aria-label="Buscar conversa" placeholder="Buscar conversa..." value={search} onChange={event=>setSearch(event.target.value)}/></div><span>{threads.length} conversas</span>
-          {status.replyMode!=="disabled"&&<button type="button" className="lab-create-activity" disabled={busy} onClick={()=>{setStarting(!starting);setPhone("");setModelIndex("");setValues([]);setConsent(false);setError("");}}>{starting?"Cancelar nova conversa":"Nova conversa"}</button>}
+          {status.replyMode!=="disabled"&&<button type="button" className="lab-create-activity" disabled={busy} onClick={()=>{setStarting(!starting);setPhone("");setConsent(false);setError("");}}>{starting?"Cancelar nova conversa":"Nova conversa"}</button>}
         </header>
-        <div>{threads.filter(thread=>(thread.contact_name+" "+thread.recipient).toLowerCase().includes(search.toLowerCase())).map(thread=><button key={thread.recipient} type="button" disabled={busy} className={!starting&&thread.recipient===recipient?"active":""} onClick={()=>{if(!starting&&thread.recipient===recipient)return;setStarting(false);setMessages([]);setReplyWindow(null);select(thread.recipient);setDraft("");setModelIndex("");setValues([]);setConsent(false);setError("");}}><i>{thread.contact_name.slice(0,2)||"WA"}</i><span><strong>{thread.contact_name||"+"+thread.recipient}</strong><small>{thread.body}</small></span></button>)}</div>
+        <div>{threads.filter(thread=>(thread.contact_name+" "+thread.recipient).toLowerCase().includes(search.toLowerCase())).map(thread=><button key={thread.recipient} type="button" disabled={busy} className={!starting&&thread.recipient===recipient?"active":""} onClick={()=>{if(!starting&&thread.recipient===recipient)return;setStarting(false);setMessages([]);setReplyWindow(null);select(thread.recipient);setDraft("");setConsent(false);setError("");}}><i>{thread.contact_name.slice(0,2)||"WA"}</i><span><strong>{thread.contact_name||"+"+thread.recipient}</strong><small>{thread.body}</small></span></button>)}</div>
       </aside>
       {selected||starting?<article className="support-chat">
         <header><strong>{starting?"Nova conversa":selected?.contact_name||"+"+recipient}</strong><small>{status.replyMode==="simulation"?"Teste · sem envio real":"WhatsApp da clínica"}</small></header>
@@ -276,21 +275,13 @@ function Inbox({business}:{business:string}){
         {status.replyMode!=="disabled"&&windowOpen===false&&<form className="support-chat-composer support-template-composer" onSubmit={send}>
           <p className="workflow-helper">{starting?"Use a saudação para iniciar o contato.":"Use a saudação para retomar o contato."} A janela de 24 horas abre quando o paciente envia uma mensagem.</p>
           {starting&&<label className="clinical-field">Telefone com código do país<input type="tel" required maxLength={24} value={phone} placeholder="+55 11 99999-9999" onChange={event=>setPhone(event.target.value)}/></label>}
-          {modelError?<p role="status" className="workflow-helper">Não foi possível consultar os modelos.</p>:models?.length===0?<p role="status" className="workflow-helper">{status.replyMode==="simulation"?"Prepare a saudação de teste em Mensagens automáticas.":"A saudação da clínica precisa ser aprovada pela Meta."}</p>:models?<label className="clinical-field">{status.replyMode==="simulation"?"Modelo de teste":"Modelo aprovado pela Meta"}
-            <select value={modelIndex} onChange={event=>{setModelIndex(event.target.value);setValues([]);setConsent(false);}}>
-              <option value="">Selecione um modelo</option>
-              {models.map((item,index)=><option key={item.name+":"+item.language} value={index}>{item.title??item.name} · {item.language}</option>)}
-            </select>
-          </label>:<p role="status" className="workflow-helper">Consultando modelos aprovados…</p>}
-          {model&&<>
-            {model.variables.map((key,index)=><label key={key} className="clinical-field">Campo {key}<input required maxLength={300} value={values[index]??""}
-              onChange={event=>setValues(current=>Array.from({length:model.variables.length},(_,i)=>i===index?event.target.value:current[i]??""))}/></label>)}
-            <p className="workflow-helper">{model.body.replace(/\{\{([a-zA-Z0-9_]+)\}\}/g,(placeholder,key)=>values[model.variables.indexOf(key)]?.trim()||placeholder)}</p>
+          {modelError?<p role="status" className="workflow-helper">Não foi possível consultar a saudação.</p>:models?.length===0?<p role="status" className="workflow-helper">{status.replyMode==="simulation"?"Salve a saudação de teste em Mensagens automáticas.":"A saudação da clínica precisa ser aprovada pela Meta."}</p>:model?<>
             {status.replyMode==="live"&&<label className="workflow-helper"><input type="checkbox" checked={consent} onChange={event=>setConsent(event.target.checked)}/> O destinatário autorizou o contato pelo WhatsApp.</label>}
-            <button type="submit" className="support-send" disabled={busy||(starting&&!/^\+?[1-9]\d{7,14}$/.test((phone.startsWith("+")?"+":"")+recipient))||model.variables.some((_,index)=>!values[index]?.trim())||(status.replyMode==="live"&&!consent)}>
-              <ArrowUpRight size={17} aria-hidden="true"/>{status.replyMode==="simulation"?"Simular modelo":"Enviar modelo"}
+            <button type="submit" className="support-greeting-bubble" disabled={busy||(starting&&!/^[1-9]\d{7,14}$/.test(recipient))||(status.replyMode==="live"&&!consent)}>
+              <span>{model.body}</span>
+              <small><ArrowUpRight size={15} aria-hidden="true"/>{status.replyMode==="simulation"?"Simular saudação":"Enviar saudação"}</small>
             </button>
-          </>}
+          </>:<p role="status" className="workflow-helper">Consultando a saudação…</p>}
         </form>}
       </article>:<p>{threads.length?"Selecione uma conversa.":"Nenhuma conversa recebida."}</p>}
     </div></>}
@@ -311,7 +302,7 @@ type CatalogModel={
   provider_category:string|null;
   status:string;
 };
-type CatalogResult={models:CatalogModel[];simulated:boolean};
+type CatalogResult={model:CatalogModel|null;text:string;simulated:boolean};
 const modelLabels:Record<string,string>={
   DRAFT:"Rascunho", SIMULATED:"Simulado", SUBMITTING:"Aguardando confirmação",
   SUBMISSION_ERROR:"Envio não confirmado", PENDING:"Em análise", APPROVED:"Aprovado",
@@ -319,9 +310,6 @@ const modelLabels:Record<string,string>={
   UNAVAILABLE:"Indisponível", DELETED:"Excluído", PENDING_DELETION:"Exclusão pendente",
   ARCHIVED:"Arquivado", LIMIT_EXCEEDED:"Limite atingido",
 };
-const modelCategories:Record<string,string>={UTILITY:"Utilidade",MARKETING:"Marketing",AUTHENTICATION:"Autenticação"};
-const emptyModel={title:"",text:"",category:"UTILITY"};
-
 export function ClinicTemplateCatalog(){
   const member=useAccess().member;
   return member&&supabaseConfigured&&isManager(member.role)?<TemplateCatalog key={member.businessId+":"+member.userId} business={member.businessId}/>:null;
@@ -330,7 +318,7 @@ export function ClinicTemplateCatalog(){
 function TemplateCatalog({business}:{business:string}){
   const [catalog,setCatalog]=useState<CatalogResult|null>(null);
   const [noPhone,setNoPhone]=useState(false);
-  const [draft,setDraft]=useState<typeof emptyModel|null>(null);
+  const [draft,setDraft]=useState<string|null>(null);
   const [busy,setBusy]=useState(false);
   const [notice,setNotice]=useState("");
   useEffect(()=>{
@@ -344,50 +332,41 @@ function TemplateCatalog({business}:{business:string}){
     return ()=>{current=false;};
   },[business]);
 
-  const perform=async(action:"catalog-submit"|"catalog-refresh"|"greeting-template",fields:Record<string,unknown>)=>{
+  const perform=async(action:"catalog-refresh"|"greeting-template",fields:Record<string,unknown>)=>{
     if(busy)return;
     setBusy(true);
     setNotice("");
     try {
       const {model}=await whatsapp<{model:CatalogModel}>(business,action,fields);
-      setCatalog(current=>current&&({...current,models:[model,...current.models.filter(row=>row.name!==model.name)]}));
+      setCatalog(current=>current&&({...current,model,text:model.body}));
       if(action!=="catalog-refresh"){
         setDraft(null);
         setNotice(model.status==="SIMULATED"?"Modelo salvo em modo de teste.":"Status do modelo: "+(modelLabels[model.status]??model.status)+".");
       }
     } catch(error) {
       setNotice((error as Error).message);
-      if(action==="catalog-submit")await whatsapp<CatalogResult>(business,"catalog-list").then(setCatalog).catch(()=>{});
+      if(action==="greeting-template")await whatsapp<CatalogResult>(business,"catalog-list").then(setCatalog).catch(()=>{});
     } finally {setBusy(false);}
   };
 
   return <section className="client-record-panel message-automation-settings clinic-template-catalog">
-    <header><h2><MessageCircle size={18}/>Modelos do WhatsApp</h2></header>
-    {noPhone&&<p className="workflow-helper">Conecte o WhatsApp da clínica em Configurações → Integrações para cadastrar modelos.</p>}
+    <header><h2><MessageCircle size={18}/>Saudação do WhatsApp</h2></header>
+    {noPhone&&<p className="workflow-helper">Conecte o WhatsApp da clínica em Configurações → Integrações.</p>}
     {catalog&&<>
-      <p className="workflow-helper">A Meta analisa os modelos enviados para aprovação. Em Conversas, use a saudação aprovada para iniciar ou retomar contato fora da janela de 24 horas.</p>
-      {catalog.simulated&&<p className="workflow-helper">Modo de teste. Os modelos são salvos apenas no DocClin.</p>}
-      {!draft&&<div className="clinic-template-actions">
-        <button type="button" className="lab-create-activity" disabled={busy} onClick={()=>void perform("greeting-template",{})}>{catalog.simulated?"Preparar saudação de teste":"Verificar ou enviar saudação para análise"}</button>
-        <button type="button" className="lab-create-activity" disabled={busy} onClick={()=>{setNotice("");setDraft(emptyModel);}}>Novo modelo do WhatsApp</button>
-      </div>}
-      {draft&&<form className="automation-rule-fields" onSubmit={event=>{event.preventDefault();void perform("catalog-submit",draft);}}>
-        <label className="clinical-field">Nome do modelo<input required minLength={3} maxLength={80} value={draft.title} onChange={event=>setDraft({...draft,title:event.target.value})}/></label>
-        <ClientSelect label="Categoria" labelTrigger options={["Utilidade","Marketing"]} value={modelCategories[draft.category]} onChange={value=>setDraft({...draft,category:value==="Marketing"?"MARKETING":"UTILITY"})}/>
-        <label className="clinical-field">Texto do modelo<textarea required maxLength={1024} rows={4} value={draft.text} onChange={event=>setDraft({...draft,text:event.target.value})}/></label>
-        <small className="workflow-helper">Variáveis disponíveis: {"{nome}"}, {"{data}"} e {"{hora}"}. Use dados fictícios ao escrever exemplos.</small>
+      <p className="workflow-helper">{catalog.simulated?"Modo de teste, sem envio real.":"A Meta precisa aprovar o texto da saudação antes de ele ficar disponível em Conversas."}</p>
+      {draft===null?<div className="support-template-list"><article>
+        <span><strong>Saudação da clínica</strong><p>{catalog.text}</p><small>{catalog.model?(modelLabels[catalog.model.status]??catalog.model.status):"Aguardando configuração"}</small></span>
         <div className="clinic-template-actions">
-          <button type="submit" className="lab-create-activity" disabled={busy}>{catalog.simulated?"Salvar modelo de teste":"Enviar para aprovação"}</button>
+          <button type="button" disabled={busy} onClick={()=>{setNotice("");setDraft(catalog.text);}}>Editar texto</button>
+          {!catalog.simulated&&catalog.model&&<button type="button" disabled={busy} onClick={()=>void perform("catalog-refresh",{name:catalog.model!.name})}>Atualizar status</button>}
+        </div>
+      </article></div>:<form className="automation-rule-fields" onSubmit={event=>{event.preventDefault();void perform("greeting-template",{text:draft});}}>
+        <label className="clinical-field">Texto da saudação<textarea required maxLength={1024} rows={4} value={draft} onChange={event=>setDraft(event.target.value)}/></label>
+        <div className="clinic-template-actions">
+          <button type="submit" className="lab-create-activity" disabled={busy||!draft.trim()}>{catalog.simulated?"Salvar saudação de teste":"Salvar e enviar para aprovação"}</button>
           <button type="button" className="lab-create-activity" disabled={busy} onClick={()=>setDraft(null)}>Cancelar</button>
         </div>
       </form>}
-      {catalog.models.length>0&&<div className="support-template-list">{catalog.models.map(model=><article key={model.name}>
-        <span><strong>{model.title}</strong><p>{model.body}</p><small>{modelCategories[model.provider_category??model.requested_category]} · {modelLabels[model.status]??model.status}</small></span>
-        {!catalog.simulated&&<div className="clinic-template-actions">
-          <button type="button" disabled={busy} onClick={()=>void perform("catalog-refresh",{name:model.name})}>Atualizar status</button>
-          {["DRAFT","SIMULATED","SUBMISSION_ERROR","SUBMITTING","REJECTED","UNAVAILABLE"].includes(model.status)&&<button type="button" disabled={busy} onClick={()=>setDraft({title:model.title,text:model.body,category:model.requested_category})}>Revisar modelo</button>}
-        </div>}
-      </article>)}</div>}
     </>}
     {notice&&<p role="status">{notice}</p>}
   </section>;

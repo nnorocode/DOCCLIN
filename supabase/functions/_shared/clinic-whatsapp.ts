@@ -164,7 +164,7 @@ export function automationCandidates(timezone:string, now:Date, kind:AutomationK
   });
 }
 
-export type ClinicLink = {business_id:string;account_id:string;phone_id:string;display_phone:string;token_encrypted:string;dry_run:boolean;reminder_template:string|null};
+export type ClinicLink = {business_id:string;account_id:string;phone_id:string;display_phone:string;token_encrypted:string;dry_run:boolean;reminder_template:string|null;greeting_template?:string|null};
 export const deliveryEnabled = (link: ClinicLink) => !link.dry_run && env('CLINIC_WHATSAPP_LIVE_SEND') === 'true';
 export const linkScope = (link: ClinicLink) => link.business_id+':'+link.account_id+':'+link.phone_id;
 

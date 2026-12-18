@@ -3,7 +3,7 @@ import {automationCandidates,automationKinds,catalogTemplate,clinicDate,delivery
 
 const env=(name:string)=>Deno.env.get(name)??'';
 const numeric=(value:unknown): value is string=>typeof value==='string'&&/^[0-9]{5,30}$/.test(value);
-const columns='business_id,account_id,phone_id,display_phone,token_encrypted,dry_run,reminder_template';
+const columns='business_id,account_id,phone_id,display_phone,token_encrypted,dry_run,reminder_template,greeting_template';
 const appRule='state:Atendimento:message-automation-settings';
 type Database=ReturnType<typeof service>;
 const catalogFields='name,title,body,requested_category,provider_category,status';
@@ -195,10 +195,14 @@ Deno.serve(async request=>{
       return reply({connected:true});
     }
     if(!link)return reply({error:'Conecte primeiro o WhatsApp da clínica.'},409);
-    if(input.action==='greeting-template'){
+    const editingGreeting=input.action==='greeting-template';
+    if(input.action==='catalog-submit')return reply({error:'Edite a saudação ou abra uma regra de automação existente.'},400);
+    const defaultGreeting=await catalogTemplate(greetingTitle,greetingText,'MARKETING',business);
+    const greetingName=link.greeting_template??defaultGreeting?.name;
+    if(editingGreeting){
+      if(typeof input.text!=='string'||!input.text.trim()||/[{}]/.test(input.text))return reply({error:'Informe o texto da saudação, sem variáveis.'},400);
       input.action='catalog-submit';
       input.title=greetingTitle;
-      input.text=greetingText;
       input.category='MARKETING';
     }
     if(input.action==='automation-preview'||input.action==='automation-template') {
@@ -217,15 +221,22 @@ Deno.serve(async request=>{
       const scope={business_id:business,account_id:link.account_id};
       const storage=db.from('clinic_whatsapp_templates');
       if(input.action==='catalog-list') {
-        const rows=await storage.select(catalogFields).match(scope).order('updated_at',{ascending:false}).order('name');
+        const rows=await storage.select(catalogFields).match(scope).eq('name',greetingName??'').maybeSingle();
         if(rows.error)throw new Error('database');
-        return reply({models:rows.data,simulated:link.dry_run});
+        return reply({model:rows.data,text:rows.data?.body??greetingText,simulated:link.dry_run});
       }
       const spec=input.action==='catalog-submit' ? await catalogTemplate(input.title,input.text,input.category,business) : null;
       if(input.action==='catalog-submit'&&!spec)return reply({error:'Informe um nome de 3 a 80 caracteres e texto de até 1.024 caracteres. Use apenas {nome}, {data} e {hora} como variáveis e coloque texto antes e depois delas.'},400);
       const name=spec?.name??input.name;
       if(typeof name!=='string'||!/^docclin_[a-z0-9_]{1,80}$/.test(name))return reply({error:'Modelo inválido.'},400);
       const key={...scope,name};
+      if(input.action==='catalog-refresh'&&name!==greetingName)return reply({error:'Saudação indisponível.'},404);
+      const selectGreeting=async()=>{
+        if(!editingGreeting)return;
+        const selected=await db.from('clinic_whatsapp_connections').update({greeting_template:name})
+          .match({...scope,phone_id:link.phone_id});
+        if(selected.error)throw new Error('database');
+      };
       const save=async(status:string,category:string|null)=>{
         const saved=await storage.update({status,provider_category:category,updated_at:new Date().toISOString()}).match(key).select(catalogFields).single();
         if(saved.error)throw new Error('database');
@@ -239,14 +250,19 @@ Deno.serve(async request=>{
       if(entry.error)throw new Error('database');
       if(!entry.data)return reply({error:'Modelo não encontrado.'},404);
       if(link.dry_run) {
-        return reply({model:spec&&entry.data.status==='DRAFT'?await save('SIMULATED',null):entry.data});
+        const model=spec&&entry.data.status==='DRAFT'?await save('SIMULATED',null):entry.data;
+        await selectGreeting();
+        return reply({model});
       }
       if(spec) {
         const cutoff=new Date(Date.now()-30000).toISOString();
         const claim=await storage.update({status:'SUBMITTING',updated_at:new Date().toISOString()}).match(key)
           .or('status.in.(DRAFT,SIMULATED,SUBMISSION_ERROR),and(status.eq.SUBMITTING,updated_at.lt.'+cutoff+')').select('name');
         if(claim.error)throw new Error('database');
-        if(!claim.data?.length)return reply({model:entry.data});
+        if(!claim.data?.length){
+          if(['APPROVED','PENDING','REJECTED'].includes(entry.data.status))await selectGreeting();
+          return reply({model:entry.data});
+        }
       }
       try {
         const grant=await tokenCipher(link.token_encrypted,linkScope(link),true);
@@ -262,7 +278,9 @@ Deno.serve(async request=>{
           const submitted=!['DRAFT','SIMULATED','SUBMISSION_ERROR','SUBMITTING'].includes(status);
           return reply({model:submitted?await save('UNAVAILABLE',entry.data.provider_category):entry.data});
         }
-        return reply({model:await save(String(review.status??'PENDING'),typeof review.category==='string'?review.category:null)});
+        const model=await save(String(review.status??'PENDING'),typeof review.category==='string'?review.category:null);
+        await selectGreeting();
+        return reply({model});
       } catch (error) {
         if(spec)await save('SUBMISSION_ERROR',null);
         const rejected=error instanceof Error&&error.name==='MetaRejected';
@@ -328,19 +346,17 @@ Deno.serve(async request=>{
     const live=deliveryEnabled(link);
     if(!live&&!canSimulateReply)return reply({error:'O envio ainda não está disponível. Confira Configurações → Integrações.'},409);
     const conversationTemplates=async(name?:string)=>{
-      const greeting=await catalogTemplate(greetingTitle,greetingText,'MARKETING',business);
-      if(!greeting||(name&&name!==greeting.name))return [];
-      if(live)return (await approvedTemplates(link,greeting.name)).filter(row=>row.name===greeting.name&&row.language==='pt_BR'&&row.body===greeting.body&&row.variables.length===0).map(row=>({...row,title:greetingTitle}));
-      const query=db.from('clinic_whatsapp_templates').select('name,title,body,requested_category')
-        .eq('business_id',business).eq('account_id',link.account_id).eq('status','SIMULATED').eq('name',greeting.name);
-      const result=await query.order('name').limit(100);
+      if(!greetingName||(name&&name!==greetingName))return [];
+      const query=db.from('clinic_whatsapp_templates').select('name,body,status')
+        .eq('business_id',business).eq('account_id',link.account_id).eq('title',greetingTitle).eq('name',greetingName);
+      const result=await query.maybeSingle();
       if(result.error)throw new Error('database');
-      const models=[];
-      for(const row of result.data??[]){
-        const spec=await catalogTemplate(row.title,row.body,row.requested_category,business);
-        if(spec&&spec.name===row.name)models.push({name:row.name,title:row.title,language:'pt_BR',body:spec.body,variables:spec.examples.map((_,i)=>String(i+1)),named:false});
-      }
-      return models;
+      const row=result.data;
+      if(!row||(!live&&row.status!=='SIMULATED'))return [];
+      const spec=await catalogTemplate(greetingTitle,row.body,'MARKETING',business);
+      if(!spec||spec.name!==greetingName||spec.examples.length)return [];
+      if(live)return (await approvedTemplates(link,greetingName)).filter(item=>item.name===greetingName&&item.language==='pt_BR'&&item.body===spec.body&&item.variables.length===0);
+      return [{name:greetingName,title:greetingTitle,language:'pt_BR',body:spec.body,variables:[],named:false}];
     };
     if(input.action==='reply-templates')return reply({templates:await conversationTemplates()});
     if(typeof input.requestId!=='string'||! /^[a-f0-9-]{36}$/i.test(input.requestId))return reply({error:'Mensagem inválida.'},400);

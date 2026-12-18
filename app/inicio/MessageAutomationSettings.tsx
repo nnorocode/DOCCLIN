@@ -28,7 +28,6 @@ export default function MessageAutomationSettings({ readyMessages, birthdayOnly=
  };
  if(birthdayOnly)return <div className="message-automation-settings">{rules.filter(rule=>rule.id==="birthday").map(renderRule)}</div>;
  return <div className="message-automation-panels"><ClinicTemplateCatalog/><section className="client-record-panel message-automation-settings"><header><h2><MessageCircle size={18}/>Automações de mensagens</h2></header>
-   <p className="workflow-helper">Para enviar pelo WhatsApp, habilite a regra, envie o texto para aprovação da Meta e registre a autorização do paciente. A cobrança usa parcelas a receber vinculadas a um atendimento.</p>
    {Array.isArray(legacyRules) && legacyRules.length > 0 && <button type="button" className="lab-create-activity" onClick={()=>setStoredRules(resolveMessageRules(legacyRules,previousTemplates))}>Importar regras deste navegador para a empresa</button>}
    <div className="support-campaign-grid message-automation-rules">{rules.filter(rule=>rule.id!=="birthday").map(renderRule)}</div>
    {readyMessages&&<div className="support-campaign-grid">{readyMessages}</div>}
