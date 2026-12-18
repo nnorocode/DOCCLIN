@@ -21,7 +21,8 @@ export default function MessageAutomationSettings({ readyMessages, birthdayOnly=
        <div className="automation-rule-heading"><span>Habilitar regra</span><button type="button" className={rule.enabled?"switch on":"switch"} role="switch" aria-checked={rule.enabled} aria-label={`Habilitar ${rule.title}`} onClick={()=>update(rule.id,{enabled:!rule.enabled})}><i/></button></div>
        <ClientSelect label={timing?.label??(rule.id==="aftercare"?"Dias após o atendimento":rule.id==="birthday"?"Dias antes do aniversário":rule.id==="reservation"?"Dias após a pré-reserva":"Dias antes da consulta / retorno")} value={String(rule.days)} options={[...new Set([0,1,2,3,5,7,10,15,30,60,90,120,365,rule.days])].sort((a,b)=>a-b).map(String)} onChange={value=>update(rule.id,{days:Number(value)})}/>
        <label className="clinical-field">Mensagem<textarea rows={4} value={rule.text} onChange={e=>update(rule.id,{text:e.target.value})}/></label>
-       <ClinicReminderActions text={rule.text} rule={rule.id}/>
+       <ClinicReminderActions text={rule.text} rule={rule.id} image={rule.image}
+         onImage={rule.id==="birthday" ? image=>update(rule.id,{image}) : undefined}/>
        <small className="workflow-helper">{remote ? "Configuração compartilhada com a empresa." : "Configuração desta demonstração."}</small>
      </div>
    </details>;

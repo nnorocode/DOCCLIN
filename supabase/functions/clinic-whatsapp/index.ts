@@ -1,3 +1,4 @@
+import {campaignImage, messageImage, reviewImage, seasonalTitles} from './media.ts';
 import {body,caller,cors,rpc,service,secretMatches} from '../_shared/assistant-runtime.ts';
 import {automationCandidates,automationKinds,catalogTemplate,clinicDate,deliveryEnabled,eligibleReminders,linkScope,meta,normalizeClinicPhone,reminderTemplate,sendClinicMessage,shiftClinicDate,tokenCipher,type ClinicLink} from '../_shared/clinic-whatsapp.ts';
 
@@ -31,7 +32,8 @@ async function runAutomations(db:Database,link:ClinicLink,previewKind?:string) {
     const candidates=automationCandidates(timezone,now,kind,rule.days,inputs,Boolean(previewKind));
     if(!candidates.length)continue;
     const category=kind==='birthday'?'MARKETING':'UTILITY';
-    const spec=await catalogTemplate('Automação · '+automationTitles[kind],rule.text,category,link.business_id);
+    const hasImage=kind==='birthday'&&Boolean(rule.image);
+    const spec=await catalogTemplate('Automação · '+automationTitles[kind],rule.text,category,link.business_id,hasImage);
     if(!spec)continue;
     if(token) {
       try {
@@ -43,13 +45,18 @@ async function runAutomations(db:Database,link:ClinicLink,previewKind?:string) {
       if(saved.error)throw new Error('database');
       if(!saved.data)continue;
     }
+    const header=hasImage&&token
+      ? await messageImage(await campaignImage(db,link.business_id,rule.image),token,link.phone_id)
+      : null;
     const variables=Array.from(spec.text.matchAll(/\{(nome|data|hora)\}/g),match=>match[1] as 'nome'|'data'|'hora');
     for(const candidate of candidates) {
       const parameters=variables.map(key=>({type:'text',text:candidate.values[key]}));
       if(parameters.some(parameter=>!parameter.text))continue;
       const text=spec.text.replace(/\{(nome|data|hora)\}/g,(_,key:keyof typeof candidate.values)=>candidate.values[key]);
+      const components:object[]=header?[header]:[];
+      if(parameters.length)components.push({type:'body',parameters});
       const result=await sendClinicMessage(db,link,candidate.recipient,candidate.requestKey,text,{
-        type:'template',template:{name:spec.name,language:{code:'pt_BR'},...(parameters.length?{components:[{type:'body',parameters}]}:{})},
+        type:'template',template:{name:spec.name,language:{code:'pt_BR'},...(components.length?{components}:{})},
       });
       if(result==='simulated'||result==='accepted')count++;
       if(result==='failed'||result==='processing')failed++;
@@ -125,7 +132,7 @@ Deno.serve(async request=>{
     const member=membership.data;
     if(!member)return reply({error:'Acesso negado.'},403);
     const admin=member.role==='owner'||member.role==='admin';
-    if(['connect','unlink','template','preview','automation-preview','automation-template','registration-status','register'].includes(input.action)&&!admin)return reply({error:'Somente a direção e a administração podem gerenciar a integração.'},403);
+    if(['connect','unlink','template-status','template','preview','automation-preview','automation-template','registration-status','register'].includes(input.action)&&!admin)return reply({error:'Somente a direção e a administração podem gerenciar a integração.'},403);
     if(!admin) {
       const permission=await user.from('module_permissions').select('allowed').eq('business_id',business).eq('member_id',member.id).eq('module','support').maybeSingle();
       if(permission.error)throw new Error('database');
@@ -168,22 +175,45 @@ Deno.serve(async request=>{
       if(created.error)throw new Error('database');
       return reply({connected:true});
     }
+    const checking=input.action==='template-status';
+    if(!link&&checking)return reply({connected:false,simulated:true,status:''});
     if(!link)return reply({error:'Conecte primeiro o WhatsApp da clínica.'},409);
-    if(input.action==='automation-preview'||input.action==='automation-template') {
+    const simulated=!deliveryEnabled(link);
+    if(['template','automation-template'].includes(input.action)&&input.simulation!==simulated) {
+      return reply({error:'O modo de envio mudou. Reabra o card antes de continuar.'},409);
+    }
+    if(input.action==='automation-preview'){
       const kind=automationKinds.find(rule=>rule===input.rule);
       if(!kind)return reply({error:'Regra inválida.'},400);
-      if(input.action==='automation-preview') {
-        if(!link.dry_run)return reply({error:'Simulação disponível somente em modo de teste.'},403);
-        return reply(await runAutomations(db,link,kind));
-      }
-      input.title='Automação · '+automationTitles[kind];
-      input.category=kind==='birthday'?'MARKETING':'UTILITY';
+      if(!link.dry_run)return reply({error:'Simulação disponível somente em modo de teste.'},403);
+      return reply(await runAutomations(db,link,kind));
     }
-    if(input.action==='automation-template') {
+    if(checking&&input.rule==='confirmation'){
+      const spec=await reminderTemplate(input.text);
+      let status='';
+      if(spec&&link.reminder_template===spec.name){
+        if(simulated)status='SIMULATED';
+        else {
+          const grant=await tokenCipher(link.token_encrypted,linkScope(link),true);
+          const listing=await meta(link.account_id+'/message_templates',grant,undefined,new URLSearchParams({name:spec.name,fields:'name,status,language'}));
+          status=listing.data?.find((row:any)=>row.name===spec.name&&row.language==='pt_BR')?.status??'';
+        }
+      }
+      return reply({connected:true,simulated,status});
+    }
+    if(input.action==='automation-template'||checking) {
+      const kind=automationKinds.find(rule=>rule===input.rule);
+      const seasonal=seasonalTitles.get(input.rule);
+      if(!kind&&!seasonal)return reply({error:'Regra inválida.'},400);
+      const marketing=kind==='birthday'||Boolean(seasonal);
+      const hasImage=marketing&&input.hasImage===true;
+      const title='Automação · '+(kind?automationTitles[kind]:seasonal);
+      const category=marketing?'MARKETING':'UTILITY';
       if(link.phone_id===platformPhone||link.account_id===platformAccount)return reply({error:'Use somente a conta de WhatsApp da clínica.'},403);
       const scope={business_id:business,account_id:link.account_id};
       const storage=db.from('clinic_whatsapp_templates');
-      const spec=await catalogTemplate(input.title,input.text,input.category,business);
+      const spec=await catalogTemplate(title,input.text,category,business,hasImage);
+      if(checking&&!spec)return reply({connected:true,simulated,status:''});
       if(!spec)return reply({error:'Informe um nome de 3 a 80 caracteres e texto de até 1.024 caracteres. Use apenas {nome}, {data} e {hora} como variáveis e coloque texto antes e depois delas.'},400);
       const name=spec.name;
       if(typeof name!=='string'||!/^docclin_[a-z0-9_]{1,80}$/.test(name))return reply({error:'Modelo inválido.'},400);
@@ -193,18 +223,40 @@ Deno.serve(async request=>{
         if(saved.error)throw new Error('database');
         return saved.data;
       };
-      if(spec) {
+      let image:Blob|null=null;
+      if(!checking){
+        if(hasImage){
+          const state=await db.from('business_state').select('value').match({
+            business_id:business,state_key:seasonal?'gest-automatic-campaigns':appRule,
+          }).maybeSingle();
+          if(state.error)throw new Error('database');
+          const rows=JSON.parse(state.data?.value??'[]');
+          const row=rows.find((item:any)=>item.id===input.rule);
+          if((seasonal?row?.message:row?.text)!==input.text)return reply({error:'O texto foi alterado. Reabra a campanha.'},409);
+          try { image=await campaignImage(db,business,row.image); }
+          catch { return reply({error:'Confira a imagem salva. Use JPG ou PNG de até 5 MB.'},400); }
+        }
         const draft=await storage.upsert({...key,title:spec.title,body:spec.text,requested_category:spec.category},{onConflict:'business_id,account_id,name',ignoreDuplicates:true});
         if(draft.error)throw new Error('database');
       }
       const entry=await storage.select(catalogFields).match(key).maybeSingle();
       if(entry.error)throw new Error('database');
+      if(checking){
+        let status=entry.data?.status??'';
+        if(!simulated&&['PENDING','SUBMITTING','SUBMISSION_ERROR'].includes(status)){
+          const grant=await tokenCipher(link.token_encrypted,linkScope(link),true);
+          const listing=await meta(link.account_id+'/message_templates',grant,undefined,new URLSearchParams({name,fields:'name,status,language,category'}));
+          const review=listing.data?.find((row:any)=>row.name===name&&row.language==='pt_BR');
+          if(review)status=(await save(review.status,review.category??null)).status;
+        }
+        return reply({connected:true,simulated,status});
+      }
       if(!entry.data)return reply({error:'Modelo não encontrado.'},404);
-      if(link.dry_run) {
-        const model=spec&&entry.data.status==='DRAFT'?await save('SIMULATED',null):entry.data;
+      if(simulated){
+        const model=entry.data.status==='DRAFT'?await save('SIMULATED',null):entry.data;
         return reply({model});
       }
-      if(spec) {
+      if(['DRAFT','SIMULATED','SUBMISSION_ERROR','SUBMITTING'].includes(entry.data.status)){
         const cutoff=new Date(Date.now()-30000).toISOString();
         const claim=await storage.update({status:'SUBMITTING',updated_at:new Date().toISOString()}).match(key)
           .or('status.in.(DRAFT,SIMULATED,SUBMISSION_ERROR),and(status.eq.SUBMITTING,updated_at.lt.'+cutoff+')').select('name');
@@ -218,9 +270,10 @@ Deno.serve(async request=>{
         const path=link.account_id+'/message_templates';
         const listing=await meta(path,grant,undefined,new URLSearchParams({name,fields:'name,language,status,category'}));
         let review=listing.data?.find((row:any)=>row.name===name&&row.language==='pt_BR');
-        if(!review&&spec) {
+        if(!review) {
           const component={type:'BODY',text:spec.body,...(spec.examples.length?{example:{body_text:[spec.examples]}}:{})};
-          review=await meta(path,grant,{name,language:'pt_BR',category:spec.category,components:[component]});
+          const components=image?[await reviewImage(image,grant,config.appId),component]:[component];
+          review=await meta(path,grant,{name,language:'pt_BR',category:spec.category,components});
         }
         if(!review) {
           const status=entry.data.status;
@@ -230,7 +283,7 @@ Deno.serve(async request=>{
         const model=await save(String(review.status??'PENDING'),typeof review.category==='string'?review.category:null);
         return reply({model});
       } catch (error) {
-        if(spec)await save('SUBMISSION_ERROR',null);
+        if(entry.data.status!=='APPROVED')await save('SUBMISSION_ERROR',null);
         const rejected=error instanceof Error&&error.name==='MetaRejected';
         return reply({error:rejected?'A Meta recusou a operação. Confira o texto, a categoria e as permissões da conta.':'A Meta não confirmou a operação. Atualize o status antes de tentar novamente.'},rejected?422:503);
       }

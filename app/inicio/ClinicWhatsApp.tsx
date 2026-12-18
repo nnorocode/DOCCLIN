@@ -1,7 +1,9 @@
 "use client";
 
+import "./clinic-template.css";
+
 import {useEffect,useRef,useState} from "react";
-import {ArrowUpRight,MessageCircle,Search} from "lucide-react";
+import {ImagePlus,ArrowUpRight,MessageCircle,Search} from "lucide-react";
 import {getSupabase,supabaseConfigured} from "../../lib/supabase/client";
 import {flushStorage} from "../../lib/local-store";
 import {useAccess} from "./AccessControl";
@@ -259,30 +261,132 @@ function Inbox({business}:{business:string}){
   </>;
 }
 
-export function ClinicReminderActions({text,rule="confirmation"}:{text:string;rule?:string}){
-  const member=useAccess().member;
-  return member&&supabaseConfigured&&isManager(member.role)?<ReminderActions key={member.businessId+":"+member.userId} business={member.businessId} text={text} rule={rule}/>:null;
+type TemplateProps = {
+  text: string;
+  rule: string;
+  image?: string;
+  onImage?: (image: string) => void;
+  seasonal?: boolean;
+};
+
+const reviewLabels: Record<string,string> = {
+  SIMULATED: "Simulada · salva apenas no DocClin",
+  PENDING: "Em análise pela Meta",
+  SUBMITTING: "Enviando para análise",
+  APPROVED: "Aprovada pela Meta",
+  REJECTED: "Reprovada pela Meta",
+  SUBMISSION_ERROR: "Falha ao solicitar análise",
+  PAUSED: "Pausada pela Meta",
+  DISABLED: "Desativada pela Meta",
+};
+
+export function ClinicReminderActions(props: TemplateProps) {
+  const member = useAccess().member;
+  if (!member || !supabaseConfigured || !isManager(member.role)) return null;
+  return <ReminderActions key={member.businessId+":"+member.userId} business={member.businessId} {...props}/>;
 }
 
-function ReminderActions({business,text,rule}:{business:string;text:string;rule:string}){
-  const [status,setStatus]=useState<Status|null>(null),[busy,setBusy]=useState(false),[note,setNote]=useState("");
-  useEffect(()=>{let active=true;void whatsapp<Status>(business,"status").then(result=>{if(active)setStatus(result);}).catch(()=>{});return()=>{active=false;};},[business]);
-  if(!status?.phone)return null;
-  const perform=async(action:"template"|"preview")=>{
-    setBusy(true);setNote("");
+function ReminderActions({business,text,rule,image,onImage,seasonal}: TemplateProps & {business:string}) {
+  const container = useRef<HTMLDivElement>(null);
+  const picker = useRef<HTMLInputElement>(null);
+  const [open,setOpen] = useState(false);
+  const [busy,setBusy] = useState(false);
+  const [note,setNote] = useState("");
+  const [review,setReview] = useState("");
+  const [simulated,setSimulated] = useState<boolean>();
+  const [connected,setConnected] = useState<boolean>();
+  const version = useRef(0);
+
+  useEffect(()=>{
+    const card = container.current?.closest("details");
+    if (!card) return;
+    const toggle = ()=>setOpen(card.open);
+    toggle();
+    card.addEventListener("toggle",toggle);
+    return ()=>card.removeEventListener("toggle",toggle);
+  },[]);
+
+  useEffect(()=>{
+    const current = ++version.current;
+    setReview("");
+    setNote("");
+    if (!open) return;
+    const timer = window.setTimeout(async()=>{
+      try {
+        const result = await whatsapp<{connected:boolean;simulated:boolean;status:string}>(business,"template-status",{rule,text,hasImage:Boolean(image)});
+        if (version.current!==current) return;
+        setConnected(result.connected);
+        setSimulated(result.simulated);
+        setReview(result.status);
+      } catch {
+        if (version.current===current) setNote("Não foi possível consultar o status do modelo.");
+      }
+    },450);
+    return ()=>window.clearTimeout(timer);
+  },[business,rule,text,image,open]);
+
+  async function chooseImage(file:File) {
+    if (!["image/jpeg","image/png"].includes(file.type) || file.size>5_000_000) {
+      setNote("Escolha uma imagem JPG ou PNG de até 5 MB.");
+      return;
+    }
+    setBusy(true);
+    try {
+      const bitmap = await createImageBitmap(file);
+      bitmap.close();
+      const data = await new Promise<string>((resolve,reject)=>{
+        const reader = new FileReader();
+        reader.onload = ()=>resolve(String(reader.result));
+        reader.onerror = reject;
+        reader.readAsDataURL(file);
+      });
+      onImage?.(data);
+    } catch {
+      setNote("Não foi possível abrir a imagem. Escolha outro arquivo.");
+    } finally { setBusy(false); }
+  }
+
+  async function perform(action:"template"|"preview") {
+    const current = ++version.current;
+    setBusy(true);
+    setNote("");
     try {
       await flushStorage();
-      const endpoint=rule==="confirmation"?action:action==="template"?"automation-template":"automation-preview";
-      const response=await whatsapp<{status?:string;count?:number;model?:{status:string}}>(business,endpoint,{text,rule});
-      const result={...response,status:response.model?.status??response.status};
-      const labels:Record<string,string>={SIMULATED:"Modelo preparado no modo de teste.",PENDING:"Modelo em análise na Meta.",APPROVED:"Modelo aprovado pela Meta.",REJECTED:"Modelo rejeitado pela Meta."};
-      setNote(action==="template"?(labels[result.status??""]??"Status na Meta: "+result.status):(result.count??0)+" lembrete(s) simulado(s).");
-    } catch(error){setNote((error as Error).message);}
-    finally{setBusy(false);}
-  };
-  return <div>
-    <button type="button" className="lab-create-activity" disabled={busy} onClick={()=>void perform("template")}>{status.simulated?"Preparar modelo de teste":"Verificar ou enviar modelo para análise"}</button>
-    {status.simulated&&<button type="button" className="lab-create-activity" disabled={busy} onClick={()=>void perform("preview")}>{rule==="confirmation"?"Simular lembretes":"Simular envio"}</button>}
-    {note&&<p role="status">{note}</p>}
+      const endpoint = rule==="confirmation" ? action : "automation-"+action;
+      const result = await whatsapp<{status?:string;count?:number;model?:{status:string}}>(business,endpoint,{text,rule,hasImage:Boolean(image),simulation:simulated});
+      if (current!==version.current) return;
+      if (action==="template") setReview(result.model?.status??result.status??"");
+      else setNote((result.count??0)+" lembrete(s) simulado(s).");
+    } catch(error) {
+      if (current===version.current) setNote((error as Error).message);
+    } finally {setBusy(false);}
+  }
+
+  return <div ref={container} className="clinic-template-actions">
+    {onImage && <>
+      <input ref={picker} hidden type="file" accept="image/jpeg,image/png" aria-label="Imagem da campanha"
+        onChange={event=>{
+          const file=event.target.files?.[0];
+          event.target.value="";
+          if (file) void chooseImage(file);
+        }}/>
+      {image && <img src={image} alt="Prévia da imagem da campanha"/>}
+      <div>
+        <button type="button" className="lab-create-activity" disabled={busy} onClick={()=>picker.current?.click()}>
+          <ImagePlus size={15}/>{image?"Trocar imagem":"Anexar imagem"}
+        </button>
+        {image && <button type="button" className="lab-create-activity" disabled={busy} onClick={()=>onImage("")}>Remover imagem</button>}
+      </div>
+    </>}
+    {connected===false ? <small className="workflow-helper">Conecte o WhatsApp em Configurações → Integrações para solicitar aprovação.</small> :
+      <div>
+        <button type="button" className="lab-create-activity" disabled={busy||!text.trim()||simulated===undefined}
+          onClick={()=>void perform("template")}>{simulated?"Salvar e simular aprovação":"Salvar e enviar para aprovação"}</button>
+        {simulated && !seasonal && <button type="button" className="lab-create-activity" disabled={busy}
+          onClick={()=>void perform("preview")}>{rule==="confirmation"?"Simular lembretes":"Simular envio"}</button>}
+      </div>}
+    {connected && !review && !note && !busy && <small className="workflow-helper">Rascunho · esta versão ainda não foi enviada para análise.</small>}
+    {review && <small className="workflow-helper" role="status">{reviewLabels[review]??review}</small>}
+    {note && <small className="workflow-helper" role="status">{note}</small>}
   </div>;
 }

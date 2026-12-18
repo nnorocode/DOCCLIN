@@ -124,3 +124,16 @@ test('routing uses both provider identifiers, deduplicates events, and blocks br
     await assert.rejects(db.query('select public.clinic_whatsapp_automation_inputs($1,current_date,current_date)',[clinic]),/permission denied/);
   }finally{await db.close();}
 });
+
+test('marketing image templates are separate and only read the clinic campaign files',async()=>{
+  const args=['Natal','Boas festas, {nome}!','MARKETING','clinic-a'];
+  assert.notEqual((await backend.catalogTemplate(...args)).name,(await backend.catalogTemplate(...args,true)).name);
+  const {campaignImage}=await import('../supabase/functions/clinic-whatsapp/media.ts');
+  const file='a'.repeat(64)+'.png';
+  const ref='docclin-storage://app-files/clinic-a/support/'+file;
+  const png=new Blob([new Uint8Array([137,80,78,71,13,10,26,10])],{type:'image/png'});
+  const db={storage:{from:()=>({download:async path=>{assert.equal(path,'clinic-a/support/'+file);return {data:png}}})}};
+  assert.equal(await campaignImage(db,'clinic-a',ref),png);
+  await assert.rejects(campaignImage(db,'clinic-b',ref),/image/);
+  await assert.rejects(campaignImage(db,'clinic-a',ref.replace('support','patients')),/image/);
+});

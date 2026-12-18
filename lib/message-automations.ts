@@ -8,7 +8,7 @@ export const additionalMessageRuleTiming = {
   billingDue: { label: "Dias antes do vencimento da cobrança", direction: "antes" },
 } as const;
 
-export type MessageRule = { id:string; title:string; days:number; text:string; enabled:boolean };
+export type MessageRule = { id:string; title:string; days:number; text:string; image?:string; enabled:boolean };
 export const defaultMessageRules: MessageRule[] = [
   {id:"reservation",title:"Pré-reserva",days:0,text:"Olá, {nome}! Sua pré-reserva para {data} foi registrada. Podemos confirmar?",enabled:false},
   {id:"confirmation",title:"Confirmação de consulta",days:1,text:"Olá, {nome}! Confirma sua consulta em {data}?",enabled:false},
@@ -27,6 +27,7 @@ export function resolveMessageRules(stored: unknown, readyMessages?: unknown): M
     const index = legacyReadyMessageIndex[base.id as keyof typeof legacyReadyMessageIndex];
     const previous = Array.isArray(readyMessages) && index !== undefined ? readyMessages[index] : undefined;
     return {...base,
+      ...(base.id==="birthday" && typeof saved?.image==="string" ? {image:saved.image} : {}),
       title: index !== undefined && typeof saved?.title === "string" && saved.title.trim() ? saved.title : Array.isArray(previous) && typeof previous[0] === "string" && previous[0].trim() ? previous[0] : base.title,
       days: typeof saved?.days === "number" && Number.isFinite(saved.days) ? Math.max(0,Math.min(365,Math.trunc(saved.days))) : base.days,
       text: typeof saved?.text === "string" ? saved.text : Array.isArray(previous) && typeof previous[1] === "string" ? previous[1] : base.text,

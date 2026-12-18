@@ -1,0 +1,16 @@
+.clinic-template-actions {
+  display: grid;
+  min-width: 0;
+  gap: 12px;
+}
+.clinic-template-actions > div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.clinic-template-actions > img {
+  width: 100%;
+  max-height: 200px;
+  object-fit: contain;
+  border-radius: 12px;
+}
