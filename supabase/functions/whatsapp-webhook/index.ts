@@ -1,16 +1,16 @@
 import {createHandler} from './handler.ts';
 import {service, rpc} from '../_shared/assistant-runtime.ts';
-import {deliveryEnabled,isPatientGreeting,sendClinicMessage,type ClinicLink} from '../_shared/clinic-whatsapp.ts';
+import {deliveryEnabled,sendClinicMessage,type ClinicLink} from '../_shared/clinic-whatsapp.ts';
 
-async function respondToGreetings(payload:Record<string,unknown>){
+async function respondToNewConversations(payload:Record<string,unknown>){
   const db=service();
   for(const entry of Array.isArray(payload.entry)?payload.entry:[]){
     for(const change of Array.isArray(entry?.changes)?entry.changes:[]){
       const data=change?.value;
       const phone=data?.metadata?.phone_number_id;
       if(change?.field!=='messages'||typeof entry.id!=='string'||typeof phone!=='string'||!Array.isArray(data.messages))continue;
-      const greetings=data.messages.filter((m:any)=>m?.type==='text'&&typeof m.id==='string'&&isPatientGreeting(m.text?.body));
-      if(!greetings.length)continue;
+      const messages=data.messages.filter((message:unknown)=>message!==null&&typeof message==='object'&&'id' in message&&typeof message.id==='string');
+      if(!messages.length)continue;
       const {data:connection,error}=await db.from('clinic_whatsapp_connections')
         .select('business_id,account_id,phone_id,display_phone,token_encrypted,dry_run,reminder_template')
         .match({account_id:entry.id,phone_id:phone}).maybeSingle();
@@ -18,7 +18,7 @@ async function respondToGreetings(payload:Record<string,unknown>){
       if(!connection)continue;
       const link=connection as ClinicLink;
       if(!link.dry_run&&!deliveryEnabled(link))continue;
-      for(const message of greetings){
+      for(const message of messages){
         const rows=await rpc(db,'clinic_whatsapp_virtual_welcome',{business:link.business_id,sender:phone,message_id:message.id});
         const welcome=rows?.[0];
         if(!welcome||welcome.greeting.length>4096)continue;
@@ -44,6 +44,6 @@ Deno.serve(createHandler({
     });
     if (!response.ok) throw new Error('persistence');
     await response.body?.cancel();
-    await respondToGreetings(payload);
+    await respondToNewConversations(payload);
   },
 }));

@@ -9,11 +9,6 @@ const now=new Date('2026-12-15T16:00:00Z');
 const appointment={id:42,eventType:'consulta',status:'pending',date:'2026-12-16',startMinutes:870,patientId:'p'};
 const patient={id:'p',name:'Paciente Exemplo',phone:'(11) 90000-0000',whatsappReminderOptIn:true};
 
-test('recognizes simple patient greetings without answering clinical questions',()=>{
-  for(const body of ['Oi!', 'Olá, tudo bem?','Bom dia 😊','E aí?'])assert.equal(backend.isPatientGreeting(body),true);
-  for(const body of ['Qual o horário?', 'Olá, estou com dor', '[Mensagem sem texto]'])assert.equal(backend.isPatientGreeting(body),false);
-});
-
 test('automation candidates follow their business event, consent and clinic time',()=>{
   const inputs={
     patients:[{...patient,birthday:'2000-12-15'}],
@@ -111,6 +106,15 @@ test('routing uses both provider identifiers, deduplicates events, and blocks br
     await db.exec('set role service_role');
     assert.deepEqual((await welcome()).rows,[{recipient:'5511900000000',greeting:'Olá! Como podemos ajudar?'}]);
     assert.equal((await db.query('select count(*)::int as count from public.clinic_whatsapp_messages')).rows[0].count,1);
+    const media=event('10001','10002');
+    media.entry[0].changes[0].value.messages=[
+      {from:'5511900000001',id:'wamid.audio',type:'audio',audio:{id:'audio-fixture'}},
+      {from:'5511900000000',id:'wamid.followup',type:'text',text:{body:'Tenho outra pergunta'},timestamp:String(Math.floor(Date.now()/1000)+1)},
+    ];
+    await db.query('select public.route_clinic_whatsapp_webhook($1,$2)',['e'.repeat(64),media]);
+    const byMessage=(id)=>db.query("select * from public.clinic_whatsapp_virtual_welcome($1,'10002',$2)",[clinic,id]);
+    assert.deepEqual((await byMessage('wamid.audio')).rows,[{recipient:'5511900000001',greeting:'Olá! Como podemos ajudar?'}]);
+    assert.deepEqual((await byMessage('wamid.followup')).rows,[]);
     await db.exec('reset role; set role authenticated');
     await assert.rejects(db.query('select * from public.clinic_whatsapp_connections'),/permission denied/);
     await assert.rejects(db.query('select * from public.clinic_whatsapp_messages'),/permission denied/);
