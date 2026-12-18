@@ -12,68 +12,8 @@ const automationTitles={
   reservation:'Pré-reserva',appointmentConfirmed:'Confirmação',aftercare:'Pós-atendimento',
   return:'Retorno',birthday:'Aniversário',billingDue:'Cobrança',
 };
-const customKinds=['confirmation',...automationKinds] as const;
-const customFields='id,title,trigger_kind,days,template_name,enabled';
-const customActions=['custom-list','custom-save','custom-toggle','custom-preview'];
-type CustomRule={id:string;title:string;trigger_kind:typeof customKinds[number];days:number;template_name:string;enabled:boolean};
-type TemplateRow={name:string;title:string;body:string;requested_category:string;status:string};
-
-async function customTemplates(db:Database,link:ClinicLink) {
-  const rows=await db.from('clinic_whatsapp_templates').select(catalogFields)
-    .match({business_id:link.business_id,account_id:link.account_id})
-    .eq('status',link.dry_run?'SIMULATED':'APPROVED').order('title');
-  if(rows.error)throw new Error('database');
-  return (rows.data??[]) as TemplateRow[];
-}
-
-function templateSupportsTrigger(model:TemplateRow,kind:CustomRule['trigger_kind']) {
-  const usesTime=model.body.includes('{hora}');
-  return (!usesTime||['reservation','confirmation','appointmentConfirmed'].includes(kind))
-    && (kind==='birthday'?model.requested_category==='MARKETING':model.requested_category==='UTILITY');
-}
-
-async function runCustomAutomations(db:Database,link:ClinicLink,rules:CustomRule[],preview=false) {
-  if(!rules.length)return {count:0,failed:0};
-  const timezone=env('CLINIC_WHATSAPP_TIMEZONE')||'America/Sao_Paulo';
-  const now=new Date(),today=clinicDate(timezone,now),max=Math.max(...rules.map(rule=>rule.days));
-  const inputs=await rpc(db,'clinic_whatsapp_automation_inputs',{business:link.business_id,first_day:shiftClinicDate(today,-max),last_day:shiftClinicDate(today,max)});
-  const agenda=rules.some(rule=>rule.trigger_kind==='confirmation')?
-    await rpc(db,'clinic_whatsapp_reminder_inputs',{business:link.business_id}):[];
-  const appointments=JSON.parse(agenda?.find((row:{state_key:string})=>row.state_key==='gest-agenda-events')?.value??'[]');
-  const models=await customTemplates(db,link);
-  const token=preview?null:await tokenCipher(link.token_encrypted,linkScope(link),true);
-  let count=0,failed=0;
-  const approvals=new Map<string,boolean>();
-  for(const rule of rules){
-    const model=models.find(row=>row.name===rule.template_name);
-    if(!model||!templateSupportsTrigger(model,rule.trigger_kind))continue;
-    const candidates=rule.trigger_kind==='confirmation'
-      ? eligibleReminders(timezone,now,{enabled:true,days:rule.days,text:model.body},appointments,inputs.patients.map((p:object)=>({...p,whatsappReminderOptIn:true})),preview)
-      : automationCandidates(timezone,now,rule.trigger_kind,rule.days,inputs,preview);
-    if(!candidates.length)continue;
-    const spec=await catalogTemplate(model.title,model.body,model.requested_category,link.business_id);
-    if(!spec||spec.name!==model.name)continue;
-    if(token&&!approvals.has(spec.name)){
-      try {
-        const listing=await meta(link.account_id+'/message_templates',token,undefined,new URLSearchParams({name:spec.name,fields:'name,language,status,category,components'}));
-        approvals.set(spec.name,Boolean(listing.data?.some((row:any)=>row.name===spec.name&&row.language==='pt_BR'&&row.status==='APPROVED'&&row.category===spec.category&&row.components?.length===1&&row.components[0]?.type==='BODY'&&row.components[0].text===spec.body)));
-      } catch {failed++;continue;}
-    }
-    if(token&&!approvals.get(spec.name))continue;
-    const fields=Array.from(spec.text.matchAll(/\{(nome|data|hora)\}/g),match=>match[1] as 'nome'|'data'|'hora');
-    for(const candidate of candidates){
-      const parameters=fields.map(key=>({type:'text',text:candidate.values[key]}));
-      if(parameters.some(parameter=>!parameter.text))continue;
-      const message=spec.text.replace(/\{(nome|data|hora)\}/g,(_,key:keyof typeof candidate.values)=>candidate.values[key]);
-      const status=await sendClinicMessage(db,link,candidate.recipient,'custom:'+rule.id+':'+candidate.requestKey,message,{
-        type:'template',template:{name:spec.name,language:{code:'pt_BR'},...(parameters.length?{components:[{type:'body',parameters}]}:{})},
-      });
-      if(status==='simulated'||status==='accepted')count++;
-      if(status==='failed'||status==='processing')failed++;
-    }
-  }
-  return {count,failed};
-}
+const greetingTitle='Saudação da clínica';
+const greetingText='Olá! Aqui é a equipe da clínica. Podemos falar com você por este WhatsApp?';
 
 async function runAutomations(db:Database,link:ClinicLink,previewKind?:string) {
   const settings=await rpc(db,'clinic_whatsapp_reminder_inputs',{business:link.business_id});
@@ -195,13 +135,6 @@ Deno.serve(async request=>{
           if(!deliveryEnabled(link))continue;
           try {const result=await runReminders(db,link);count+=result.count;failed+=result.failed;}catch{failed++;}
           try {const result=await runAutomations(db,link);count+=result.count;failed+=result.failed;}catch{failed++;}
-          try {
-            const custom=await db.from('clinic_whatsapp_custom_automations').select(customFields)
-              .match({business_id:link.business_id,account_id:link.account_id,enabled:true});
-            if(custom.error)throw new Error('database');
-            const result=await runCustomAutomations(db,link,custom.data as CustomRule[]);
-            count+=result.count;failed+=result.failed;
-          } catch {failed++;}
         }
       }
       return reply({count,failed});
@@ -218,7 +151,7 @@ Deno.serve(async request=>{
     const member=membership.data;
     if(!member)return reply({error:'Acesso negado.'},403);
     const admin=member.role==='owner'||member.role==='admin';
-    if(['connect','unlink','template','preview','automation-preview','automation-template','registration-status','register',...catalogActions,...customActions].includes(input.action)&&!admin)return reply({error:'Somente a direção e a administração podem gerenciar a integração.'},403);
+    if(['connect','unlink','template','preview','automation-preview','automation-template','registration-status','register',...catalogActions,"greeting-template"].includes(input.action)&&!admin)return reply({error:'Somente a direção e a administração podem gerenciar a integração.'},403);
     if(!admin) {
       const permission=await user.from('module_permissions').select('allowed').eq('business_id',business).eq('member_id',member.id).eq('module','support').maybeSingle();
       if(permission.error)throw new Error('database');
@@ -262,43 +195,11 @@ Deno.serve(async request=>{
       return reply({connected:true});
     }
     if(!link)return reply({error:'Conecte primeiro o WhatsApp da clínica.'},409);
-    if(customActions.includes(input.action)){
-      if(link.account_id===platformAccount||link.phone_id===platformPhone)return reply({error:'Use somente a conta de WhatsApp da clínica.'},403);
-      const scope={business_id:business,account_id:link.account_id};
-      const storage=db.from('clinic_whatsapp_custom_automations');
-      if(input.action==='custom-list'){
-        const rows=await storage.select(customFields).match(scope).order('created_at');
-        if(rows.error)throw new Error('database');
-        const templates=(await customTemplates(db,link)).map(model=>({name:model.name,title:model.title,
-          triggers:customKinds.filter(kind=>templateSupportsTrigger(model,kind))}));
-        return reply({rules:rows.data,templates,simulated:link.dry_run});
-      }
-      if(input.action==='custom-save'){
-        const trigger=customKinds.find(kind=>kind===input.trigger);
-        const title=typeof input.title==='string'?input.title.trim():'';
-        if(!trigger||title.length<3||title.length>80||!Number.isInteger(input.days)||input.days<0||input.days>365)
-          return reply({error:'Informe o nome, o gatilho e um prazo entre 0 e 365 dias.'},400);
-        const model=(await customTemplates(db,link)).find(row=>row.name===input.template);
-        if(!model||!templateSupportsTrigger(model,trigger))return reply({error:'Escolha um modelo disponível e compatível com o gatilho.'},400);
-        const saved=await storage.insert({...scope,title,trigger_kind:trigger,days:input.days,template_name:model.name})
-          .select(customFields).single();
-        if(saved.error?.code==='23505')return reply({error:'Já existe uma automação com esse gatilho, prazo e modelo.'},409);
-        if(saved.error)throw new Error('database');
-        return reply({rule:saved.data});
-      }
-      if(typeof input.id!=='string'||!/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(input.id))return reply({error:'Automação inválida.'},400);
-      const key={...scope,id:input.id};
-      if(input.action==='custom-toggle'){
-        if(typeof input.enabled!=='boolean')return reply({error:'Estado inválido.'},400);
-        const saved=await storage.update({enabled:input.enabled}).match(key).select(customFields).maybeSingle();
-        if(saved.error)throw new Error('database');
-        return saved.data?reply({rule:saved.data}):reply({error:'Automação não encontrada.'},404);
-      }
-      if(!link.dry_run)return reply({error:'Simulação disponível somente em modo de teste.'},403);
-      const row=await storage.select(customFields).match(key).maybeSingle();
-      if(row.error)throw new Error('database');
-      if(!row.data)return reply({error:'Automação não encontrada.'},404);
-      return reply(await runCustomAutomations(db,link,[row.data as CustomRule],true));
+    if(input.action==='greeting-template'){
+      input.action='catalog-submit';
+      input.title=greetingTitle;
+      input.text=greetingText;
+      input.category='MARKETING';
     }
     if(input.action==='automation-preview'||input.action==='automation-template') {
       const kind=automationKinds.find(rule=>rule===input.rule);
@@ -427,10 +328,11 @@ Deno.serve(async request=>{
     const live=deliveryEnabled(link);
     if(!live&&!canSimulateReply)return reply({error:'O envio ainda não está disponível. Confira Configurações → Integrações.'},409);
     const conversationTemplates=async(name?:string)=>{
-      if(live)return await approvedTemplates(link,name);
-      let query=db.from('clinic_whatsapp_templates').select('name,title,body,requested_category')
-        .eq('business_id',business).eq('account_id',link.account_id).eq('status','SIMULATED');
-      if(name)query=query.eq('name',name);
+      const greeting=await catalogTemplate(greetingTitle,greetingText,'MARKETING',business);
+      if(!greeting||(name&&name!==greeting.name))return [];
+      if(live)return (await approvedTemplates(link,greeting.name)).filter(row=>row.name===greeting.name&&row.language==='pt_BR'&&row.body===greeting.body&&row.variables.length===0).map(row=>({...row,title:greetingTitle}));
+      const query=db.from('clinic_whatsapp_templates').select('name,title,body,requested_category')
+        .eq('business_id',business).eq('account_id',link.account_id).eq('status','SIMULATED').eq('name',greeting.name);
       const result=await query.order('name').limit(100);
       if(result.error)throw new Error('database');
       const models=[];
