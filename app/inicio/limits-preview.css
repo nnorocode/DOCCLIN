@@ -1,0 +1,42 @@
+.gest-redesign .gest-sidebar-bottom { position: relative; }
+#limits-preview {
+  position: absolute;
+  z-index: 15;
+  left: calc(100% + 28px);
+  bottom: calc(100% - 64px);
+  width: 356px;
+  max-width: calc(100vw - 32px);
+  padding: 19px 16px 20px;
+  color: #25466b;
+  background: #fff;
+  border: 1px solid #dce6ef;
+  border-radius: 23px;
+  box-shadow: 0 14px 38px #102d501c,0 2px 8px #102d5009;
+  font: inherit;
+  text-align: left;
+}
+#limits-preview header { display:flex; align-items:center; justify-content:space-between; margin:0 5px 17px; font-size:15px; }
+#limits-preview header small { padding:4px 9px; color:#426996; background:#edf4fb; border-radius:20px; font-size:11px; }
+#limits-preview .limits-rings { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:4px; }
+#limits-preview .limits-item { display:grid; justify-items:center; gap:8px; cursor:help; font-size:12px; font-weight:500; border-radius:14px; }
+#limits-preview .limits-item:focus-visible { outline:2px solid #74a8d6; }
+#limits-preview .limits-ring { width:min(78px,100%); display:grid; place-items:center; }
+#limits-preview .limits-ring > * { grid-area:1/1; }
+#limits-preview .limits-ring svg { width:100%; height:auto; }
+#limits-preview .limits-ring b { font-size:17px; font-weight:600; letter-spacing:-.5px; }
+#limits-preview [role=tooltip] {
+  display:none; position:absolute; bottom:calc(100% - 38px); padding:12px 15px;
+  background:#102845; color:#fff; border-radius:15px; line-height:1.5; font-size:12px;
+  box-shadow:0 8px 25px #10284526; width:max-content; max-width:95%; pointer-events:none;
+}
+#limits-preview .limits-item:first-child [role=tooltip] { left:10px; }
+#limits-preview .limits-item:last-child [role=tooltip] { right:10px; }
+#limits-preview .limits-item:is(:hover,:focus) [role=tooltip] { display:grid; gap:2px; }
+#limits-preview .limits-rings:has(:hover) .limits-item:focus:not(:hover) [role=tooltip] { display:none; }
+.dark #limits-preview { background:#17283e; color:#e1edf9; border-color:#344a64; }
+.dark #limits-preview header small { background:#263d57; color:#bbdbfa; }
+.dark #limits-preview [role=tooltip] { background:#edf4fb; color:#152e4d; }
+@media(max-width:760px){
+  .gest-redesign .gest-sidebar-new.mobile-open .gest-sidebar-bottom { flex-wrap:wrap; }
+  #limits-preview { left:0; bottom:calc(100% + 8px); }
+}

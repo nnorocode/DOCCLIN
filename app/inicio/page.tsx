@@ -44,6 +44,7 @@ import PurchaseMarketWatch from "./PurchaseMarketWatch";
 import InvestmentSimulator from "./InvestmentSimulator";
 import { legacyReadyMessageIndex, readyMessageTemplatesKey } from "../../lib/message-automations";
 import InfoHint from "./InfoHint";
+import LimitsPreview from "./LimitsPreview";
 import { ClinicReminderActions, ClinicWhatsAppSettings, ClinicWhatsAppInbox } from "./ClinicWhatsApp";
 import { AccessProvider, AccessSettings, useAccess } from "./AccessControl";
 import { appModules, roleLabels } from "../../lib/access-control";
@@ -284,8 +285,8 @@ function Sidebar({
             <feColorMatrix type="matrix" values="0 0 0 0 1  -0.35 0 0 0 1  -0.75 0 0 0 1  0 0 0 1 0" />
           </filter>
         </svg>
-        <span className="gest-brand-mark"><img src="/brand/doclin-transparent.png" alt="DOCLIN" /></span>
-        <span className="gest-brand-compact" role="img" aria-label="DOCLIN">
+        <span className="gest-brand-mark"><img src="/brand/doclin-transparent.png" alt="DOCCLIN" /></span>
+        <span className="gest-brand-compact" role="img" aria-label="DOCCLIN">
           <img src="/brand/doclin-doc.png" alt="" aria-hidden="true" />
           <img src="/brand/doclin-clin.png" alt="" aria-hidden="true" />
         </span>
@@ -349,6 +350,7 @@ function Sidebar({
         {access.allowed("Investimentos") && <button aria-label="Investimentos" className={active === "Investimentos" ? "active gest-main-nav" : "gest-main-nav"} onClick={() => navigate("Investimentos")}><TrendingUp size={20} /><span>Investimentos</span></button>}
       </nav>
       <div className="gest-sidebar-bottom">
+        <LimitsPreview collapsed={collapsed}/>
         {access.allowed("Primeiros passos") && <button aria-label="Primeiros passos" className={active === "Primeiros passos" ? "active" : ""} onClick={() => navigate("Primeiros passos")}><BookOpen size={19} /><span>Primeiros passos</span></button>}
         {access.allowed("Configurações") && <button
           aria-label="Configurações"
@@ -420,7 +422,7 @@ function Topbar({
     <header className="v2-topbar">
       <form className="lab-search-form gest-topbar-search" role="search" onSubmit={(event) => event.preventDefault()}>
         <Search size={20} />
-        <input value={searchQuery} onChange={(event) => setSearchQuery(event.target.value)} placeholder="Pesquisar..." aria-label="Pesquisar no Gest" />
+        <input value={searchQuery} onChange={(event) => setSearchQuery(event.target.value)} placeholder="Pesquisar..." aria-label="Pesquisar no DOCCLIN" />
         <button type="button" className={searchQuery ? "visible" : ""} onClick={() => setSearchQuery("")} aria-label="Limpar pesquisa"><X size={16} /></button>
       </form>
       <div className="v2-user">
@@ -428,7 +430,7 @@ function Topbar({
           <button type="button" className="v2-bell gest-help-trigger" aria-label="Ajuda e suporte" aria-expanded={helpOpen} onClick={() => { setAccountOpen(false); setNotificationOpen(false); setHelpOpen((open) => !open); }}><HelpCircle size={19} /></button>
           {helpOpen ? <div className="gest-help-menu" role="menu" aria-label="Ajuda e suporte">
             <button type="button" role="menuitem" onClick={() => { setHelpOpen(false); onTutorial(); }}><BookOpen size={17} /><span><b>Tutorial</b><small>Aprenda a usar esta página</small></span><ChevronRight size={15} /></button>
-            <a role="menuitem" href={`mailto:suporte@gest.app?subject=${encodeURIComponent(`Suporte GEST - ${active}`)}`}><Mail size={17} /><span><b>Suporte</b><small>Enviar e-mail para a equipe</small></span></a>
+            <a role="menuitem" href={`mailto:suporte@gest.app?subject=${encodeURIComponent(`Suporte DOCCLIN - ${active}`)}`}><Mail size={17} /><span><b>Suporte</b><small>Enviar e-mail para a equipe</small></span></a>
           </div> : null}
         </div>
         <button
@@ -587,7 +589,7 @@ function ProfessionalRecommendation({ area }: { area: string }) {
     ],
   };
   const [name] = suggestions[area] ?? [
-    "Especialista Gest",
+    "Especialista DOCCLIN",
     "Apoio prático para esta área da operação.",
   ];
   useEffect(() => setContactsOpen(false), [area]);
@@ -631,7 +633,7 @@ function PrioritiesPanel() {
         <div className="v2-ai-priority-heading">
           <i><Bot size={18} /></i>
           <div>
-            <span>ASSISTENTE GEST · ANÁLISE DE HOJE</span>
+            <span>ASSISTENTE DOCCLIN · ANÁLISE DE HOJE</span>
             <h2>Mariana, encontrei 3 ações que merecem sua atenção.</h2>
             <p>Organizei por impacto e urgência. Posso ajudar você a executar cada uma.</p>
           </div>
@@ -2009,7 +2011,7 @@ function SettingsView({
     notify("Alterações restauradas.");
   };
   const resetLocalGestData = () => {
-    if (!window.confirm("Limpar os dados personalizados e as preferências do GEST salvos neste navegador?")) return;
+    if (!window.confirm("Limpar os dados personalizados e as preferências do DOCCLIN salvos neste navegador?")) return;
     setResetConfirmOpen(true);
   };
   const Toggle = ({ label, detail, checked, onChange }: { label: string; detail: string; checked: boolean; onChange: (value: boolean) => void }) => (
@@ -2177,11 +2179,11 @@ function SettingsView({
         <section className="settings-content-grid"><article className="v2-card settings-section-card"><header className="settings-section-head"><div><small>PROTEÇÃO DA CONTA</small><h2><Settings size={18} />Segurança e acesso</h2></div><CheckCircle2 size={21} /></header><p>A autenticação em duas etapas exige configuração e validação pelo provedor de acesso. Não está ativada nesta versão.</p><a className="lab-create-activity" href="/entrar">Gerenciar acesso e recuperação de senha</a></article><article className="v2-card settings-section-card settings-side-card"><small>AMBIENTE</small><h2>{access.mode === "demo" ? "Demonstração local" : "Autenticação Supabase"}</h2><p>{access.mode === "demo" ? "Não utilize informações reais de clientes neste ambiente. Os perfis locais servem para testar os acessos." : "As permissões são carregadas do empreendimento vinculado à sua conta."}</p></article></section>
       ) : tab === "Dados" ? (
         <section className="settings-content-grid">
-          <article className="v2-card settings-section-card settings-data-reset-card"><header className="settings-section-head"><div><small>PREPARAÇÃO PARA NOVO CLIENTE</small><h2><Settings size={18} />Limpar dados salvos neste navegador</h2></div><Database size={21} /></header><p>Remove configurações do negócio, organização de documentos, indicadores personalizados e outras preferências locais do GEST neste navegador. A ação exige confirmação digitada.</p><button type="button" className="settings-reset-button" onClick={resetLocalGestData}><Trash2 size={16} />Limpar dados locais</button><small className="settings-reset-note">Esta prévia guarda dados apenas no navegador. Informações demonstrativas incorporadas às telas voltam ao recarregar; a limpeza completa da base de um cliente será configurada quando houver armazenamento real.</small></article>
-          <article className="v2-card settings-section-card settings-side-card"><small>ESCOPO ATUAL</small><h2><Settings size={18} />Dados locais da prévia</h2><p>A limpeza afeta somente chaves do GEST neste navegador e não altera outros sites.</p></article>
+          <article className="v2-card settings-section-card settings-data-reset-card"><header className="settings-section-head"><div><small>PREPARAÇÃO PARA NOVO CLIENTE</small><h2><Settings size={18} />Limpar dados salvos neste navegador</h2></div><Database size={21} /></header><p>Remove configurações do negócio, organização de documentos, indicadores personalizados e outras preferências locais do DOCCLIN neste navegador. A ação exige confirmação digitada.</p><button type="button" className="settings-reset-button" onClick={resetLocalGestData}><Trash2 size={16} />Limpar dados locais</button><small className="settings-reset-note">Esta prévia guarda dados apenas no navegador. Informações demonstrativas incorporadas às telas voltam ao recarregar; a limpeza completa da base de um cliente será configurada quando houver armazenamento real.</small></article>
+          <article className="v2-card settings-section-card settings-side-card"><small>ESCOPO ATUAL</small><h2><Settings size={18} />Dados locais da prévia</h2><p>A limpeza afeta somente chaves do DOCCLIN neste navegador e não altera outros sites.</p></article>
         </section>
       ) : (
-        <section className="settings-content-grid"><article className="v2-card settings-section-card"><header className="settings-section-head"><div><small>CONEXÕES</small><h2><Settings size={18} />Integrações do Gest</h2></div><Settings size={21} /></header><Toggle label="Vendas integradas" detail="Envie vendas concluídas automaticamente ao Financeiro." checked={salesIntegration} onChange={setSalesIntegration} /><Toggle label="Agenda externa" detail="Sincronize a agenda do Gest com seu calendário." checked={calendarIntegration} onChange={setCalendarIntegration} /><ClinicWhatsAppSettings /></article><article className="v2-card settings-section-card settings-side-card"><small>INTEGRAÇÕES ATIVAS</small><h2>{salesIntegration ? "1 conexão ativa" : "Nenhuma conexão ativa"}</h2><p>Você pode ativar ou desativar integrações a qualquer momento.</p><button type="button" onClick={async()=>{try{await flushStorage();notify("Integrações atualizadas.");}catch{notify("Não foi possível salvar as integrações.");}}}>Salvar integrações</button></article></section>
+        <section className="settings-content-grid"><article className="v2-card settings-section-card"><header className="settings-section-head"><div><small>CONEXÕES</small><h2><Settings size={18} />Integrações do DOCCLIN</h2></div><Settings size={21} /></header><Toggle label="Vendas integradas" detail="Envie vendas concluídas automaticamente ao Financeiro." checked={salesIntegration} onChange={setSalesIntegration} /><Toggle label="Agenda externa" detail="Sincronize a agenda do DOCCLIN com seu calendário." checked={calendarIntegration} onChange={setCalendarIntegration} /><ClinicWhatsAppSettings /></article><article className="v2-card settings-section-card settings-side-card"><small>INTEGRAÇÕES ATIVAS</small><h2>{salesIntegration ? "1 conexão ativa" : "Nenhuma conexão ativa"}</h2><p>Você pode ativar ou desativar integrações a qualquer momento.</p><button type="button" onClick={async()=>{try{await flushStorage();notify("Integrações atualizadas.");}catch{notify("Não foi possível salvar as integrações.");}}}>Salvar integrações</button></article></section>
       )}
     </section>
   );
@@ -2813,7 +2815,7 @@ function FullDetailView({
     },
     Insight: {
       title: "Análise automática",
-      description: "Análise criada pelo Assistente Gest para apoiar decisões.",
+      description: "Análise criada pelo Assistente DOCCLIN para apoiar decisões.",
       items: [
         ["Insight", record[1]],
         ["Área", record[2]],
@@ -5065,7 +5067,7 @@ function EnhancedModuleView({ view }: { view: View }) {
     </>
   );
 }
-// Loja da Noro/Gest: por enquanto mostra apenas os planos, mantendo a mesma linguagem visual da V2.
+// Loja da Noro/DOCCLIN: por enquanto mostra apenas os planos, mantendo a mesma linguagem visual da V2.
 function StoreView() {
   const plans: Array<{
     name: string;
@@ -5147,7 +5149,7 @@ function StoreView() {
     <>
       <PageIntro
         title="Loja"
-        subtitle="Compare planos e produtos da nossa empresa. Por enquanto, veja as opções de plano do Gest."
+        subtitle="Compare planos e produtos da nossa empresa. Por enquanto, veja as opções de plano do DOCCLIN."
       />
       <section className="v2-store-grid">
         {plans.map((plan) => {

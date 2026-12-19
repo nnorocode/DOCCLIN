@@ -144,7 +144,7 @@ function AuthVisual({ mode, step, loginView }: { mode: AuthMode; step: SignupSte
 
   const body =
     mode === "signup"
-      ? "O Standard fica liberado por 30 dias para testar a base do Gest com clientes, vendas, agenda e financeiro."
+      ? "O Standard fica liberado por 30 dias para testar a base do DOCCLIN com clientes, vendas, agenda e financeiro."
       : loginView === "login"
         ? "Acesse a operação sem ruído: visão geral, agenda, clientes, vendas e financeiro no mesmo lugar."
         : supabaseConfigured ? "Use as instruções enviadas ao seu e-mail para recuperar o acesso à sua conta." : "Fluxo demonstrativo: nenhum e-mail é enviado neste ambiente local.";
@@ -152,8 +152,8 @@ function AuthVisual({ mode, step, loginView }: { mode: AuthMode; step: SignupSte
   return (
     <section className="auth-visual">
       <div className="auth-brand-mini">
-        <span>G</span>
-        <b>gest.</b>
+        <span>D</span>
+        <b>DOCCLIN</b>
       </div>
       <div className="visual-orbit">
         <span />
@@ -161,7 +161,7 @@ function AuthVisual({ mode, step, loginView }: { mode: AuthMode; step: SignupSte
         <span />
       </div>
       <div className="auth-visual-copy">
-        <p>{mode === "signup" ? "GEST BASE · 30 DIAS GRÁTIS" : loginView === "login" ? "BEM-VINDO DE VOLTA" : "ACESSO SEGURO"}</p>
+        <p>{mode === "signup" ? "DOCCLIN BASE · 30 DIAS GRÁTIS" : loginView === "login" ? "BEM-VINDO DE VOLTA" : "ACESSO SEGURO"}</p>
         <h2>{title}</h2>
         <span>{body}</span>
       </div>
@@ -170,11 +170,11 @@ function AuthVisual({ mode, step, loginView }: { mode: AuthMode; step: SignupSte
           <i />
           <i />
           <i />
-          <small>app.gest.com.br</small>
+          <small>DOCCLIN</small>
         </header>
         <div className="mini-window-body">
           <aside>
-            <b>G</b>
+            <b>D</b>
             <span />
             <span />
             <span />
@@ -228,7 +228,7 @@ function LoginForms({ view, setView }: { view: LoginView; setView: (view: LoginV
 
   const copy = useMemo(() => {
     if (view === "recover") return { kicker: "Recuperar senha", title: "Vamos te enviar o acesso.", text: "Informe o e-mail da conta para receber as instruções de recuperação." };
-    if (view === "reset") return { kicker: "Redefinir senha", title: "Crie uma nova senha.", text: "Escolha uma senha segura para voltar a usar o Gest." };
+    if (view === "reset") return { kicker: "Redefinir senha", title: "Crie uma nova senha.", text: "Escolha uma senha segura para voltar a usar o DOCCLIN." };
     return { kicker: "Entrar", title: "Acesse sua conta.", text: "Continue acompanhando clientes, vendas e financeiro sem perder o ritmo." };
   }, [view]);
 
@@ -424,7 +424,7 @@ function SignupForms({ step, setStep }: { step: SignupStep; setStep: (step: Sign
       } catch { setMessage("A configuração de acesso precisa ser revisada."); } finally { setBusy(false); }
       return;
     }
-    setMessage("Cadastro concluído. Preparando seu Gest Base...");
+    setMessage("Cadastro concluído. Preparando seu DOCCLIN Base...");
     window.setTimeout(() => setStep(4), 420);
   }
 
@@ -440,7 +440,7 @@ function SignupForms({ step, setStep }: { step: SignupStep; setStep: (step: Sign
         <>
           <div className="auth-form-copy">
             <span>Dados do usuário</span>
-            <h1>Crie sua conta no Gest.</h1>
+            <h1>Crie sua conta no DOCCLIN.</h1>
             <p>Esses dados identificam o administrador inicial da empresa.</p>
           </div>
           <form className="modern-auth-form two-columns" onSubmit={(event) => event.preventDefault()}>
@@ -499,7 +499,7 @@ function SignupForms({ step, setStep }: { step: SignupStep; setStep: (step: Sign
           <div className="auth-form-copy">
             <span>Escolha do plano</span>
             <h1>Confirme seu teste grátis.</h1>
-            <p>Você começa no Free com acesso ao Gest Base Standard por 30 dias.</p>
+            <p>Você começa no Free com acesso ao DOCCLIN Base Standard por 30 dias.</p>
           </div>
           <div className="plan-options">
             <button type="button" className={selectedPlan === "free" ? "selected" : ""} onClick={() => setSelectedPlan("free")}>
@@ -509,14 +509,14 @@ function SignupForms({ step, setStep }: { step: SignupStep; setStep: (step: Sign
             </button>
             <button type="button" className={selectedPlan === "standard" ? "selected" : ""} onClick={() => setSelectedPlan("standard")}>
               <small>Plano Standard</small>
-              <strong>Gest Base Standard</strong>
+              <strong>DOCCLIN Base Standard</strong>
               <span>Plano que será assinado após o teste.</span>
             </button>
           </div>
           <div className="plan-confirm-card">
             <header>
               <span>{selectedPlan === "free" ? "Plano Free" : "Plano Standard"}</span>
-              <strong>{selectedPlan === "free" ? "30 dias grátis" : "Gest Base Standard"}</strong>
+              <strong>{selectedPlan === "free" ? "30 dias grátis" : "DOCCLIN Base Standard"}</strong>
               <small>Resumo dos limites</small>
             </header>
             <ul>
@@ -541,7 +541,7 @@ function SignupForms({ step, setStep }: { step: SignupStep; setStep: (step: Sign
             <Check size={28} />
           </i>
           <span>Cadastro concluído</span>
-          <h1>Seu Gest está pronto.</h1>
+          <h1>Seu DOCCLIN está pronto.</h1>
           <p>Agora é só entrar na plataforma e começar a visualizar sua operação.</p>
           <button className="modern-submit" type="button" onClick={() => router.push("/inicio")}>
             Ir para o sistema <ArrowRight size={17} />

@@ -9,7 +9,7 @@ const geistSans = Geist({ variable: "--font-geist-sans", subsets: ["latin"] });
 const geistMono = Geist_Mono({ variable: "--font-geist-mono", subsets: ["latin"] });
 
 export const metadata: Metadata = {
-  title: { default: "Gest — Gestão leve. Negócios fortes.", template: "%s | Gest" },
+  title: { default: "DOCCLIN — Gestão leve. Negócios fortes.", template: "%s | DOCCLIN" },
   description: "Agenda, CRM, financeiro e toda a sua operação em uma plataforma simples, flexível e conectada.",
 };
 
