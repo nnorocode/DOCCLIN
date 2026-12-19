@@ -1,4 +1,5 @@
 "use client";
+import LimitAlerts from "./LimitAlerts";
 import { CheckCircle2, Crown, Settings } from "lucide-react";
 
 /** Comparison preview only: choosing a card never changes billing or the subscription. */
@@ -37,5 +38,6 @@ export default function SettingsPlans({ usage, currentPlan, onCompare }: {
         <span>Catálogo <b>{usage.catalog.toLocaleString("pt-BR")}</b></span>
       </div>
     </article>
+    {currentPlan==="Pro"&&<LimitAlerts/>}
   </section>;
 }

@@ -19,3 +19,7 @@ verify_jwt = false
 [functions.clinic-whatsapp]
 # Authenticated actions verify the user and membership, worker uses a dedicated secret.
 verify_jwt = false
+
+[functions.limit-alerts]
+# Scheduler only, authenticated with a dedicated Vault secret.
+verify_jwt = false
