@@ -87,3 +87,22 @@ test('database enforces company isolation, key permissions, versioning and audit
     assert.equal((await db.query("select count(*)::int as n from public.audit_events where action like 'state_saved:%'")).rows[0].n,3);
   } finally { await db.close(); }
 });
+
+test('quota rejection restores last committed state and keeps other saves usable', async () => {
+  const errors=[];
+  const store=new RemoteStorage({load:async()=>[],write:async(key,module,value,version)=>{
+    if(value.includes('excess')) throw new Error('Limite de pacientes do plano atingido.');
+    return {state_key:key,value,version:version+1};
+  }},error=>errors.push(error));
+  const key='gest-clients';
+  await store.hydrate();
+  store.setItem(key,'[1]');
+  store.setItem(key,'[1,"excess"]');
+  store.setItem(key,'[1,"excess",3]');
+  await assert.rejects(store.flush(),/Limite de/);
+  assert.equal(store.getItem(key),'[1]');
+  assert.equal(errors.length,1);
+  store.setItem(key,'[]');
+  await store.flush();
+  assert.equal(store.version(key),2);
+});

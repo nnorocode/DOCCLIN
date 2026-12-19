@@ -1,4 +1,5 @@
 "use client";
+import { checkCapacity } from "../../lib/supabase/capacity";
 import { useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { AccessContext } from "./AccessContext";
 import { ShieldCheck, Users, Plus } from "lucide-react";
@@ -104,7 +105,7 @@ export function AccessProvider({ children }: { children: ReactNode }) {
     if (!canManageAccess(member) || !original || next.businessId !== member?.businessId || next.role === "owner" || original.role === "owner" || next.id === member.id) throw new Error("Sem permissão para alterar este usuário.");
     if (mode === "supabase") {
       const { error: saveError } = await getSupabase()!.rpc("set_member_permissions", { target_member: next.id, target_role: next.role, target_active: next.active, grants: validatePermissions(next.permissions) });
-      if (saveError) throw saveError;
+      if (saveError) throw new Error(saveError.message);
       await load(member.businessId, false);
     } else {
       const updated = members.map((row) => row.id === next.id ? next : row); setMembers(updated);
@@ -117,6 +118,7 @@ export function AccessProvider({ children }: { children: ReactNode }) {
     if (!name.trim() || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new Error("Preencha nome e e-mail válido.");
     if (members.some((row) => row.email.toLowerCase() === email.trim().toLowerCase())) throw new Error("Este e-mail já está vinculado ao empreendimento.");
     if (mode === "supabase") {
+      await checkCapacity(member!.businessId,"Usuários");
       const { data, error: inviteError } = await getSupabase()!.functions.invoke("invite-member", { body: { business_id: member!.businessId, name: name.trim(), email: email.trim().toLowerCase(), role } });
       if (inviteError || data?.error) throw new Error(data?.error ?? "Não foi possível enviar o convite.");
       await load(member!.businessId, false);

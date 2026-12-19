@@ -1,4 +1,6 @@
 "use client";
+import { useAccess } from "./AccessControl";
+import { checkCapacity } from "../../lib/supabase/capacity";
 import { usePersistentState } from '../../lib/use-persistent-state';
 import { validateAttachment } from '../../lib/file-security';
 import { appStorage, isRemoteStorage, flushStorage } from "../../lib/local-store";
@@ -191,6 +193,7 @@ export default function ClientsExperience({
   onDetails: (record: string[]) => void;
   onAnamnesis?: (id:string,name:string)=>void;
 }) {
+  const business = useAccess().member?.businessId;
   const [rows, setRows] = usePersistentState<Client[]>('gest-clients', initial, []);
   const revision=useDataRevision();
   const [query, setQuery] = useState("");
@@ -202,11 +205,18 @@ export default function ClientsExperience({
   const [currentPage, setCurrentPage] = useState(1);
   const [viewMode, setViewMode] = useState<"list" | "grid">("list");
 
+  const openNewClient = async () => {
+    try {
+      if(isRemoteStorage()) await checkCapacity(business ?? "", "Clientes");
+      setPanel("new");
+    } catch(error) {
+      if(error instanceof Error) window.dispatchEvent(new CustomEvent("gest-app-toast",{detail:error.message}));
+    }
+  };
   useEffect(() => {
-    const openNewClient = () => setPanel("new");
     window.addEventListener("gest:create-client", openNewClient);
     return () => window.removeEventListener("gest:create-client", openNewClient);
-  }, []);
+  }, [business]);
 
   const inactivity=useInactivity();
   useEffect(()=>setCurrentPage(1),[inactivity.filterKey]);
@@ -301,7 +311,7 @@ export default function ClientsExperience({
           <ClientSelect label="Tipo" value={typeFilter} onChange={setTypeFilter} options={["Todos", "Pessoa Física", "Pessoa Jurídica"]} />
           {inactivity.controls}
           <ClientSelect label="Ordenar por" value={sort} onChange={setSort} options={["Mais recentes", "Mais antigos", "A–Z", "Z–A", "Maior valor", "Menor valor"]} />
-          <button className="lab-create-activity" onClick={() => setPanel("new")}>
+          <button className="lab-create-activity" onClick={openNewClient}>
             <Plus size={17} />
             Cadastrar paciente
           </button>

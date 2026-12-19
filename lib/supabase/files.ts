@@ -1,3 +1,4 @@
+import { checkCapacity } from './capacity';
 import { getSupabase } from './client';
 import type { ModuleId } from '../access-control';
 
@@ -44,7 +45,17 @@ export async function storeFiles<T>(value: T, businessId: string, module: Module
     const path = `${businessId}/${module}/${hash}.${suffix[match[1]]}`;
     const db = getSupabase();
     if (!db) throw new Error('Supabase ainda não configurado.');
+    const cacheKey = businessId+":"+path;
+    if (loaded.has(cacheKey) && await loaded.get(cacheKey) === item) return marker+path;
+    try { await checkCapacity(businessId,"Arquivos",bytes.length); }
+    catch (cause) {
+      // Existing content-addressed objects need no new space.
+      const {data} = await db.storage.from('app-files').exists(path);
+      if (!data) throw cause;
+      return marker+path;
+    }
     const {error} = await db.storage.from('app-files').upload(path,bytes,{contentType:match[1],upsert:false});
+    if (error && error.message !== 'The resource already exists') await checkCapacity(businessId,"Arquivos",bytes.length);
     if (error && error.message !== 'The resource already exists') throw new Error(`Não foi possível salvar o arquivo: ${error.message}`);
     loaded.set(`${businessId}:${path}`,Promise.resolve(item));
     return marker+path;

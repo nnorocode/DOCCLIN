@@ -2,6 +2,7 @@
 import { recordMetric } from "../../lib/record-metrics";
 import { BusinessMetricsProvider, useBusinessMetrics, recentMonths } from "../../lib/business-metrics";
 import { summarize, periods, brl } from "./finance-model";
+import { checkCapacity } from "../../lib/supabase/capacity";
 import { getSupabase } from "../../lib/supabase/client";
 import { loadClinicalRecord, type ClinicalEncounter } from "../../lib/clinical-records";
 import { clinicalPatientId } from "../../lib/patient-identity";
@@ -4687,6 +4688,14 @@ function EnhancedModuleView({ view }: { view: View }) {
       />
     );
   const canEditRecord = (row: string[]) => view !== "Ordens de Serviço" || readRecordFields(row)._completion !== "true";
+  const openRecord = async () => {
+    try {
+      if (view==="Catálogo" && isRemoteStorage()) await checkCapacity(access.member?.businessId ?? "", "Catálogo");
+      setForm("new");
+    } catch(error) {
+      if(error instanceof Error) showAppToast(error.message);
+    }
+  };
   const visibleRecords = view === "Catálogo" ? mergeCatalogRecords(readData<string[][]>("gest-priced-catalog", []), records) : records;
   const rows = [...visibleRecords]
     .filter((row) => row.join(" ").toLowerCase().includes(query.toLowerCase()))
@@ -4738,7 +4747,7 @@ function EnhancedModuleView({ view }: { view: View }) {
             setSelected(row);
             setForm("edit");
           }}
-          onNew={() => setForm("new")}
+          onNew={openRecord}
         />
         {form && (
           <RecordDialog
@@ -4807,7 +4816,7 @@ function EnhancedModuleView({ view }: { view: View }) {
             />
           ))}
           <ClientSelect label="Ordenar por" value={sort} onChange={setSort} options={["Mais recentes", "Mais antigos", "A–Z", "Z–A", "Maior valor", "Menor valor"]} />
-          <button className="lab-create-activity" onClick={() => setForm("new")}>
+          <button className="lab-create-activity" onClick={openRecord}>
             <Plus size={17} />
             {config.label}
           </button>
@@ -5025,6 +5034,21 @@ function EnhancedModuleView({ view }: { view: View }) {
                 completingWorkOrder.current = false;
                 setSavingRecord(false);
               }
+              return;
+            }
+            if (view === "Catálogo" && isRemoteStorage()) {
+              setSavingRecord(true);
+              try {
+                next.push('__fields:' + JSON.stringify({...values,_createdAt:selected && form==="edit" ? readRecordFields(selected)._createdAt ?? new Date().toISOString() : new Date().toISOString()}));
+                setRecords(current=>[next,...current.filter(row=>row[0]!==next[0])]);
+                await flushStorage();
+                appStorage.setItem(`gest-record-inputs-${view}-${next[0]}`,JSON.stringify(values));
+                await flushStorage();
+                setForm(null);
+                setSelected(null);
+              } catch (error) {
+                if(error instanceof Error) showAppToast(error.message);
+              } finally { setSavingRecord(false); }
               return;
             }
             appStorage.setItem(`gest-record-inputs-${view}-${next[0]}`,JSON.stringify(values));

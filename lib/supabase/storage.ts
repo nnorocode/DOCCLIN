@@ -26,6 +26,7 @@ export function businessStorage(businessId: string) {
         catch (error) { if (!(error instanceof SyntaxError)) throw error; }
       }
       const { data, error } = await db.rpc('write_business_state',{business:businessId,state_key,value:storedValue,expected_version:version});
+      if (error?.code === 'P4001') throw new Error(error.message);
       if (error) throw new Error(error.code === '23505' ? 'Registro alterado por outra pessoa. Recarregue antes de salvar.' : `Não foi possível salvar no banco: ${error.message}`);
       if(state_key === "state:Vendas:records" && typeof window!=="undefined")window.dispatchEvent(new Event("gest-finance-refresh"));
       if (!data) throw new Error('Registro alterado por outra pessoa ou sem permissão. Recarregue antes de salvar.');
