@@ -353,9 +353,10 @@ function ReminderActions({business,text,rule,image,onImage,seasonal}: TemplatePr
     try {
       await flushStorage();
       const endpoint = rule==="confirmation" ? action : "automation-"+action;
-      const result = await whatsapp<{status?:string;count?:number;model?:{status:string}}>(business,endpoint,{text,rule,hasImage:Boolean(image),simulation:simulated});
+      const result = await whatsapp<{status?:string;duplicate?:boolean;count?:number;model?:{status:string}}>(business,endpoint,{text,rule,hasImage:Boolean(image),simulation:simulated});
       if (current!==version.current) return;
       if (action==="template") setReview(result.model?.status??result.status??"");
+      else if (seasonal) setNote(result.duplicate ? "Simulação já registrada para esta data." : result.count ? "Simulação registrada com um contato fictício." : "Nenhuma nova simulação.");
       else setNote((result.count??0)+" lembrete(s) simulado(s).");
     } catch(error) {
       if (current===version.current) setNote((error as Error).message);
@@ -382,8 +383,8 @@ function ReminderActions({business,text,rule,image,onImage,seasonal}: TemplatePr
       <div>
         <button type="button" className="lab-create-activity" disabled={busy||!text.trim()||simulated===undefined}
           onClick={()=>void perform("template")}>{simulated?"Salvar e simular aprovação":"Salvar e enviar para aprovação"}</button>
-        {simulated && !seasonal && <button type="button" className="lab-create-activity" disabled={busy}
-          onClick={()=>void perform("preview")}>{rule==="confirmation"?"Simular lembretes":"Simular envio"}</button>}
+        {simulated && (!seasonal || review==="SIMULATED") && <button type="button" className="lab-create-activity" disabled={busy}
+          onClick={()=>void perform("preview")}>{seasonal?"Simular campanha":rule==="confirmation"?"Simular lembretes":"Simular envio"}</button>}
       </div>}
     {connected && !review && !note && !busy && <small className="workflow-helper">Rascunho · esta versão ainda não foi enviada para análise.</small>}
     {review && <small className="workflow-helper" role="status">{reviewLabels[review]??review}</small>}

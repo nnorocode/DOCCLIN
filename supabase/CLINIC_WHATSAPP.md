@@ -17,3 +17,9 @@ O número conectado em **Configurações → Integrações → WhatsApp da clín
 - O histórico registra os envios com status indefinido para conferência. A integração evita repetir uma chamada de envio quando o resultado da requisição à Meta é ambíguo.
 
 O primeiro piloto cobre texto. O histórico mostra uma indicação quando chega uma mensagem que não é de texto.
+
+## Datas comemorativas
+
+O job docclin-seasonal consulta a função clinic-whatsapp a cada cinco minutos. Cadastre no Vault docclin_seasonal_url com a URL HTTPS da função no projeto correspondente. A migração cria a credencial privada do job. A rotina de aniversário continua separada nas automações de atendimento.
+
+O envio exige automaticSend, paciente ativo, whatsappCampaignOptIn e modelo de marketing aprovado. A opção antiga de preparação não ativa envios. Entre 8h e 20h no fuso configurado, a rotina seleciona até 40 telefones novos por campanha por execução. A chave inclui data da comemoração, campanha e telefone por empresa. Falhas registradas exigem análise antes de qualquer reenvio. O modo de teste grava simulações separadamente. Simular campanha usa apenas um contato fictício, mesmo com o card pausado, sem depender de data ou horário.

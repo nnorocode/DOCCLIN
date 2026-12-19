@@ -1,3 +1,4 @@
+import {seasonalCandidates,type Campaign} from './seasonal.ts';
 import {campaignImage, messageImage, reviewImage, seasonalTitles} from './media.ts';
 import {body,caller,cors,rpc,service,secretMatches} from '../_shared/assistant-runtime.ts';
 import {automationCandidates,automationKinds,catalogTemplate,clinicDate,deliveryEnabled,eligibleReminders,linkScope,meta,normalizeClinicPhone,reminderTemplate,sendClinicMessage,shiftClinicDate,tokenCipher,type ClinicLink} from '../_shared/clinic-whatsapp.ts';
@@ -35,18 +36,28 @@ async function runAutomations(db:Database,link:ClinicLink,previewKind?:string) {
     const hasImage=kind==='birthday'&&Boolean(rule.image);
     const spec=await catalogTemplate('Automação · '+automationTitles[kind],rule.text,category,link.business_id,hasImage);
     if(!spec)continue;
+    const result=await dispatchModel(db,link,spec,candidates,token,hasImage?rule.image:undefined);
+    count+=result.count;failed+=result.failed;
+  }
+  return {count,failed};
+}
+
+async function dispatchModel(db:Database,link:ClinicLink,spec:NonNullable<Awaited<ReturnType<typeof catalogTemplate>>>,
+  candidates:ReturnType<typeof automationCandidates>,token:string|null,image?:string){
+    const category=spec.category;
+    let count=0,failed=0;
     if(token) {
       try {
         const listing=await meta(link.account_id+'/message_templates',token,undefined,new URLSearchParams({name:spec.name,fields:'name,language,status,category'}));
-        if(!listing.data?.some((row:any)=>row.name===spec.name&&row.language==='pt_BR'&&row.status==='APPROVED'&&row.category===category))continue;
-      } catch {failed++;continue;}
+        if(!listing.data?.some((row:any)=>row.name===spec.name&&row.language==='pt_BR'&&row.status==='APPROVED'&&row.category===category))return {count:0,failed:0};
+      } catch {return {count:0,failed:1};}
     } else {
       const saved=await db.from('clinic_whatsapp_templates').select('name').eq('business_id',link.business_id).eq('account_id',link.account_id).eq('name',spec.name).eq('status','SIMULATED').maybeSingle();
       if(saved.error)throw new Error('database');
-      if(!saved.data)continue;
+      if(!saved.data)return {count:0,failed:0};
     }
-    const header=hasImage&&token
-      ? await messageImage(await campaignImage(db,link.business_id,rule.image),token,link.phone_id)
+    const header=image&&token
+      ? await messageImage(await campaignImage(db,link.business_id,image),token,link.phone_id)
       : null;
     const variables=Array.from(spec.text.matchAll(/\{(nome|data|hora)\}/g),match=>match[1] as 'nome'|'data'|'hora');
     for(const candidate of candidates) {
@@ -61,6 +72,36 @@ async function runAutomations(db:Database,link:ClinicLink,previewKind?:string) {
       if(result==='simulated'||result==='accepted')count++;
       if(result==='failed'||result==='processing')failed++;
     }
+    return {count,failed};
+}
+
+async function runSeasonal(db:Database,link:ClinicLink,preview?:string){
+  const {campaigns,patients}=await rpc(db,'clinic_seasonal_inputs',{business:link.business_id});
+  const timezone=env('CLINIC_WHATSAPP_TIMEZONE')||'America/Sao_Paulo';
+  const now=new Date();
+  let count=0,failed=0;
+  for(const rule of campaigns as Campaign[]){
+    const title=seasonalTitles.get(rule?.id);
+    if(!title||(preview&&rule.id!==preview))continue;
+    const targets=seasonalCandidates(rule,patients,now,timezone,Boolean(preview));
+    if(!targets.length)continue;
+    const spec=await catalogTemplate('Automação · '+title,rule.message,'MARKETING',link.business_id,Boolean(rule.image));
+    if(!spec||spec.text.includes('{hora}'))continue;
+    const live=!preview&&deliveryEnabled(link);
+    const prefix=(live?'':'simulation:')+targets[0].requestKey.split(':').slice(0,3).join(':')+':';
+    const sent=new Set<string>();
+    for(let start=0;;start+=500){
+      const rows=await db.from('clinic_whatsapp_messages').select('request_key')
+        .eq('business_id',link.business_id).like('request_key',prefix+'%').order('request_key').range(start,start+499);
+      if(rows.error)throw new Error('database');
+      for(const row of rows.data)sent.add(row.request_key);
+      if(rows.data.length<500)break;
+    }
+    const pending=targets.filter(t=>!sent.has((live?'':'simulation:')+t.requestKey)).slice(0,40);
+    if(!pending.length){if(preview)return {count,failed,duplicate:true};continue;}
+    const token=live?await tokenCipher(link.token_encrypted,linkScope(link),true):null;
+    const result=await dispatchModel(db,live?link:{...link,dry_run:true},spec,pending,token,rule.image);
+    count+=result.count;failed+=result.failed;
   }
   return {count,failed};
 }
@@ -101,6 +142,25 @@ Deno.serve(async request=>{
   try {
     const input=await body(request);
     const db=service();
+    if(input.action==='run-seasonal'){
+      const auth=request.headers.get('authorization')??'';
+      if(request.headers.has('origin')||!/^Bearer [a-f0-9]{64}$/.test(auth)||
+        !await rpc(db,'clinic_seasonal_authorized',{credential:auth.slice(7)}))return reply({error:'Acesso negado.'},403);
+      let count=0,failed=0,cursor='';
+      while(true){
+        let query=db.from('clinic_whatsapp_connections').select(columns).order('business_id').limit(25);
+        if(cursor)query=query.gt('business_id',cursor);
+        const {data,error}=await query;
+        if(error)throw new Error('database');
+        if(!data.length)break;
+        for(const link of data as ClinicLink[]){
+          cursor=link.business_id;
+          if(!link.dry_run&&!deliveryEnabled(link))continue;
+          try{const result=await runSeasonal(db,link);count+=result.count;failed+=result.failed;}catch{failed++;}
+        }
+      }
+      return reply({count,failed},failed?503:200);
+    }
     if(input.action==='run-reminders') {
       const configured=env('CLINIC_WHATSAPP_WORKER_SECRET');
       if(request.headers.has('origin')||!configured||!await secretMatches(request.headers.get('authorization')??'','Bearer '+configured))return reply({error:'Acesso negado.'},403);
@@ -182,6 +242,12 @@ Deno.serve(async request=>{
     if(['template','automation-template'].includes(input.action)&&input.simulation!==simulated) {
       return reply({error:'O modo de envio mudou. Reabra o card antes de continuar.'},409);
     }
+    if(input.action==='automation-preview'&&seasonalTitles.has(input.rule)){
+      if(!link.dry_run)return reply({error:'Simulação disponível somente em modo de teste.'},403);
+      const result=await runSeasonal(db,link,input.rule);
+      if(!result.count&&!result.duplicate)return reply({error:'Confira a data e a aprovação simulada do texto salvo.'},409);
+      return reply(result);
+    }
     if(input.action==='automation-preview'){
       const kind=automationKinds.find(rule=>rule===input.rule);
       if(!kind)return reply({error:'Regra inválida.'},400);
@@ -213,6 +279,7 @@ Deno.serve(async request=>{
       const scope={business_id:business,account_id:link.account_id};
       const storage=db.from('clinic_whatsapp_templates');
       const spec=await catalogTemplate(title,input.text,category,business,hasImage);
+      if(seasonal&&!checking&&spec?.text.includes('{hora}'))return reply({error:'Use apenas {nome} e {data} em campanhas.'},400);
       if(checking&&!spec)return reply({connected:true,simulated,status:''});
       if(!spec)return reply({error:'Informe um nome de 3 a 80 caracteres e texto de até 1.024 caracteres. Use apenas {nome}, {data} e {hora} como variáveis e coloque texto antes e depois delas.'},400);
       const name=spec.name;

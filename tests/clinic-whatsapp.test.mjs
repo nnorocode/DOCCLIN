@@ -137,3 +137,25 @@ test('marketing image templates are separate and only read the clinic campaign f
   await assert.rejects(campaignImage(db,'clinic-b',ref),/image/);
   await assert.rejects(campaignImage(db,'clinic-a',ref.replace('support','patients')),/image/);
 });
+
+test('seasonal schedules respect year rollover, movable holidays, local hours and campaign consent',async()=>{
+  const {holiday,seasonalCandidates}=await import('../supabase/functions/clinic-whatsapp/seasonal.ts');
+  assert.equal(holiday('carnival',2027),'2027-02-09');
+  assert.equal(holiday('easter',2027),'2027-03-28');
+  assert.equal(holiday('mothers-day',2027),'2027-05-09');
+  assert.equal(holiday('black-friday',2027),'2027-11-26');
+  const rule={id:'new-year',automaticSend:true,offset:'3 dias antes',audience:'Todos os clientes ativos'};
+  const person={name:'Ana',phone:'(92) 99999-0000',status:'Ativo',birthday:'1999-01-06',whatsappCampaignOptIn:true};
+  const run=(changes={},people=[person],at='2026-12-29T12:00Z')=>seasonalCandidates({...rule,...changes},people,new Date(at),'America/Manaus');
+  assert.equal(run()[0].requestKey,'seasonal:new-year:2027-01-01:5592999990000');
+  assert.deepEqual(run({automaticSend:false}),[]);
+  assert.deepEqual(run({},[person],'2026-12-29T11:59Z'),[]);
+  assert.deepEqual(run({},[person],'2026-12-30T00:00Z'),[]);
+  assert.deepEqual(run({offset:'No dia'}),[]);
+  assert.deepEqual(run({},[{...person,whatsappCampaignOptIn:false},{...person,status:'Inativo'}]),[]);
+  assert.equal(run({},[person,person]).length,1);
+  assert.equal(run({audience:'Clientes com aniversário próximo'}).length,1);
+  assert.equal(run({audience:'Lista personalizada',customAudience:'ANA'}).length,1);
+  assert.deepEqual(run({audience:'Lista personalizada',customAudience:'Ana'},[person,person]),[]);
+  assert.deepEqual(run({audience:'Lista personalizada',customAudience:'Outra'}),[]);
+});
