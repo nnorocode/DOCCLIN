@@ -9,8 +9,8 @@ export default function SettingsPlans({ usage, currentPlan, onCompare }: {
 }) {
   const plans = [
     { name: "Essencial", label: "Opção de entrada", description: "Para começar a organizar uma operação individual.", features: ["Cadastros e rotina de atendimento", "Organização de clientes", "Controle operacional básico"] },
-    { name: "Standard", label: "Opção intermediária", description: "Ideal para empresas em crescimento, com recursos completos para gestão.", features: ["Até 10 usuários", "Até 5.000 clientes", "Até 2.000 produtos ou serviços", "Relatórios avançados", "Suporte por e-mail"] },
-    { name: "Pro", label: "Opção superior", description: "Para ampliar a operação com automações e integrações.", features: ["Equipe e catálogo ampliados", "Automações operacionais", "Integrações externas"] },
+    { name: "Standard", label: "Opção intermediária", description: "Ideal para empresas em crescimento, com recursos completos para gestão.", features: ["Até 2 usuários", "Até 500 clientes", "Até 500 produtos ou serviços", "Relatórios avançados", "Suporte por e-mail"] },
+    { name: "Pro", label: "Opção superior", description: "Para ampliar a operação com automações e integrações.", features: ["Até 10 usuários e 5.000 clientes", "Até 2.000 produtos ou serviços", "5 GB de arquivos", "Automações operacionais", "Integrações externas"] },
   ];
   if ((currentPlan === "Plus" || currentPlan === "Consultoria") && !plans.some(plan => plan.name === currentPlan)) {
     plans.push({ name: currentPlan, label: "", description: "Plano vinculado à sua empresa.", features: [] });

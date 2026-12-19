@@ -12,7 +12,7 @@ type Usage = {
   wa:Balance;
   renew:string;
   dailyReset:string;
-  records:{label:string;used:number;quota:number|null}[];
+  records:{label:string;used:number;quota:number|null;unit?:"bytes"}[];
 };
 function remaining({quota,used,extra}:Balance) {
   if(!quota)return null;
@@ -20,6 +20,14 @@ function remaining({quota,used,extra}:Balance) {
   return available<=0?0:available>=quota?100:Math.max(1,Math.min(99,Math.round(100*available/quota)));
 }
 const dateTime=(date:string)=>new Date(date).toLocaleString("pt-BR",{dateStyle:"short",timeStyle:"short"});
+function recordDetail(row:Usage["records"][number]) {
+  function format(value:number) {
+    if(row.unit!=="bytes")return value.toLocaleString("pt-BR");
+    const [scale,unit]=value>=1e9?[1e9,"GB"] as const:value>=1e6?[1e6,"MB"] as const:value>=1000?[1000,"KB"] as const:[1,"B"] as const;
+    return (value/scale).toLocaleString("pt-BR",{maximumFractionDigits:2})+" "+unit;
+  }
+  return row.label+" · "+format(row.used)+(row.quota?" / "+format(row.quota):"");
+}
 function circles(data:Usage|null,error:boolean){
   const missing=[error?"Não foi possível consultar os limites.":"Consultando limites…"];
   const records=data?.records.flatMap(row=>row.quota?[remaining({...row,extra:0})!]:[])??[];
@@ -32,7 +40,7 @@ function circles(data:Usage|null,error:boolean){
     { name:"WhatsApp", color:"#299884", left:data?remaining(data.wa):null,
       details:data?data.wa.quota?["Renova em "+dateTime(data.renew),info(data.wa)]:["Sem franquia neste plano."]:missing },
     { name:"Banco de dados", color:"#8766ce", left:records.length?Math.min(...records):null,
-      details:data?[...data.records.map(r=>r.label+" · "+r.used.toLocaleString("pt-BR")+(r.quota?" / "+r.quota.toLocaleString("pt-BR"):"")),
+      details:data?[...data.records.map(recordDetail),
         "Sem redefinição periódica"]:missing },
   ];
 }

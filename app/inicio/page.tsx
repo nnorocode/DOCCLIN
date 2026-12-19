@@ -5120,7 +5120,8 @@ function StoreView() {
       description: "Plano para gestão mais robusta, com automações e integrações.",
       features: [
         "Até 10 usuários",
-        "Clientes e catálogo ampliados",
+        "5.000 clientes e 2.000 produtos ou serviços",
+        "5 GB de arquivos",
         "Automações operacionais",
         "Integrações externas",
       ],
