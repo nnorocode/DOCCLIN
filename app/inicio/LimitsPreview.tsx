@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { Gauge, ChevronRight } from "lucide-react";
+import { Gauge, ChevronRight, ChevronDown } from "lucide-react";
 import "./limits-preview.css";
 
 const examples = [
@@ -23,12 +23,12 @@ export default function LimitsPreview({collapsed}:{collapsed:boolean}) {
     function escape(event:KeyboardEvent){
       if(event.key==="Escape"){setOpen(false);trigger.current?.focus();}
     }
-    document.addEventListener("pointerdown",close);
-    document.addEventListener("focusin",close);
+    document.addEventListener("click",close);
+
     document.addEventListener("keydown",escape);
     return ()=>{
-      document.removeEventListener("pointerdown",close);
-      document.removeEventListener("focusin",close);
+      document.removeEventListener("click",close);
+
       document.removeEventListener("keydown",escape);
     };
   },[open]);
@@ -36,17 +36,16 @@ export default function LimitsPreview({collapsed}:{collapsed:boolean}) {
     <button ref={trigger} type="button" className={open?"active":""} aria-expanded={open}
       aria-label="Limites" aria-controls={open?"limits-preview":undefined} title={collapsed?"Limites":undefined}
       onClick={()=>setOpen(!open)}>
-      <Gauge size={19}/><span>Limites</span>{!collapsed&&<ChevronRight size={16}/>}
+      <Gauge size={19}/><span>Limites</span>{!collapsed&&(open?<ChevronDown size={16}/>:<ChevronRight size={16}/>)}
     </button>
-    {open&&<section ref={panel} id="limits-preview" aria-label="Limites do plano">
-      <header><strong>Saldo disponível</strong><small>Prévia</small></header>
+    {open&&<section ref={panel} id="limits-preview" className="gest-group-children" aria-label="Limites do plano · prévia">
       <div className="limits-rings">
         {examples.map(({name,left,color,reset,extra},i)=>
-          <div key={name} className="limits-item" tabIndex={0} aria-describedby={"limit-detail-"+i}>
-            <div className="limits-ring">
+          <div key={name} className="limits-item" role="group" aria-label={name+" · prévia"} aria-describedby={"limit-detail-"+i}>
+            <div className="limits-ring" style={{color}}>
               <svg viewBox="0 0 80 80" aria-hidden="true" fill="none" strokeWidth={6}>
-                <circle cx="40" cy="40" r="35" stroke={color} opacity=".14"/>
-                <circle cx="40" cy="40" r="35" stroke={color} strokeLinecap="round" pathLength="100"
+                <circle cx="40" cy="40" r="35" stroke="currentColor" opacity=".14"/>
+                <circle cx="40" cy="40" r="35" stroke="currentColor" strokeLinecap="round" pathLength="100"
                   strokeDasharray={left+" 100"} transform="rotate(-90 40 40)"/>
               </svg>
               <b>{left}%</b>
