@@ -3,15 +3,66 @@
 import { useEffect, useRef, useState } from "react";
 import { Gauge, ChevronRight, ChevronDown } from "lucide-react";
 import "./limits-preview.css";
+import {getSupabase} from "../../lib/supabase/client";
+import {useAccess} from "./AccessControl";
 
-const examples = [
-  { name: "IA", left: 78, color: "#4788cf", extra: "Não", reset: "01/01/2027 às 00h" },
-  { name: "WhatsApp", left: 52, color: "#299884", extra: "Sim", reset: "01/01/2027 às 00h" },
-  { name: "Banco de dados", left: 91, color: "#8766ce", extra: "Não", reset: "Sem redefinição periódica" },
-];
+type Balance = {used:number;quota:number|null;extra:number};
+type Usage = {
+  ia:Balance & {enabled:boolean;daily:number;dayLimit:number};
+  wa:Balance;
+  renew:string;
+  dailyReset:string;
+  records:{label:string;used:number;quota:number|null}[];
+};
+function remaining({quota,used,extra}:Balance) {
+  if(!quota)return null;
+  const available=quota+extra-used;
+  return available<=0?0:available>=quota?100:Math.max(1,Math.min(99,Math.round(100*available/quota)));
+}
+const dateTime=(date:string)=>new Date(date).toLocaleString("pt-BR",{dateStyle:"short",timeStyle:"short"});
+function circles(data:Usage|null,error:boolean){
+  const missing=[error?"Não foi possível consultar os limites.":"Consultando limites…"];
+  const records=data?.records.flatMap(row=>row.quota?[remaining({...row,extra:0})!]:[])??[];
+  const info=(item:Balance)=>item.extra>Math.max(0,item.used-(item.quota??0))?"Limite extra · Sim":"Limite extra · Não";
+  return [
+    { name:"IA", color:"#4788cf", left:data?.ia.enabled?remaining(data.ia):null,
+      details:data?data.ia.enabled?["Cota mensal de perguntas","Renova em "+dateTime(data.renew),
+        "Hoje · "+remaining({used:data.ia.daily,quota:data.ia.dayLimit,extra:0})+"% disponível",
+        "Limite diário renova em "+dateTime(data.dailyReset),info(data.ia)]:["IA desativada para esta clínica."]:missing },
+    { name:"WhatsApp", color:"#299884", left:data?remaining(data.wa):null,
+      details:data?data.wa.quota?["Renova em "+dateTime(data.renew),info(data.wa)]:["Sem franquia neste plano."]:missing },
+    { name:"Banco de dados", color:"#8766ce", left:records.length?Math.min(...records):null,
+      details:data?[...data.records.map(r=>r.label+" · "+r.used.toLocaleString("pt-BR")+(r.quota?" / "+r.quota.toLocaleString("pt-BR"):"")),
+        "Sem redefinição periódica"]:missing },
+  ];
+}
 
 export default function LimitsPreview({collapsed}:{collapsed:boolean}) {
   const [open,setOpen] = useState(false);
+  const business=useAccess().member?.businessId;
+  const [snapshot,setSnapshot]=useState<{business:string;data:Usage|null}>();
+  useEffect(()=>{
+    if(!open||!business)return;
+    let active=true,loading=false;
+    async function refresh(){
+      if(!business||loading||document.hidden)return;
+      loading=true;
+      try {
+        const db=getSupabase();
+        if(!db)throw new Error();
+        const {data,error}=await db.rpc("clinic_usage",{business});
+        if(error||!Array.isArray(data?.records))throw new Error();
+        if(active)setSnapshot({business,data});
+      }catch{
+        if(active)setSnapshot({business,data:null});
+      }finally{loading=false;}
+    }
+    void refresh();
+    const timer=window.setInterval(refresh,60000);
+    document.addEventListener("visibilitychange",refresh);
+    return ()=>{active=false;window.clearInterval(timer);document.removeEventListener("visibilitychange",refresh);};
+  },[open,business]);
+  const current=snapshot?.business===business?snapshot?.data:undefined;
   const trigger = useRef<HTMLButtonElement>(null);
   const panel = useRef<HTMLElement>(null);
   useEffect(()=>{
@@ -38,23 +89,22 @@ export default function LimitsPreview({collapsed}:{collapsed:boolean}) {
       onClick={()=>setOpen(!open)}>
       <Gauge size={19}/><span>Limites</span>{!collapsed&&(open?<ChevronDown size={16}/>:<ChevronRight size={16}/>)}
     </button>
-    {open&&<section ref={panel} id="limits-preview" className="gest-group-children" aria-label="Limites do plano · prévia">
+    {open&&<section ref={panel} id="limits-preview" className="gest-group-children" aria-label="Limites do plano">
       <div className="limits-rings">
-        {examples.map(({name,left,color,reset,extra},i)=>
-          <div key={name} className="limits-item" role="group" aria-label={name+" · prévia"} aria-describedby={"limit-detail-"+i}>
+        {circles(current??null,current===null).map(({name,left,color,details},i)=>
+          <div key={name} className="limits-item" role="group" aria-label={name+(left===null?"":" · "+left+"% disponível")} aria-describedby={"limit-detail-"+i}>
             <div className="limits-ring" style={{color}}>
               <svg viewBox="0 0 80 80" aria-hidden="true" fill="none" strokeWidth={6}>
                 <circle cx="40" cy="40" r="35" stroke="currentColor" opacity=".14"/>
-                <circle cx="40" cy="40" r="35" stroke="currentColor" strokeLinecap="round" pathLength="100"
-                  strokeDasharray={left+" 100"} transform="rotate(-90 40 40)"/>
+                <circle cx="40" cy="40" r="35" stroke="currentColor" strokeLinecap={left?"round":"butt"} pathLength="100"
+                  strokeDasharray={(left??0)+" 100"} transform="rotate(-90 40 40)"/>
               </svg>
-              <b>{left}%</b>
+              <b>{left===null?"—":left+"%"}</b>
             </div>
             <span>{name}</span>
             <div role="tooltip" id={"limit-detail-"+i}>
-              <strong>{name} · {left}% disponível</strong>
-              <span>{i===2?reset:"Renova em "+reset}</span>
-              <span>Limite extra · {extra}</span>
+              <strong>{name}{left!==null?" · "+left+"% disponível":""}</strong>
+              {details.map(line=><span key={line}>{line}</span>)}
             </div>
           </div>)}
       </div>
