@@ -200,7 +200,7 @@ function LabNotification({
   );
 }
 
-export function NotificationCenterPreview({ onUnreadCountChange, items }: { items?: CenterItem[]; onUnreadCountChange?: (count: number) => void } = {}) {
+export function NotificationCenterPreview({ onUnreadCountChange, items, onRead }: { onRead?: (ids:string[])=>void; items?: CenterItem[]; onUnreadCountChange?: (count: number) => void } = {}) {
   const metrics=useBusinessMetrics();
   const liveItems:CenterItem[]=metrics.transactions.flatMap(transaction=>transaction.installments.filter(part=>statusOf(part)==="overdue").map(part=>({id:part.id,category:"system" as const,title:`Parcela vencida · ${transaction.description}`,description:`${brl(part.amountCents)} · vencimento ${part.dueDate}`,timestamp:part.dueDate,unread:true,status:"information" as const})));
   const centerItems=items ?? (isRemoteStorage()?liveItems:demoCenterItems);
@@ -221,6 +221,7 @@ export function NotificationCenterPreview({ onUnreadCountChange, items }: { item
   }, [onUnreadCountChange, unreadCount]);
 
   const markRead = (id: string) => {
+    if(onRead){ onRead([id]); return; }
     setReadIds((current) => new Set(current).add(id));
   };
 
@@ -231,7 +232,7 @@ export function NotificationCenterPreview({ onUnreadCountChange, items }: { item
           <h2>Notificações</h2>
           <p>{unreadCount} não lidas</p>
         </div>
-        <button type="button" onClick={() => setReadIds(new Set(centerItems.map((item) => item.id)))} disabled={unreadCount === 0}>
+        <button type="button" onClick={() => onRead ? onRead(centerItems.filter(item=>item.unread).map(item=>item.id)) : setReadIds(new Set(centerItems.map((item) => item.id)))} disabled={unreadCount === 0}>
           Marcar tudo como lido
         </button>
       </header>

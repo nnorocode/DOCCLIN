@@ -7,10 +7,11 @@ Deno.serve(async request=>{
      {auth:{persistSession:false,autoRefreshToken:false}});
   const authorized=await db.rpc("limit_worker_authorized",{credential});
   if(authorized.data!==true)return new Response(null,{status:403});
-  const phone=Deno.env.get("DOCCLIN_PLATFORM_PHONE_ID");
+  // Noro Code, WhatsApp Business account 28902785689378779. Never use a tenant phone.
+  const phone="1406047389260957";
   const token=Deno.env.get("DOCCLIN_PLATFORM_TOKEN");
-  const template=Deno.env.get("DOCCLIN_LIMIT_TEMPLATE");
-  if(Deno.env.get("DOCCLIN_LIMIT_SEND")!=="enabled"||!phone?.match(/^\d+$/)||!token||!template)
+  const template="docclin_aviso_limite_plano";
+  if(Deno.env.get("DOCCLIN_LIMIT_SEND")!=="enabled"||!token)
     return Response.json({enabled:false});
   const {data,error}=await db.rpc("claim_limit_alerts");
   if(error)return new Response(null,{status:503});
@@ -22,7 +23,7 @@ Deno.serve(async request=>{
         signal:AbortSignal.timeout(8000),
         body:JSON.stringify({messaging_product:"whatsapp",to:row.recipient,type:"template",
           template:{name:template,language:{code:"pt_BR"},components:[{type:"body",parameters:[
-            {type:"text",text:row.resource_name},{type:"text",text:String(row.level_value)+"%"}
+            {type:"text",text:({"Clientes":"pacientes","Arquivos":"armazenamento de arquivos","Usuários":"vagas de usuários","Catálogo":"itens do catálogo"} as Record<string,string>)[row.resource_name] ?? row.resource_name},{type:"text",text:String(row.level_value)+"%"}
           ]}]}})
       });
       accepted=response.ok && !!(await response.json()).messages?.[0]?.id;

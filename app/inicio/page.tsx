@@ -377,6 +377,36 @@ function Sidebar({
   );
 }
 
+type PlanAlert = {id:string;resource:string;threshold:number;created_at:string;unread:boolean;simulated:boolean};
+function PlanBell({business,open,onCount}:{business:string;open:boolean;onCount:(n:number)=>void}){
+  const [alerts,setAlerts]=useState<PlanAlert[]>([]);
+  const version=useRef(0);
+  const fetchAlerts=useCallback(async(seen:string[]=[])=>{
+    const db=getSupabase();
+    if(!db)return;
+    const request=++version.current;
+    const {data,error}=await db.rpc("plan_notifications",{business,seen});
+    if(request!==version.current)return;
+    if(!error && Array.isArray(data))setAlerts(data);
+    else if(seen.length)showAppToast("Não foi possível marcar a notificação como lida.");
+  },[business]);
+  useEffect(()=>{
+    const reload=()=>{if(!document.hidden)void fetchAlerts();};
+    reload();
+    const timer=window.setInterval(reload,60000);
+    document.addEventListener("visibilitychange",reload);
+    return ()=>{version.current++;window.clearInterval(timer);document.removeEventListener("visibilitychange",reload);};
+  },[fetchAlerts,open]);
+  return <NotificationCenterPreview onUnreadCountChange={onCount}
+    onRead={ids=>{const unseen=ids.filter(id=>alerts.some(a=>a.id===id&&a.unread));if(unseen.length)void fetchAlerts(unseen);}}
+    items={alerts.map(a=>({
+      id:a.id,category:"system",title:a.resource+" · "+a.threshold+"% do limite",
+      description:(a.simulated?"Simulação · ":"")+"Consulte o saldo atual em Limites no menu lateral.",
+      timestamp:new Date(a.created_at).toLocaleDateString("pt-BR",{day:"2-digit",month:"2-digit"}),
+      unread:a.unread,status:a.threshold===100?"error":"information"
+    }))}/>;
+}
+
 function Topbar({
   active,
   notificationOpen,
@@ -461,7 +491,7 @@ function Topbar({
         )}
       </div>
       <div className={notificationOpen ? "gest-notification-popover is-open" : "gest-notification-popover"} aria-hidden={!notificationOpen}>
-        {access.manage ? <NotificationCenterPreview items={[]} onUnreadCountChange={handleUnreadCount} /> : <p>Nenhuma notificação disponível para este perfil.</p>}
+        {access.manage && access.member && access.mode==="supabase" ? <PlanBell key={access.member.businessId+access.member.id} business={access.member.businessId} open={notificationOpen} onCount={handleUnreadCount}/> : access.manage ? <NotificationCenterPreview items={[]} onUnreadCountChange={handleUnreadCount} /> : <p>Nenhuma notificação disponível para este perfil.</p>}
       </div>
     </header>
   );
