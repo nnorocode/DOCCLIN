@@ -339,7 +339,6 @@ function Sidebar({
                     >
                       <Icon size={17} />
                       <span>{label === "Prontuário" ? "Consultas" : label === "Clientes" ? "Pacientes" : label === "Atendimento" ? "Mensagens" : label === "Equipe" ? "Colaboradores" : label}</span>
-                      {(label === "Ponto" || label === "Compras") && <em className="gest-nav-new">New</em>}
                     </button>
                   ))}
                 </div>
