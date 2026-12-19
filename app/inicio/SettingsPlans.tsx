@@ -1,10 +1,10 @@
 "use client";
+import {LimitRings} from "./LimitsPreview";
 import LimitAlerts from "./LimitAlerts";
 import { CheckCircle2, Crown, Settings } from "lucide-react";
 
 /** Comparison preview only: choosing a card never changes billing or the subscription. */
-export default function SettingsPlans({ usage, currentPlan, onCompare }: {
-  usage: { users: number; clients: number; catalog: number };
+export default function SettingsPlans({ currentPlan, onCompare }: {
   currentPlan: string | null;
   onCompare?: () => void;
 }) {
@@ -30,13 +30,9 @@ export default function SettingsPlans({ usage, currentPlan, onCompare }: {
     </div>
     <article className="v2-card settings-section-card settings-plan-usage">
       <header className="settings-section-head">
-        <div><small>USO DO PLANO</small><h2><Settings size={18} />Capacidade atual</h2></div>
+        <div><small>USO DO PLANO</small><h2><Settings size={18} />Saldo disponível</h2></div>
       </header>
-      <div className="settings-usage">
-        <span>Usuários <b>{usage.users.toLocaleString("pt-BR")}</b></span>
-        <span>Clientes <b>{usage.clients.toLocaleString("pt-BR")}</b></span>
-        <span>Catálogo <b>{usage.catalog.toLocaleString("pt-BR")}</b></span>
-      </div>
+      <div id="plan-limits"><LimitRings prefix="plan"/></div>
     </article>
     {currentPlan==="Pro"&&<LimitAlerts/>}
   </section>;

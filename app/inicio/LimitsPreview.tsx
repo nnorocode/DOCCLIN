@@ -47,30 +47,6 @@ function circles(data:Usage|null,error:boolean){
 
 export default function LimitsPreview({collapsed}:{collapsed:boolean}) {
   const [open,setOpen] = useState(false);
-  const business=useAccess().member?.businessId;
-  const [snapshot,setSnapshot]=useState<{business:string;data:Usage|null}>();
-  useEffect(()=>{
-    if(!open||!business)return;
-    let active=true,loading=false;
-    async function refresh(){
-      if(!business||loading||document.hidden)return;
-      loading=true;
-      try {
-        const db=getSupabase();
-        if(!db)throw new Error();
-        const {data,error}=await db.rpc("clinic_usage",{business});
-        if(error||!Array.isArray(data?.records))throw new Error();
-        if(active)setSnapshot({business,data});
-      }catch{
-        if(active)setSnapshot({business,data:null});
-      }finally{loading=false;}
-    }
-    void refresh();
-    const timer=window.setInterval(refresh,60000);
-    document.addEventListener("visibilitychange",refresh);
-    return ()=>{active=false;window.clearInterval(timer);document.removeEventListener("visibilitychange",refresh);};
-  },[open,business]);
-  const current=snapshot?.business===business?snapshot?.data:undefined;
   const trigger = useRef<HTMLButtonElement>(null);
   const panel = useRef<HTMLElement>(null);
   useEffect(()=>{
@@ -98,10 +74,40 @@ export default function LimitsPreview({collapsed}:{collapsed:boolean}) {
       <Gauge size={19}/><span>Limites</span>{!collapsed&&(open?<ChevronDown size={16}/>:<ChevronRight size={16}/>)}
     </button>
     {open&&<section ref={panel} id="limits-preview" className="gest-group-children" aria-label="Limites do plano">
-      <div className="limits-rings">
+      <LimitRings prefix="sidebar"/>
+    </section>}
+  </>;
+}
+
+export function LimitRings({prefix}:{prefix:"sidebar"|"plan"}) {
+  const business=useAccess().member?.businessId;
+  const [snapshot,setSnapshot]=useState<{business:string;data:Usage|null}>();
+  useEffect(()=>{
+    if(!business)return;
+    let active=true,loading=false;
+    async function refresh(){
+      if(!business||loading||document.hidden)return;
+      loading=true;
+      try {
+        const db=getSupabase();
+        if(!db)throw new Error();
+        const {data,error}=await db.rpc("clinic_usage",{business});
+        if(error||!Array.isArray(data?.records))throw new Error();
+        if(active)setSnapshot({business,data});
+      }catch{
+        if(active)setSnapshot({business,data:null});
+      }finally{loading=false;}
+    }
+    void refresh();
+    const timer=window.setInterval(refresh,60000);
+    document.addEventListener("visibilitychange",refresh);
+    return ()=>{active=false;window.clearInterval(timer);document.removeEventListener("visibilitychange",refresh);};
+  },[business]);
+  const current=snapshot?.business===business?snapshot?.data:undefined;
+  return <div className="limits-rings">
         {circles(current??null,current===null).map(({name,left,color,details},i)=>
-          <div key={name} className="limits-item" role="group" aria-label={name+(left===null?"":" · "+left+"% disponível")} aria-describedby={"limit-detail-"+i}>
-            <div className="limits-ring" style={{color}}>
+          <div key={name} className="limits-item" role="group" aria-label={name+(left===null?"":" · "+left+"% disponível")} aria-describedby={prefix+"-limit-detail-"+i}>
+            <div className="limits-ring" tabIndex={0} style={{color}}>
               <svg viewBox="0 0 80 80" aria-hidden="true" fill="none" strokeWidth={6}>
                 <circle cx="40" cy="40" r="35" stroke="currentColor" opacity=".14"/>
                 <circle cx="40" cy="40" r="35" stroke="currentColor" strokeLinecap={left?"round":"butt"} pathLength="100"
@@ -110,12 +116,10 @@ export default function LimitsPreview({collapsed}:{collapsed:boolean}) {
               <b>{left===null?"—":left+"%"}</b>
             </div>
             <span>{name}</span>
-            <div role="tooltip" id={"limit-detail-"+i}>
+            <div role="tooltip" id={prefix+"-limit-detail-"+i}>
               <strong>{name}{left!==null?" · "+left+"% disponível":""}</strong>
               {details.map(line=><span key={line}>{line}</span>)}
             </div>
           </div>)}
-      </div>
-    </section>}
-  </>;
+      </div>;
 }

@@ -119,3 +119,13 @@
 .dark .clinical-images-empty { border-color:#344255; }
 @media(max-width:850px) { .gest-redesign .clinical-image-grid { grid-template-columns:repeat(2,minmax(0,1fr)); } }
 @media(max-width:550px) { .gest-redesign .clinical-image-grid { grid-template-columns:1fr; }.gest-redesign .clinical-header-actions { flex-wrap:wrap; }.gest-redesign .clinical-image-toolbar > .client-select { flex:1 1 100%; } }
+
+.gest-redesign .settings-modern .settings-whatsapp-connection > .clinic-template-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-start;
+  gap: 10px;
+}
+.gest-redesign .settings-modern .settings-whatsapp-connection > .clinic-template-actions > button { margin: 0; }
+.gest-redesign .settings-plan-usage .settings-section-head button.switch { flex: none; background: #c7d3e2; }
+.gest-redesign .settings-plan-usage .settings-section-head button.switch.on { background: #7ba5ce; }
