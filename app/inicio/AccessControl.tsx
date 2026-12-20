@@ -116,11 +116,25 @@ export function AccessProvider({ children }: { children: ReactNode }) {
   const invite = async (name: string, email: string, role: AccessRole) => {
     if (!canManageAccess(member) || role === "owner") throw new Error("Sem permissão para cadastrar este perfil.");
     if (!name.trim() || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new Error("Preencha nome e e-mail válido.");
-    if (members.some((row) => row.email.toLowerCase() === email.trim().toLowerCase())) throw new Error("Este e-mail já está vinculado ao empreendimento.");
+    const previous = members.find(row => row.email.toLowerCase() === email.trim().toLowerCase());
+    if (previous) throw new Error(previous.active ? "Este e-mail já tem acesso à clínica." : "Este e-mail pertence a uma conta com acesso removido. Um novo convite não reativa a conta.");
     if (mode === "supabase") {
       await checkCapacity(member!.businessId,"Usuários");
       const { data, error: inviteError } = await getSupabase()!.functions.invoke("invite-member", { body: { business_id: member!.businessId, name: name.trim(), email: email.trim().toLowerCase(), role } });
-      if (inviteError || data?.error) throw new Error(data?.error ?? "Não foi possível enviar o convite.");
+      if (inviteError || data?.error) {
+        const response = inviteError?.context;
+        const result = response instanceof Response ? await response.json().catch(() => null) : data;
+        const messages:Record<string,string> = {
+          email_limit: "O limite temporário de e-mails foi atingido. Aguarde antes de tentar novamente. O convite não foi enviado.",
+          email_restricted: "O serviço de e-mail ainda não permite enviar convites a este endereço. Contate o suporte do DOCCLIN.",
+          existing_account: "Já existe uma conta com este e-mail. Não foi enviado outro convite.",
+          "Too many invitations. Try later.": "Muitas tentativas de convite. Aguarde 10 minutos e tente novamente.",
+          "Permission denied": "Você não tem permissão para convidar usuários.",
+          "Invalid invitation": "Confira o nome, o e-mail e o perfil do convite.",
+          "Invitation sent but membership could not be created. Contact the administrator.": "O e-mail foi enviado, mas o convite não foi registrado. Contate o suporte do DOCCLIN."
+        };
+        throw new Error(messages[result?.error] ?? "Não foi possível enviar o convite. Confira os dados e tente novamente mais tarde.");
+      }
       await load(member!.businessId, false);
     } else {
       const updated = [...members, { id: crypto.randomUUID(), businessId: "demo", name: name.trim(), email: email.trim().toLowerCase(), role, active: true, permissions: defaultPermissions(role) }];
@@ -137,23 +151,41 @@ export function AccessProvider({ children }: { children: ReactNode }) {
 export function AccessSettings() {
   const access = useAccess();
   const [selected, setSelected] = useState("");
-  const person = access.members.find((row) => row.id === selected) ?? access.members.find((row) => row.role === "reception") ?? access.members[0];
+  const activeMembers = access.members.filter(row => row.active);
+  const person = activeMembers.find(row => row.id === selected) ?? activeMembers.find(row => row.id === access.member?.id) ?? activeMembers[0];
+  const dialog = useRef<HTMLDialogElement>(null);
+  const [removing, setRemoving] = useState<string>();
+  useEffect(() => {
+    if (removing && removing === person?.id) dialog.current?.showModal();
+    else dialog.current?.close();
+  }, [removing,person?.id]);
   const [draft, setDraft] = useState<BusinessMember | null>(null);
   const [notice, setNotice] = useState(""); const [busy, setBusy] = useState(false);
   const [name, setName] = useState(""); const [email, setEmail] = useState(""); const [role, setRole] = useState<AccessRole>("reception");
   useEffect(() => { setDraft(person ? { ...person, permissions: { ...person.permissions } } : null); }, [person]);
   const act = async (action: () => Promise<void>, message: string) => { setBusy(true); setNotice(""); try { await action(); setNotice(message); } catch (cause) { setNotice(cause instanceof Error ? cause.message : "Não foi possível salvar."); } finally { setBusy(false); } };
-  if (!access.manage || !draft) return <section className="client-record-panel"><header><h2>Meu acesso</h2></header><p>Seu administrador define quais áreas você pode utilizar.</p></section>;
+  if (!access.manage || !person || !draft) return <section className="client-record-panel"><header><h2>Meu acesso</h2></header><p>Seu administrador define quais áreas você pode utilizar.</p></section>;
   return <section className="access-settings client-record-panel">
     <header><h2><ShieldCheck size={18} />Usuários e acessos</h2></header>
     <p>Selecione uma pessoa cadastrada, marque ou desmarque as abas e salve para atualizar o acesso. O diretor mantém acesso completo.</p>
     <div className="access-settings-controls">
-      <div className="access-control-select"><ClientSelect label="Usuário" value={`${person.name} · ${person.email}`} onChange={(value) => setSelected(access.members.find((row) => `${row.name} · ${row.email}` === value)?.id ?? person.id)} options={access.members.map((row) => `${row.name} · ${row.email}`)} /></div>
+      <div className="access-control-select"><ClientSelect label="Usuário" value={`${person.name} · ${person.email}`} onChange={(value) => setSelected(activeMembers.find((row) => `${row.name} · ${row.email}` === value)?.id ?? person.id)} options={activeMembers.map((row) => `${row.name} · ${row.email}`)} /></div>
       <div className="access-control-select">{draft.role === "owner" ? <label>Perfil<strong>{roleLabels.owner}</strong></label> : <ClientSelect label="Perfil" value={roleLabels[draft.role]} onChange={(value) => { const nextRole = (Object.entries(roleLabels).find(([, label]) => label === value)?.[0] ?? draft.role) as AccessRole; setDraft({ ...draft, role: nextRole, permissions: defaultPermissions(nextRole) }); }} options={Object.entries(roleLabels).filter(([id]) => id !== "owner").map(([, label]) => label)} />}</div>
-      <label className="access-check"><input type="checkbox" checked={draft.active} disabled={draft.role === "owner"} onChange={(event) => setDraft({ ...draft, active: event.target.checked })} />Acesso ativo</label>
+      <label className="access-check"><input type="checkbox" checked={draft.active} disabled={busy || person.role === "owner" || person.id === access.member?.id} onChange={() => setRemoving(person.id)} />Acesso ativo</label>
     </div>
     <div className="access-module-grid">{appModules.map(([id, label, group]) => <label key={id}><input type="checkbox" checked={draft.role === "owner" || draft.role === "admin" || draft.permissions[id] === true} disabled={draft.role === "owner" || draft.role === "admin"} onChange={(event) => setDraft({ ...draft, permissions: { ...draft.permissions, [id]: event.target.checked } })} /><span>{label}<small>{group}</small></span></label>)}</div>
-    <footer className="client-record-footer access-settings-actions"><button className="lab-create-activity" disabled={busy || person.role === "owner" || person.id === access.member?.id} onClick={() => void act(() => access.saveMember(draft), "Permissões salvas.")}>Salvar acessos</button>{person.active && person.role !== "owner" && person.id !== access.member?.id ? <button type="button" className="lab-create-activity" disabled={busy} onClick={() => { if (window.confirm(`Remover o acesso de ${person.name} a esta empresa?`)) void act(() => access.saveMember({ ...person, active: false }), "Acesso removido."); }}>Remover acesso</button> : null}{access.mode === "demo" && person.active ? <button className="lab-create-activity is-secondary" onClick={() => access.preview(person.id)}>Visualizar como {person.name}</button> : null}</footer>
+    <footer className="client-record-footer access-settings-actions"><button className="lab-create-activity" disabled={busy || person.role === "owner" || person.id === access.member?.id} onClick={() => void act(() => access.saveMember(draft), "Permissões salvas.")}>Salvar acessos</button>{person.active && person.role !== "owner" && person.id !== access.member?.id ? <button type="button" className="lab-create-activity" disabled={busy} onClick={() => setRemoving(person.id)}>Remover acesso</button> : null}{access.mode === "demo" && person.active ? <button className="lab-create-activity is-secondary" onClick={() => access.preview(person.id)}>Visualizar como {person.name}</button> : null}</footer>
+    <dialog ref={dialog} className="client-documents-dialog" aria-labelledby="remove-access-title" aria-describedby="remove-access-text" onClose={() => setRemoving(undefined)}>
+      <header><h2 id="remove-access-title"><ShieldCheck size={18}/>Remover acesso?</h2></header>
+      <p id="remove-access-text"><strong>{person.name}</strong> ({person.email}) perderá o acesso a esta clínica. O histórico será preservado.</p>
+      <footer className="client-record-footer access-settings-actions">
+        <button type="button" className="lab-create-activity is-secondary" onClick={()=>dialog.current?.close()}>Cancelar</button>
+        <button type="button" className="lab-create-activity" disabled={busy || removing!==person.id} onClick={()=>{
+          dialog.current?.close();
+          void act(async()=>{await access.saveMember({...person,active:false});setSelected("");}, "Acesso removido.");
+        }}>Remover acesso</button>
+      </footer>
+    </dialog>
     {notice ? <p role="status">{notice}</p> : null}
     <section className="access-invite"><h3><Users size={18} />Adicionar usuário</h3><form onSubmit={(event) => { event.preventDefault(); void act(() => access.invite(name, email, role), access.mode === "demo" ? "Usuário cadastrado na demonstração." : "Convite enviado. O acesso só será ativado quando a pessoa aceitar e criar a senha."); }}><label>Nome<input required value={name} onChange={(event) => setName(event.target.value)} /></label><label>E-mail<input required type="email" value={email} onChange={(event) => setEmail(event.target.value)} /></label><div className="access-control-select"><ClientSelect label="Perfil" value={roleLabels[role]} onChange={(value) => setRole((Object.entries(roleLabels).find(([, label]) => label === value)?.[0] ?? role) as AccessRole)} options={["admin", "reception", "employee"].map((id) => roleLabels[id as AccessRole])} /></div><button disabled={busy} className="lab-create-activity"><Plus size={15} />{access.mode === "demo" ? "Cadastrar usuário" : "Enviar convite"}</button></form></section>
     {access.businesses.length > 1 ? <label>Empreendimento<select value={access.member?.businessId} onChange={(event) => void access.switchBusiness(event.target.value)}>{access.businesses.map((business) => <option key={business.id} value={business.id}>{business.name}</option>)}</select></label> : null}

@@ -42,7 +42,7 @@ function fixture(options = {}) {
       assert.equal(email, draft.email);
       assert.equal(config.redirectTo, `${origin}/entrar`);
       if (options.throwInvite) throw new Error('PRIVATE PROVIDER DETAIL');
-      return { data: { user: options.inviteError ? null : { id: 'fictitious-invited' } }, error: options.inviteError ? { message: 'PRIVATE INVITE DETAIL' } : null };
+      return { data: { user: options.inviteError ? null : { id: 'fictitious-invited' } }, error: options.inviteError ? { message: 'PRIVATE INVITE DETAIL', code: options.inviteCode } : null };
     } } },
     async rpc(name, args) {
       assert.equal(name, 'register_invited_member'); calls.push('register');
@@ -145,4 +145,16 @@ test('invite accepts configured secondary origin only by exact match', async () 
     assert.equal(response.status, site.endsWith('.extra') ? 403 : 401);
     assert.equal(response.headers.get('access-control-allow-origin'), site.endsWith('.extra') ? null : site);
   }
+});
+
+for (const [inviteCode,status,reason] of [
+  ['over_email_send_rate_limit',429,'email_limit'],
+  ['email_address_not_authorized',403,'email_restricted'],
+  ['email_exists',409,'existing_account'],
+]) test('convite sem vínculo quando o serviço retorna '+inviteCode,async()=>{
+  const f=fixture({inviteError:true,inviteCode});
+  const {response,result}=await f.run();
+  assert.equal(response.status,status);
+  assert.equal(result.error,reason);
+  assert.ok(!f.calls.includes('register'));
 });

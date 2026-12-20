@@ -36,6 +36,9 @@ Deno.serve(async (request: Request) => {
     if(quota!==true) return new Response(JSON.stringify({error:"Too many invitations. Try later."}),{status:429,headers:{...headers,"Retry-After":"600"}});
     const service = createClient(url, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, { auth: { persistSession: false } });
     const { data, error } = await service.auth.admin.inviteUserByEmail(body.email.trim().toLowerCase(), { redirectTo: `${appOrigin}/entrar`, data: { full_name: body.name.trim() } });
+    if (error?.code === "over_email_send_rate_limit" || error?.status === 429) return reply({error:"email_limit"},429);
+    if (error?.code === "email_address_not_authorized") return reply({error:"email_restricted"},403);
+    if (error?.code === "email_exists" || error?.code === "user_already_exists") return reply({error:"existing_account"},409);
     if (error || !data.user) return reply({ error: "Invitation could not be sent" }, 400);
     const { error: saveError } = await service.rpc("register_invited_member", { business: body.business_id, invited_user: data.user.id, invited_name: body.name.trim(), invited_email: body.email.trim().toLowerCase(), invited_role: body.role, inviting_user: user.id });
     if (saveError) return reply({ error: "Invitation sent but membership could not be created. Contact the administrator." }, 500);
