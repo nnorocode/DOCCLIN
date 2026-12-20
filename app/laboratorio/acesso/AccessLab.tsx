@@ -1,6 +1,7 @@
 "use client";
 
 import { ArrowLeft, ArrowRight, CalendarClock, Check, ChevronDown, ClipboardList, Eye, EyeOff, Mail, RotateCcw, UserPlus, Users, Wallet } from "lucide-react";
+import {roleLabels, type AccessRole} from "../../../lib/access-control";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ClientSelect } from "../../inicio/ClientSelect";
@@ -484,7 +485,8 @@ function SignupSchedule({ onBack, onSave, busy }: { onBack: () => void; onSave: 
 
 const profileLabels = ["Tempo de clínica", "Tamanho da equipe", "Já usa um sistema de gestão?", "Faturamento mensal aproximado", "Atendimento mais frequente", "Pacientes por semana"];
 
-function Recovery({ reset }: { reset: boolean }) {
+type Invitation = {id:string;clinic:string;role:AccessRole;user:string};
+function Recovery({ reset, invite }: { reset: boolean; invite?:Invitation }) {
   const [step, setStep] = useState<"request" | "mail" | "complete">("request");
   const [error, setError] = useState(false);
   const resetHeading = useRef<HTMLHeadingElement>(null);
@@ -509,12 +511,25 @@ function Recovery({ reset }: { reset: boolean }) {
     const password = String(valuesOf(event.currentTarget).get("access-lab-new-password") ?? "");
     await run(async () => {
       const auth = getSupabase()!.auth;
+      if (invite) {
+        const {data} = await auth.getUser();
+        if (data.user?.id !== invite.user) throw new Error("Sessão inválida");
+      }
       const { error } = await auth.updateUser({ password });
-      if (error) throw error;
+      if (error && !(invite && error.code==="same_password")) throw error;
+      if (invite) {
+        const {data,error:acceptError}=await getSupabase()!.rpc("clinic_invitation",{accept_id:invite.id});
+        if(acceptError || !data?.accepted) {
+          setMessage("A senha foi salva, mas o convite não pôde ser aceito. Peça à clínica para conferir o prazo e o limite de usuários.");
+          return;
+        }
+        window.location.replace("/inicio");
+        return;
+      }
       const { error: signOutError } = await auth.signOut();
       if (signOutError) clearLocalAuthSession();
       setStep("complete");
-    }, "Não foi possível redefinir a senha. Verifique o link ou solicite outro.");
+    }, invite ? "Não foi possível aceitar o convite. Confira a senha e o link recebido." : "Não foi possível redefinir a senha. Verifique o link ou solicite outro.");
   }
 
   const backToLogin = (
@@ -545,8 +560,8 @@ function Recovery({ reset }: { reset: boolean }) {
   return (
     <>
       <header className="access-lab-heading">
-        <h1 ref={resetHeading} tabIndex={-1}>{!reset ? "Recupere sua senha" : "Crie uma nova senha"}</h1>
-        <p>{!reset ? "Informe o e-mail usado no cadastro para receber o link de redefinição." : "Use pelo menos 8 caracteres e confirme a nova senha."}</p>
+        <h1 ref={resetHeading} tabIndex={-1}>{invite ? "Crie sua senha" : !reset ? "Recupere sua senha" : "Crie uma nova senha"}</h1>
+        <p>{invite ? `Você recebeu um convite para fazer parte da equipe de ${invite.clinic} como ${roleLabels[invite.role]}. Crie sua senha para aceitar e entrar.` : !reset ? "Informe o e-mail usado no cadastro para receber o link de redefinição." : "Use pelo menos 8 caracteres e confirme a nova senha."}</p>
       </header>
       {!reset ? (
         <form key="request" className="access-lab-form" onSubmit={requestLink}>
@@ -557,7 +572,7 @@ function Recovery({ reset }: { reset: boolean }) {
         <form key="password" className="access-lab-form" onSubmit={resetPassword} onChange={() => setError(false)}>
           <PasswordField id="access-lab-new-password" label="Nova senha" isNew />
           <PasswordConfirmation id="access-lab-confirm" error={error} />
-          <button className="access-lab-primary" type="submit" disabled={busy}>Redefinir senha</button>
+          <button className="access-lab-primary" type="submit" disabled={busy}>{invite ? "Aceitar convite e entrar" : "Redefinir senha"}</button>
         </form>
       )}
       <FieldMessage message={message} />
@@ -574,18 +589,42 @@ function Recovery({ reset }: { reset: boolean }) {
 
 export default function AccessLab({ screen }: { screen: Screen }) {
   const [isClinic, setClinic] = useState(false);
+  const [invite,setInvite]=useState<Invitation>();
+  const [checking,setChecking]=useState(screen==="entrar" && supabaseConfigured);
+  const [invalid,setInvalid]=useState(false);
   const [reset, setReset] = useState(false);
   const isSignup = screen === "cadastro";
-  const isRecovery = screen === "recuperar-senha" || reset;
+  const isRecovery = screen === "recuperar-senha" || reset || !!invite;
 
   useEffect(() => {
     if (isSignup || !supabaseConfigured) return;
-    try {
-      const { data } = getSupabase()!.auth.onAuthStateChange(event => {
-        if (event === "PASSWORD_RECOVERY") setReset(true);
-      });
-      return () => data.subscription.unsubscribe();
-    } catch { return; }
+    const params = new URLSearchParams(window.location.hash.slice(1));
+    const fromInvite = params.get("type")==="invite";
+    const fromRecovery = params.get("type")==="recovery";
+    const expired = params.has("error") || new URLSearchParams(window.location.search).has("error");
+    let active=true;
+    const db=getSupabase()!;
+    const {data}=db.auth.onAuthStateChange(event=>{
+      if(event==="PASSWORD_RECOVERY") setReset(true);
+      if(event==="SIGNED_OUT") {setInvite(undefined);setReset(false);}
+    });
+    async function inspect(){
+      try {
+        const {data:{session},error}=await db.auth.getSession();
+        if(!active) return;
+        if(expired || error || ((fromInvite||fromRecovery) && (!session || session.access_token!==params.get("access_token")))){
+          setInvalid(true);return;
+        }
+        if(!session) return;
+        const {data:pending,error:failed}=await db.rpc("clinic_invitation",{accept_id:null});
+        if(!active) return;
+        if(pending) setInvite({...pending,user:session.user.id});
+        else if(fromInvite || failed && fromRecovery) setInvalid(true);
+        else if(fromRecovery) setReset(true);
+      } finally { if(active) setChecking(false); }
+    }
+    void inspect().catch(()=>{if(active)setInvalid(true);});
+    return ()=>{active=false;data.subscription.unsubscribe();};
   }, [isSignup]);
 
   return (
@@ -615,7 +654,7 @@ export default function AccessLab({ screen }: { screen: Screen }) {
           <div className="access-lab-card">
             <aside className="access-lab-visual" aria-label={isRecovery ? "Recuperação de acesso" : "Gestão odontológica"}>
               <div className="access-lab-visual-copy">
-                {isRecovery ? (
+                {invite ? <><h2>Boas-vindas ao DOCCLIN</h2><p>Seu acesso à equipe começa aqui.</p></> : isRecovery ? (
                   <>
                     <h2>Volte a acessar<br /> sua clínica.</h2>
                     <p>Redefina sua senha pelo e-mail cadastrado.</p>
@@ -632,7 +671,9 @@ export default function AccessLab({ screen }: { screen: Screen }) {
             <section className="access-lab-panel" aria-label="Acesso ao DOCCLIN">
               <div className="access-lab-panel-inner">
                 <img className="access-lab-logo" src="/brand/doclin-transparent.png" width="2170" height="725" alt="DOCCLIN" />
-                {isRecovery ? <Recovery reset={reset} /> : <Login />}
+                {checking ? <p role="status">Verificando seu acesso…</p> : invalid ? (
+                  <Result title="Link indisponível"><p>O link expirou ou já foi usado. Solicite um novo link para definir sua senha.</p><Link href={recoveryPath} className="access-lab-text-button">Solicitar novo link</Link></Result>
+                ) : isRecovery ? <Recovery reset={reset || !!invite} invite={invite}/> : <Login />}
               </div>
             </section>
           </div>
