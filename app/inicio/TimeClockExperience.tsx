@@ -1,4 +1,5 @@
 "use client";
+import {clockPosition} from "../../lib/clock-position";
 import { appStorage, isRemoteStorage, flushStorage } from "../../lib/local-store";
 import { usePersistentState } from '../../lib/use-persistent-state';
 
@@ -131,13 +132,19 @@ export default function TimeClockExperience() {
     if (isRemoteStorage()) { if (selected.id !== access.member?.id) { setFeedback("Cada pessoa deve vincular o navegador usando a própria conta."); return; } try { const {error}=await getSupabase()!.rpc("bind_clock_device",{business:access.member.businessId,device}); if(error)throw new Error(error.message); await loadClock(); } catch(cause) { setFeedback(cause instanceof Error ? cause.message : "Falha ao vincular navegador."); return; } } else setState((current) => ({ ...current, workers: current.workers.map((worker) => worker.id === selected.id ? { ...worker, device } : worker) }));
     setFeedback(`Este navegador foi vinculado a ${selected.name}.`);
   };
+  const locating = useRef<AbortController | null>(null);
+  useEffect(()=>()=>locating.current?.abort(),[access.member?.id,tab]);
   const mark = async () => {
+    if (busy || locating.current) return;
     if (!selected) { setFeedback("Selecione um funcionário."); return; }
     if (state.place.latitude === null || state.place.longitude === null) { setFeedback("Defina primeiro a localização do estabelecimento na aba Configuração."); return; }
     if (!selected.device || (!isRemoteStorage() && selected.device !== appStorage.getItem("gest-clock-device"))) { setFeedback("Vincule este aparelho ao funcionário antes de marcar o ponto."); return; }
     setBusy(true); setFeedback("");
     try {
-      const position = await getPosition();
+      locating.current = new AbortController();
+      const position = await clockPosition(navigator.geolocation,state.place.radius,setFeedback,locating.current.signal);
+      if (locating.current.signal.aborted) return;
+      setFeedback("Registrando ponto…");
       if (isRemoteStorage()) {
         if(selected.id!==access.member?.id)throw new Error("Registre o ponto apenas pela sua própria conta.");
         await flushStorage(); markRequest.current ??= crypto.randomUUID();
@@ -153,7 +160,7 @@ export default function TimeClockExperience() {
       await flushStorage();
       setFeedback(`${type === "entrada" ? "Entrada" : "Saída"} registrada às ${timeLabel(at)}.`);
     } catch (cause) { setFeedback(cause instanceof Error ? cause.message : "Não foi possível confirmar sua posição. Autorize a localização e tente novamente."); }
-    finally { setBusy(false); }
+    finally { locating.current = null; setBusy(false); }
   };
   const addWorker = (event: React.FormEvent) => {
     event.preventDefault();

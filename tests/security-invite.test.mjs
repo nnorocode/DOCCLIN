@@ -58,7 +58,7 @@ function fixture(options = {}) {
       calls.push('caller'); return caller;
     },
     Deno: {
-      env: { get: key => ({ APP_ORIGIN: origin, SUPABASE_URL: 'https://offline.example.invalid', SUPABASE_ANON_KEY: 'fictitious-public-key', SUPABASE_SERVICE_ROLE_KEY: 'fictitious-service-key' })[key] },
+      env: { get: key => ({ APP_ORIGIN: origin, APP_ORIGINS: options.origins, SUPABASE_URL: 'https://offline.example.invalid', SUPABASE_ANON_KEY: 'fictitious-public-key', SUPABASE_SERVICE_ROLE_KEY: 'fictitious-service-key' })[key] },
       serve: fn => { handler = fn; },
     },
   };
@@ -136,4 +136,13 @@ test('administrator may invite another administrator', async () => {
   const { response } = await f.run({ body: { ...draft, role: 'admin' } });
   assert.equal(response.status, 200);
   assert.ok(f.calls.includes('register'));
+});
+
+test('invite accepts configured secondary origin only by exact match', async () => {
+  const f = fixture({ origins: 'https://other.example.invalid, https://test.example.invalid/' });
+  for (const site of ['https://test.example.invalid', 'https://test.example.invalid.extra']) {
+    const { response } = await f.run({ anonymous: true, headers: { origin: site } });
+    assert.equal(response.status, site.endsWith('.extra') ? 403 : 401);
+    assert.equal(response.headers.get('access-control-allow-origin'), site.endsWith('.extra') ? null : site);
+  }
 });

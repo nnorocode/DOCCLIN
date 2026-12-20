@@ -2,8 +2,10 @@
 // @ts-nocheck -- Deno Edge Function; checked by `deno check` when deploying.
 import { createClient } from "npm:@supabase/supabase-js@2.117.2";
 Deno.serve(async (request: Request) => {
-  const appOrigin = Deno.env.get("APP_ORIGIN");
   const origin = request.headers.get("origin");
+  const allowed = [Deno.env.get("APP_ORIGIN"), ...(Deno.env.get("APP_ORIGINS") ?? "").split(",")]
+    .map(value => value?.trim().replace(/\/+$/, "")).filter(Boolean);
+  const appOrigin = origin === null ? allowed[0] : allowed.find(value => value === origin);
   const headers = { "Content-Type": "application/json", "Vary": "Origin", ...(origin === appOrigin ? { "Access-Control-Allow-Origin": appOrigin!, "Access-Control-Allow-Headers": "authorization, apikey, content-type, x-client-info", "Access-Control-Allow-Methods": "POST, OPTIONS" } : {}) };
   const reply = (body: object, status = 200) => new Response(JSON.stringify(body), { status, headers });
   if (!appOrigin || (origin && origin !== appOrigin)) return reply({ error: "Origin not allowed" }, 403);
