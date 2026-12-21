@@ -155,16 +155,21 @@ export default function TimeClockExperience() {
   };
   const locating = useRef<AbortController | null>(null);
   useEffect(()=>()=>locating.current?.abort(),[access.member?.id,tab]);
+  const locate = (signal:AbortSignal) => {
+    const {latitude,longitude,radius}=state.place;
+    return clockPosition(navigator.geolocation,radius,setFeedback,signal,coords =>
+      latitude===null || longitude===null ? null : distanceMeters(coords.latitude,coords.longitude,latitude,longitude));
+  };
   const testPosition = async () => {
     if (busy || locating.current) return;
     locating.current = new AbortController();
     setBusy(true);
     try {
-      const {coords}=await clockPosition(navigator.geolocation,state.place.radius,setFeedback,locating.current.signal);
+      const {coords}=await locate(locating.current.signal);
       const {latitude,longitude,radius}=state.place;
       const distance=latitude===null || longitude===null ? null : distanceMeters(coords.latitude,coords.longitude,latitude,longitude);
       const result=distance===null ? "" : ` Distância de ${Math.round(distance)} m, ${distance<=radius?"dentro":"fora"} do raio permitido.`;
-      setFeedback(`Precisão de ${Math.ceil(coords.accuracy)} m.${result} Nenhum ponto foi registrado.`);
+      setFeedback(`Margem de erro do aparelho: ${Math.ceil(coords.accuracy)} m.${result} Nenhum ponto foi registrado.`);
     } catch (e) {setFeedback(e instanceof Error ? e.message : "Localização indisponível.");}
     finally { locating.current=null;setBusy(false); }
   };
@@ -176,7 +181,7 @@ export default function TimeClockExperience() {
     setBusy(true); setFeedback("");
     try {
       locating.current = new AbortController();
-      const position = await clockPosition(navigator.geolocation,state.place.radius,setFeedback,locating.current.signal);
+      const position = await locate(locating.current.signal);
       if (locating.current.signal.aborted) return;
       setFeedback("Registrando ponto…");
       if (isRemoteStorage()) {

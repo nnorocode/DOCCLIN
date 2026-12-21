@@ -1,13 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {clockPosition} from '../lib/clock-position.ts';
-function start(radius=150) {
+function start(radius=150,distance) {
   const ac = new AbortController();
   const geo = {
     watchPosition(ok,err){this.ok=accuracy=>ok({coords:{accuracy}});this.err=err;return 7;},
     clearWatch(id){this.cleared=id;}
   };
-  const result=clockPosition(geo,radius,()=>{},ac.signal);
+  const result=clockPosition(geo,radius,()=>{},ac.signal,distance);
   return {geo,result,ac};
 }
 test('aguarda precisão melhor e encerra a coleta',async()=>{
@@ -31,4 +31,9 @@ test('cancela ao sair da tela',async()=>{
   const {geo,result,ac}=start();ac.abort();
   await assert.rejects(result,/cancelada/);
   assert.equal(geo.cleared,7);
+});
+test('distingue proximidade da clínica da incerteza da leitura',async()=>{
+  const {geo,result}=start(200,()=>2);
+  geo.ok(105);geo.err({code:3});
+  await assert.rejects(result,/Distância estimada.*2 m.*200 m.*Margem de erro.*105 m.*100 m/);
 });
