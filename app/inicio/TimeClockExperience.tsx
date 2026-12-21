@@ -86,8 +86,6 @@ export default function TimeClockExperience() {
   useEffect(() => { void loadClock().catch(cause => setFeedback(cause.message)); },[access.member?.businessId]);
   const [tab, setTab] = useState(access.manage ? "Visão geral" : "Marcação de pontos");
   const [workerId, setWorkerId] = useState("1");
-  const [name, setName] = useState("");
-  const [phone, setPhone] = useState("");
   const [start, setStart] = useState("08:00");
   const [end, setEnd] = useState("17:00");
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -171,7 +169,7 @@ export default function TimeClockExperience() {
       const result = distance === null ? "Local da clínica ainda não configurado." :
         distance <= radius ? "Localização dentro do raio permitido." : "Localização fora do raio permitido.";
       setFeedback(result + " Nenhum ponto foi registrado.");
-    } catch (e) {setFeedback(e instanceof Error ? e.message : "Localização indisponível.");}
+    } catch (e) {if (!locating.current?.signal.aborted) setFeedback(e instanceof Error ? e.message : "Localização indisponível.");}
     finally { locating.current=null;setBusy(false); }
   };
   const mark = async () => {
@@ -199,28 +197,48 @@ export default function TimeClockExperience() {
       setState((current) => ({ ...current, records: [...current.records, { id: crypto.randomUUID(), workerId: selected.id, type, at, distance }] }));
       await flushStorage();
       setFeedback(`${type === "entrada" ? "Entrada" : "Saída"} registrada às ${timeLabel(at)}.`);
-    } catch (cause) { setFeedback(cause instanceof Error ? cause.message : "Não foi possível confirmar sua posição. Autorize a localização e tente novamente."); }
+    } catch (cause) { if (!locating.current?.signal.aborted) setFeedback(cause instanceof Error ? cause.message : "Não foi possível confirmar sua posição. Autorize a localização e tente novamente."); }
     finally { locating.current = null; setBusy(false); }
   };
-  const addWorker = (event: React.FormEvent) => {
+  const choices = state.workers.map(worker => {
+    const duplicate = state.workers.some(other => other.id !== worker.id && other.name === worker.name);
+    const email = access.members.find(member => member.id === worker.id)?.email;
+    return {worker, label: duplicate ? worker.name + " · " + (email || worker.id) : worker.name};
+  });
+  const chosen = choices.find(item => item.worker.id === editingId);
+  const selectSchedule = (worker?: ClockWorker) => {
+    setEditingId(worker?.id ?? null);
+    setStart(worker?.start ?? "08:00");
+    setEnd(worker?.end ?? "17:00");
+    setFeedback("");
+  };
+  const saveSchedule = async (event: React.FormEvent) => {
     event.preventDefault();
-    if (!name.trim() || !phone.trim()) { setFeedback("Preencha nome e celular."); return; }
-    if (editingId) {
-      setState((current) => ({ ...current, workers: state.workers.map((worker) => worker.id === editingId ? { ...worker, name: name.trim(), phone: phone.trim(), start, end } : worker) }));
-      setEditingId(null); setName(""); setPhone(""); setFeedback("Cadastro e jornada atualizados."); return;
+    if (!access.manage || !chosen || busy) return;
+    if (!start || !end || start === end) {
+      setFeedback("Informe horários diferentes para entrada e saída.");
+      return;
     }
-    const matches = access.members.filter(member => member.name.trim().toLocaleLowerCase() === name.trim().toLocaleLowerCase() && member.active);
-    const account=matches.length===1?matches[0]:undefined;
-    if (isRemoteStorage() && !account) { setFeedback("Cadastre primeiro a conta desta pessoa na área Equipe, usando o mesmo nome."); return; }
-    const worker = { id: account?.id ?? crypto.randomUUID(), name: name.trim(), phone: phone.trim(), start, end };
-    setState((current) => ({ ...current, workers: [...state.workers.filter(row => row.id !== worker.id), worker] }));
-    setWorkerId(worker.id); setName(""); setPhone(""); setFeedback(`${worker.name} cadastrado.`);
+    const {worker} = chosen;
+    setBusy(true);
+    try {
+      setState(current => {
+        const existing = current.workers.find(row => row.id === worker.id);
+        const updated = { ...(existing ?? {id:worker.id, name:worker.name, phone:worker.phone ?? ""}), start, end };
+        return {...current, workers: [...current.workers.filter(row => row.id !== worker.id), updated]};
+      });
+      await flushStorage();
+      await loadClock();
+      setFeedback("Horário de " + worker.name + " salvo.");
+    } catch {
+      setFeedback("Não foi possível salvar o horário. Recarregue a página e tente novamente.");
+    } finally { setBusy(false); }
   };
   const workedDays = (id: string) => new Set(state.records.filter((record) => record.workerId === id && record.type === "entrada").map((record) => dayKey(record.at))).size;
   const lateDays = (worker: ClockWorker) => countLateDays(state.records,worker.id,worker.start);
   if (!access.manage && !isRemoteStorage()) return <section className="clock-page"><StandardModuleTop title="Ponto digital" help="Seu registro individual de entrada e saída.">{null}</StandardModuleTop><article className="v2-card clock-panel"><h2>Meu ponto · {access.member?.name}</h2><p>Seu acesso não permite cadastrar pessoas ou alterar o local de marcação.</p><p>O registro individual pelo celular será habilitado após o vínculo seguro do funcionário no Supabase. Nenhuma marcação de outra pessoa é disponibilizada neste perfil.</p></article></section>;
   return <section className="clock-page">
-    <StandardModuleTop title="Ponto digital" help="Configure a equipe, o local e os horários; acompanhe entradas e saídas." action={<div className="clock-top-actions"><button type="button" className="purchase-tutorial-link" onClick={() => setTutorialOpen(true)}><CircleHelp size={15} />Como funciona</button>{access.manage && <button type="button" className="lab-create-activity" onClick={() => setTab("Pessoas")}><Plus size={16} />Cadastrar pessoa</button>}</div>}>
+    <StandardModuleTop title="Ponto digital" help="Configure a equipe, o local e os horários; acompanhe entradas e saídas." action={<div className="clock-top-actions"><button type="button" className="purchase-tutorial-link" onClick={() => setTutorialOpen(true)}><CircleHelp size={15} />Como funciona</button>{access.manage && <button type="button" className="lab-create-activity" onClick={() => {selectSchedule();setTab("Pessoas");}}><Plus size={16} />Cadastrar horário</button>}</div>}>
       <InformativeMetricCardPreview tone="blue" icon={UsersRound} title="Pessoas cadastradas" value={String(state.workers.length)} change="Equipe vinculada" />
       <InformativeMetricCardPreview tone="teal" icon={Clock3} title="Entradas hoje" value={String(todayRecords.filter((record) => record.type === "entrada").length)} change="Registros de entrada" />
       <InformativeMetricCardPreview tone="violet" icon={CheckCircle2} title="No estabelecimento" value={String(inside.length)} change="Pessoas presentes" />
@@ -230,7 +248,15 @@ export default function TimeClockExperience() {
     {feedback ? <p role="status" className="clock-feedback">{feedback}</p> : null}
     {tab === "Visão geral" ? <div className="clock-layout"><article className="v2-card clock-panel"><h2>Jornada da equipe</h2><div className="clock-worker-list">{state.workers.map((worker, index) => <div key={worker.id}><span className="clock-worker-number"><i>{index + 1}</i><span><strong>{worker.name}</strong><small>{worker.start}–{worker.end} · {workedDays(worker.id)} dias trabalhados · {lateDays(worker)} com atraso</small></span></span><b className={inside.some((record) => record.workerId === worker.id) ? "clock-present" : ""}>{inside.some((record) => record.workerId === worker.id) ? "Presente" : "Fora"}</b></div>)}</div></article><article className="v2-card clock-panel"><h2>Registros recentes</h2><div className="clock-worker-list">{state.records.length ? [...state.records].reverse().slice(0, 12).map((record) => <div key={record.id}><span><strong>{state.workers.find((worker) => worker.id === record.workerId)?.name || "Pessoa removida"}</strong><small>{dateLabel(record.at)} · {timeLabel(record.at)} · {record.distance} m</small></span><b className={record.type === "entrada" ? "clock-present" : ""}>{record.type}</b></div>) : <p>Nenhum ponto registrado ainda.</p>}</div></article></div> : null}
     {tab === "Marcação de pontos" ? <article className="v2-card clock-panel clock-mobile-card"><i className="clock-large-icon"><Smartphone size={28} /></i><h2>Marcar ponto neste aparelho</h2><p>Vincule o aparelho e permita a localização quando o navegador pedir. Você pode testar a localização sem registrar o ponto.</p><ClientSelect compact label="Funcionário" value={selected?.name || "Selecione"} onChange={(value) => setWorkerId(state.workers.find((worker) => worker.name === value)?.id || "")} options={state.workers.map((worker) => worker.name)} /><div className="clock-actions"><button type="button" className="clock-secondary" onClick={registerDevice} disabled={!selected}><Smartphone size={16} />Vincular este aparelho</button><button type="button" className="clock-secondary" disabled={busy} onClick={testPosition}><MapPin size={16}/>Permitir e testar localização</button><button type="button" className="lab-create-activity" onClick={mark} disabled={busy || !selected}><Clock3 size={16} />{state.records.filter((record) => record.workerId === workerId).at(-1)?.type === "entrada" ? "Registrar saída" : "Registrar entrada"}</button></div><small>Localização configurada: {state.place.latitude === null ? "pendente" : `${state.place.name} · raio de ${state.place.radius} m`}</small></article> : null}
-    {tab === "Pessoas" ? <div className="clock-layout"><form className="v2-card clock-panel clock-form" onSubmit={addWorker}><h2>{editingId ? "Editar pessoa e jornada" : "Cadastrar pessoa"}</h2><label>Nome<input value={name} onChange={(event) => setName(event.target.value)} placeholder="Nome completo" required /></label><label>Celular<input value={phone} onChange={(event) => setPhone(event.target.value)} placeholder="(00) 00000-0000" type="tel" required /></label><div className="clock-time-grid"><label>Entrada<input type="time" value={start} onChange={(event) => setStart(event.target.value)} required /></label><label>Saída<input type="time" value={end} onChange={(event) => setEnd(event.target.value)} required /></label></div><button type="submit" className="lab-create-activity"><Plus size={16} />{editingId ? "Salvar alterações" : "Adicionar pessoa"}</button>{editingId ? <button type="button" className="clock-secondary" onClick={() => { setEditingId(null); setName(""); setPhone(""); }}>Cancelar edição</button> : null}</form><article className="v2-card clock-panel"><h2>Celulares e horários</h2><div className="clock-worker-list">{state.workers.map((worker) => <div key={worker.id}><span><strong>{worker.name}</strong><small>{worker.phone || "Celular pendente"} · {worker.start}–{worker.end} · {worker.device ? "aparelho vinculado" : "aparelho pendente"}</small></span><span className="clock-row-actions"><button type="button" aria-label={`Editar ${worker.name}`} title="Editar pessoa" onClick={() => { setEditingId(worker.id); setName(worker.name); setPhone(worker.phone); setStart(worker.start); setEnd(worker.end); }}><Edit3 size={16} /></button><button type="button" aria-label={isRemoteStorage()?`Liberar navegador de ${worker.name}`:`Remover ${worker.name}`} title={isRemoteStorage()?"Liberar navegador":"Remover pessoa"} onClick={() => { if (isRemoteStorage()) { if (!window.confirm(`Liberar o navegador vinculado a ${worker.name}? O histórico será preservado.`)) return; void getSupabase()!.rpc("reset_clock_device",{business:access.member!.businessId,member:worker.id}).then(async ({error})=>{if(error)setFeedback(error.message);else {await loadClock();setFeedback("Navegador liberado. A pessoa pode vincular outro aparelho pela própria conta.");}}); return; } if (!window.confirm(`Remover ${worker.name} e seus registros de ponto?`)) return; setState((current) => ({ ...current, workers: current.workers.filter((item) => item.id !== worker.id), records: current.records.filter((record) => record.workerId !== worker.id) })); if (workerId === worker.id) setWorkerId(""); }}><Trash2 size={16} /></button></span></div>)}</div></article></div> : null}
+    {tab === "Pessoas" ? <div className="clock-layout"><form className="v2-card clock-panel clock-form" onSubmit={saveSchedule}>
+      <h2>Cadastrar horário</h2>
+      <ClientSelect compact label="Funcionário" value={chosen?.label ?? "Selecione um funcionário"}
+        options={choices.map(item=>item.label)}
+        onChange={label=>selectSchedule(choices.find(item=>item.label===label)?.worker)} />
+      {!choices.length && serverState && <small>Adicione um funcionário em Configurações → Usuários e acessos.</small>}
+      <div className="clock-time-grid"><label>Entrada<input type="time" value={start} onChange={(event) => setStart(event.target.value)} required /></label><label>Saída<input type="time" value={end} onChange={(event) => setEnd(event.target.value)} required /></label></div><button type="submit" className="lab-create-activity" disabled={!chosen || busy}><Plus size={16} />{busy ? "Salvando…" : "Salvar horário"}</button>
+      {chosen && <button type="button" className="clock-secondary" onClick={()=>selectSchedule()}>Cancelar</button>}
+    </form><article className="v2-card clock-panel"><h2>Horários e aparelhos</h2><div className="clock-worker-list">{state.workers.map((worker) => <div key={worker.id}><span><strong>{worker.name}</strong><small>{worker.start}–{worker.end} · {worker.device ? "aparelho vinculado" : "aparelho pendente"}</small></span><span className="clock-row-actions"><button type="button" aria-label={`Editar ${worker.name}`} title="Editar horário" onClick={() => selectSchedule(worker)}><Edit3 size={16} /></button><button type="button" aria-label={isRemoteStorage()?`Liberar navegador de ${worker.name}`:`Remover ${worker.name}`} title={isRemoteStorage()?"Liberar navegador":"Remover pessoa"} onClick={() => { if (isRemoteStorage()) { if (!window.confirm(`Liberar o navegador vinculado a ${worker.name}? O histórico será preservado.`)) return; void getSupabase()!.rpc("reset_clock_device",{business:access.member!.businessId,member:worker.id}).then(async ({error})=>{if(error)setFeedback(error.message);else {await loadClock();setFeedback("Navegador liberado. A pessoa pode vincular outro aparelho pela própria conta.");}}); return; } if (!window.confirm(`Remover ${worker.name} e seus registros de ponto?`)) return; setState((current) => ({ ...current, workers: current.workers.filter((item) => item.id !== worker.id), records: current.records.filter((record) => record.workerId !== worker.id) })); if (workerId === worker.id) setWorkerId(""); }}><Trash2 size={16} /></button></span></div>)}</div></article></div> : null}
     {tab === "Configuração" ? <article className="v2-card clock-panel clock-form clock-place-form"><h2>Local de marcação do ponto</h2><p>Cadastre o endereço, confira o centro no mapa e defina o raio permitido. A posição será verificada ao registrar entrada ou saída.</p><label>Nome do estabelecimento<input value={state.place.name} onChange={(event) => setState((current) => ({ ...current, place: { ...current.place, name: event.target.value } }))} /></label><label>Endereço completo<input value={state.place.address} onChange={(event) => setState((current) => ({ ...current, place: { ...current.place, address: event.target.value } }))} placeholder="Rua, número, bairro, cidade e estado" /></label><div className="clock-actions"><button type="button" className="clock-secondary" onClick={findAddress} disabled={busy}>Buscar endereço</button><button type="button" className="clock-secondary" onClick={setPlacePosition} disabled={busy}><MapPin size={16} />Usar minha localização</button></div><ClockLocationMap latitude={state.place.latitude} longitude={state.place.longitude} radius={state.place.radius} onPick={(latitude, longitude) => { setState((current) => ({ ...current, place: { ...current.place, latitude, longitude } })); setFeedback("Centro do ponto definido no mapa."); }} /><label>Raio permitido em metros<input type="number" min="20" max="1000" value={state.place.radius} onChange={(event) => setState((current) => ({ ...current, place: { ...current.place, radius: Math.max(20, Math.min(1000, Number(event.target.value) || 20)) } }))} /></label><small>{state.place.latitude === null ? "Localização ainda não definida" : `Centro: ${state.place.latitude.toFixed(5)}, ${state.place.longitude?.toFixed(5)} · raio de ${state.place.radius} m`}</small><small>A busca de endereço e os mapas usam OpenStreetMap. Não inclua dados confidenciais na pesquisa.</small></article> : null}
     {tutorialOpen ? <div className="purchase-tutorial-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) closeTutorial(); }}><section className="purchase-tutorial-dialog purchase-story-dialog" role="dialog" aria-modal="true" aria-labelledby="clock-tutorial-title"><header><span><CircleHelp size={18} /></span><button type="button" aria-label="Fechar tutorial" onClick={closeTutorial}><X size={18} /></button></header><h2 id="clock-tutorial-title" className="purchase-story-title">Como funciona o Ponto</h2><TutorialStoryboard kind="ponto" /><footer><button type="button" className="lab-create-activity" onClick={closeTutorial}>Entendi, continuar</button></footer></section></div> : null}
   </section>;

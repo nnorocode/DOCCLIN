@@ -8,9 +8,11 @@ export function clockPosition(geo: Geolocation, radius: number, progress: (text:
     let unavailable = false;
     let id:number | undefined;
     let done = false;
+    let retry:ReturnType<typeof setTimeout>|undefined;
     const cleanup = () => {
       done = true;
       clearTimeout(timer);
+      clearTimeout(retry);
       signal.removeEventListener("abort",cancel);
       if (id !== undefined) geo.clearWatch(id);
     };
@@ -25,7 +27,7 @@ export function clockPosition(geo: Geolocation, radius: number, progress: (text:
     signal.addEventListener("abort",cancel);
     progress("Buscando sua localização…");
     try {
-      id = geo.watchPosition(position=>{
+      const read = (position:GeolocationPosition) => {
         if(done) return;
         const accuracy = position.coords.accuracy;
         if(!Number.isFinite(accuracy) || accuracy < 0) return;
@@ -35,12 +37,27 @@ export function clockPosition(geo: Geolocation, radius: number, progress: (text:
         if (accuracy <= limit || fits) { cleanup(); resolve(position); return; }
         imprecise = true;
         progress("Aguardando uma localização mais precisa…");
-      },error=>{
+        scheduleRetry();
+      };
+      const scheduleRetry = () => {
+        if (done || retry !== undefined || !geo.getCurrentPosition) return;
+        retry = setTimeout(() => {
+          if (done) return;
+          progress("Conferindo a localização novamente…");
+          try {
+            geo.getCurrentPosition(read, error => {
+              if (!done && error.code === 1) onError(error);
+            }, {enableHighAccuracy:true,maximumAge:0,timeout:10000});
+          } catch { /* A observação principal continua ativa. */ }
+        }, 2500);
+      };
+      const onError = (error:GeolocationPositionError) => {
         if(done) return;
         if(error.code===1) fail("Permita a localização nas configurações deste site e do navegador. Ative a localização do computador ou celular e, se disponível, a localização precisa. Depois tente novamente.");
-        else if(error.code===2) { unavailable=true; progress("Aguardando o aparelho calcular sua posição…"); }
+        else if(error.code===2) { unavailable=true; progress("Aguardando o aparelho calcular sua posição…"); scheduleRetry(); }
         else if(error.code===3) timeout();
-      },{enableHighAccuracy:true,maximumAge:0,timeout:20000});
+      };
+      id = geo.watchPosition(read,onError,{enableHighAccuracy:true,maximumAge:0,timeout:20000});
       if(done) geo.clearWatch(id);
     } catch { fail("Não foi possível iniciar o GPS. Verifique a permissão de localização."); }
   });

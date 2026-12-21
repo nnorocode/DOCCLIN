@@ -39,6 +39,16 @@ test('distingue proximidade da clínica da incerteza da leitura',async()=>{
 });
 
 const clinic='8ef4b6a8-a7ed-41fa-8ffc-e8ebb86b024f';
+test('refaz uma leitura imprecisa sem reutilizar posição em cache',async()=>{
+  const {geo,result}=start(200,()=>50,clinic);
+  geo.getCurrentPosition=(ok,err,options)=>{
+    assert.equal(options.maximumAge,0);
+    ok({coords:{accuracy:120}});
+  };
+  geo.ok(170);
+  assert.equal((await result).coords.accuracy,120);
+  assert.equal(geo.cleared,7);
+});
 test('apenas na clínica de teste aceita a incerteza inteira dentro do raio',async()=>{
   const {geo,result}=start(200,()=>95,clinic);
   geo.ok(105);

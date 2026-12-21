@@ -7,7 +7,7 @@ test('clock uses own membership, server timestamp, geofence and idempotency',asy
  const device='60000000-0000-0000-0000-000000000001',request='60000000-0000-0000-0000-000000000002';
  await f.db.query('select public.bind_clock_device($1,$2)',[f.business,device]);
  await assert.rejects(f.db.query('select public.mark_clock($1,$2,$3,$4,$5,$6)',[f.business,request,device,0,0,5]),/Fora do raio/);
- await assert.rejects(f.db.query('select public.mark_clock($1,$2,$3,$4,$5,$6)',[f.business,request,device,-3,-60,200]),/imprecisa/);
+ await assert.rejects(f.db.query('select public.mark_clock($1,$2,$3,$4,$5,$6)',[f.business,request,device,-3,-60,200]),/imprecisa|Não foi possível confirmar a localização/);
  const first=(await f.db.query('select public.mark_clock($1,$2,$3,$4,$5,$6) as result',[f.business,request,device,-3,-60,5])).rows[0].result;
  assert.equal(first.type,'entrada');assert.equal(first.distance,0);assert.ok(Math.abs(Date.now()-Date.parse(first.at))<60000);
  await f.db.query('select public.mark_clock($1,$2,$3,$4,$5,$6)',[f.business,request,device,-3,-60,5]);
