@@ -156,7 +156,8 @@ export function AccessProvider({ children }: { children: ReactNode }) {
     if (!canManageAccess(member) || role === "owner") throw new Error("Sem permissão para cadastrar este perfil.");
     if (!name.trim() || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new Error("Preencha nome e e-mail válido.");
     const previous = members.find(row => row.email.toLowerCase() === email.trim().toLowerCase());
-    if (previous) throw new Error(previous.active ? "Este e-mail já tem acesso à clínica." : "Este e-mail pertence a uma conta com acesso removido. Um novo convite não reativa a conta.");
+    if (previous?.active) throw new Error("Este e-mail já tem acesso à clínica.");
+    if (previous && mode === "demo") throw new Error("O reenvio de convites exige conexão com o Supabase.");
     if (mode === "supabase") {
       await checkCapacity(member!.businessId,"Usuários");
       const { data, error: inviteError } = await getSupabase()!.functions.invoke("invite-member", { body: { business_id: member!.businessId, name: name.trim(), email: email.trim().toLowerCase(), role } });

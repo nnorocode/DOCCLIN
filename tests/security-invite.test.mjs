@@ -51,7 +51,8 @@ function fixture(options = {}) {
       return { data: { user: options.inviteError ? null : { id: 'fictitious-invited' } }, error: options.inviteError ? { message: 'PRIVATE INVITE DETAIL', code: options.inviteCode } : null };
     } } },
     async rpc(name, args) {
-      if(name==='can_resend_clinic_invite'){
+      if(name==='prepare_clinic_reinvite'){
+        assert.equal(args.requested_name,draft.name);
         assert.equal(args.actor,'fictitious-user');
         assert.equal(args.business,draft.business_id);
         assert.equal(args.recipient,draft.email);

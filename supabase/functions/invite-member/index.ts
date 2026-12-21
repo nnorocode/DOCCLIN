@@ -40,8 +40,8 @@ Deno.serve(async (request: Request) => {
     if (error?.code === "email_address_not_authorized") return reply({error:"email_restricted"},403);
     if (error?.code === "email_exists" || error?.code === "user_already_exists") {
       const recipient = body.email.trim().toLowerCase();
-      const {data:pending,error:lookupError} = await service.rpc("can_resend_clinic_invite", {
-        business: body.business_id, recipient, requested_role: body.role, actor: user.id
+      const {data:pending,error:lookupError} = await service.rpc("prepare_clinic_reinvite", {
+        business: body.business_id, recipient, requested_role: body.role, actor: user.id, requested_name: body.name.trim()
       });
       if (lookupError) return reply({error:"Invitation temporarily unavailable"},503);
       if (pending !== true) return reply({error:"existing_account"},409);
