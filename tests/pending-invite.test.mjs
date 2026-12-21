@@ -9,6 +9,7 @@ test("o convite só vincula o destinatário confirmado com senha e aceite único
   try {
     await db.exec("reset role; alter table auth.users add column invited_at timestamptz, add column email_confirmed_at timestamptz, add column encrypted_password text;");
     await db.exec(await readFile(new URL("../supabase/migrations/20261220213520_pending_clinic_invites.sql",import.meta.url),"utf8"));
+    await db.exec(await readFile(new URL("../supabase/migrations/20261221032356_pending_invite_resend.sql",import.meta.url),"utf8"));
     await db.exec(`insert into auth.users(id,email,invited_at) values('${uid}','invite@example.invalid',now());
       select public.register_invited_member('${business}','${uid}','Teste','invite@example.invalid','reception','${owner}');`);
     const id=(await db.query("select id from private.clinic_invitations")).rows[0].id;
@@ -18,7 +19,12 @@ test("o convite só vincula o destinatário confirmado com senha e aceite único
     await asUser(uid);
     assert.equal(await accept(),null);
     await db.exec(`reset role; update auth.users set email_confirmed_at=now() where id='${uid}'`);
+    const canResend=async(role,actor)=> (await db.query("select public.can_resend_clinic_invite($1,'invite@example.invalid',$2,$3) as ok",[business,role,actor])).rows[0].ok;
+    assert.equal(await canResend('reception',owner),true);
+    assert.equal(await canResend('admin',owner),false);
+    assert.equal(await canResend('reception',uid),false);
     await asUser(uid);
+    await assert.rejects(canResend('reception',owner),/permission denied/);
     assert.equal((await db.query("select public.clinic_invitation() as info")).rows[0].info.role,"reception");
     await assert.rejects(accept(),/senha/);
     await db.exec("reset role");

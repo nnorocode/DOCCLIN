@@ -485,7 +485,7 @@ function SignupSchedule({ onBack, onSave, busy }: { onBack: () => void; onSave: 
 
 const profileLabels = ["Tempo de clínica", "Tamanho da equipe", "Já usa um sistema de gestão?", "Faturamento mensal aproximado", "Atendimento mais frequente", "Pacientes por semana"];
 
-type Invitation = {id:string;clinic:string;role:AccessRole;user:string};
+type Invitation = {id:string;clinic:string;role:AccessRole;user:string;hasPassword?:boolean};
 function Recovery({ reset, invite }: { reset: boolean; invite?:Invitation }) {
   const [step, setStep] = useState<"request" | "mail" | "complete">("request");
   const [error, setError] = useState(false);
@@ -507,7 +507,7 @@ function Recovery({ reset, invite }: { reset: boolean; invite?:Invitation }) {
   async function resetPassword(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!reset) return;
-    if (!passwordsMatch(event, "access-lab-new-password", "access-lab-confirm")) { setError(true); return; }
+    if (!invite?.hasPassword && !passwordsMatch(event, "access-lab-new-password", "access-lab-confirm")) { setError(true); return; }
     const password = String(valuesOf(event.currentTarget).get("access-lab-new-password") ?? "");
     await run(async () => {
       const auth = getSupabase()!.auth;
@@ -515,12 +515,14 @@ function Recovery({ reset, invite }: { reset: boolean; invite?:Invitation }) {
         const {data} = await auth.getUser();
         if (data.user?.id !== invite.user) throw new Error("Sessão inválida");
       }
-      const { error } = await auth.updateUser({ password });
-      if (error && !(invite && error.code==="same_password")) throw error;
+      if (!invite?.hasPassword) {
+        const { error } = await auth.updateUser({ password });
+        if (error && !(invite && error.code==="same_password")) throw error;
+      }
       if (invite) {
         const {data,error:acceptError}=await getSupabase()!.rpc("clinic_invitation",{accept_id:invite.id});
         if(acceptError || !data?.accepted) {
-          setMessage("A senha foi salva, mas o convite não pôde ser aceito. Peça à clínica para conferir o prazo e o limite de usuários.");
+          setMessage("O convite não pôde ser aceito. Peça à clínica para conferir o prazo e o limite de usuários.");
           return;
         }
         window.location.replace("/inicio");
@@ -560,8 +562,8 @@ function Recovery({ reset, invite }: { reset: boolean; invite?:Invitation }) {
   return (
     <>
       <header className="access-lab-heading">
-        <h1 ref={resetHeading} tabIndex={-1}>{invite ? "Crie sua senha" : !reset ? "Recupere sua senha" : "Crie uma nova senha"}</h1>
-        <p>{invite ? `Você recebeu um convite para fazer parte da equipe de ${invite.clinic} como ${roleLabels[invite.role]}. Crie sua senha para aceitar e entrar.` : !reset ? "Informe o e-mail usado no cadastro para receber o link de redefinição." : "Use pelo menos 8 caracteres e confirme a nova senha."}</p>
+        <h1 ref={resetHeading} tabIndex={-1}>{invite?.hasPassword ? "Convite para a equipe" : invite ? "Crie sua senha" : !reset ? "Recupere sua senha" : "Crie uma nova senha"}</h1>
+        <p>{invite ? `Você recebeu um convite para fazer parte da equipe de ${invite.clinic} como ${roleLabels[invite.role]}. ${invite.hasPassword ? "Seu acesso começa quando você aceitar o convite." : "Crie sua senha para aceitar e entrar."}` : !reset ? "Informe o e-mail usado no cadastro para receber o link de redefinição." : "Use pelo menos 8 caracteres e confirme a nova senha."}</p>
       </header>
       {!reset ? (
         <form key="request" className="access-lab-form" onSubmit={requestLink}>
@@ -570,8 +572,10 @@ function Recovery({ reset, invite }: { reset: boolean; invite?:Invitation }) {
         </form>
       ) : (
         <form key="password" className="access-lab-form" onSubmit={resetPassword} onChange={() => setError(false)}>
-          <PasswordField id="access-lab-new-password" label="Nova senha" isNew />
-          <PasswordConfirmation id="access-lab-confirm" error={error} />
+          {!invite?.hasPassword && <>
+            <PasswordField id="access-lab-new-password" label="Nova senha" isNew />
+            <PasswordConfirmation id="access-lab-confirm" error={error} />
+          </>}
           <button className="access-lab-primary" type="submit" disabled={busy}>{invite ? "Aceitar convite e entrar" : "Redefinir senha"}</button>
         </form>
       )}
@@ -618,7 +622,7 @@ export default function AccessLab({ screen }: { screen: Screen }) {
         if(!session) return;
         const {data:pending,error:failed}=await db.rpc("clinic_invitation",{accept_id:null});
         if(!active) return;
-        if(pending) setInvite({...pending,user:session.user.id});
+        if(pending && !fromRecovery) setInvite({...pending,hasPassword:!fromInvite && pending.hasPassword,user:session.user.id});
         else if(fromInvite || failed && fromRecovery) setInvalid(true);
         else if(fromRecovery) setReset(true);
       } finally { if(active) setChecking(false); }

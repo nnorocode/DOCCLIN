@@ -37,7 +37,13 @@ function fixture(options = {}) {
     },
   };
   const service = {
-    auth: { admin: { async inviteUserByEmail(email, config) {
+    auth: { async signInWithOtp({email,options:config}) {
+      calls.push('resend');
+      assert.equal(email,draft.email);
+      assert.equal(config.shouldCreateUser,false);
+      assert.equal(config.emailRedirectTo,origin+'/entrar');
+      return {error: options.resendError};
+    }, admin: { async inviteUserByEmail(email, config) {
       calls.push('invite');
       assert.equal(email, draft.email);
       assert.equal(config.redirectTo, `${origin}/entrar`);
@@ -45,6 +51,13 @@ function fixture(options = {}) {
       return { data: { user: options.inviteError ? null : { id: 'fictitious-invited' } }, error: options.inviteError ? { message: 'PRIVATE INVITE DETAIL', code: options.inviteCode } : null };
     } } },
     async rpc(name, args) {
+      if(name==='can_resend_clinic_invite'){
+        assert.equal(args.actor,'fictitious-user');
+        assert.equal(args.business,draft.business_id);
+        assert.equal(args.recipient,draft.email);
+        assert.equal(args.requested_role,draft.role);
+        return {data:options.pending===true};
+      }
       assert.equal(name, 'register_invited_member'); calls.push('register');
       assert.equal(args.business, draft.business_id);
       assert.equal(args.inviting_user, 'fictitious-user');
@@ -156,5 +169,12 @@ for (const [inviteCode,status,reason] of [
   const {response,result}=await f.run();
   assert.equal(response.status,status);
   assert.equal(result.error,reason);
+  assert.ok(!f.calls.includes('register'));
+});
+
+for (const [pending,resendError,status] of [[true,null,200],[false,null,409],[true,{status:429},429]]) test('reenvio pendente '+status,async()=>{
+  const f=fixture({inviteError:true,inviteCode:'email_exists',pending,resendError});
+  assert.equal((await f.run()).response.status,status);
+  assert.equal(f.calls.includes('resend'),pending);
   assert.ok(!f.calls.includes('register'));
 });
