@@ -407,7 +407,14 @@ function PlanBell({business,open,onCount}:{business:string;open:boolean;onCount:
     }))}/>;
 }
 
+const supportEmail = "contact@nnorocode.com";
+const searchKey = (value: string) => value.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim();
+const moduleNames: Partial<Record<View,string>> = {
+  "Prontuário": "Consultas", Clientes: "Pacientes", Atendimento: "Mensagens", Equipe: "Colaboradores",
+};
+
 function Topbar({
+  onPatient,
   active,
   notificationOpen,
   setNotificationOpen,
@@ -419,23 +426,59 @@ function Topbar({
   setNotificationOpen: (open: boolean) => void;
   onNavigate: (view: View, settingsTab?: string) => void;
   onTutorial: () => void;
+  onPatient: (record:string[]) => void;
 }) {
   const [accountOpen, setAccountOpen] = useState(false);
   const access = useAccess();
   const [helpOpen, setHelpOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
+  const [supportOpen, setSupportOpen] = useState(false);
+  const [cursor, setCursor] = useState(0);
+  const query = searchKey(searchQuery);
+  const results: {title:string; group:string; open:()=>void}[] = [];
+  if (query) {
+    for (const [,view,group] of appModules) {
+      if (!access.allowed(view)) continue;
+      const title = moduleNames[view] ?? view;
+      const aliases = view === "Atendimento" ? "whatsapp conversas" : view === "Ponto" ? "marcação de pontos" : "";
+      if (searchKey([title,view,aliases].join(" ")).includes(query)) {
+        results.push({title,group,open:()=>onNavigate(view)});
+      }
+    }
+    if (query.length >= 2 && access.allowed("Clientes")) {
+      const patients = readData<import("./ClientsExperience").Client[]>("gest-clients", []);
+      if (Array.isArray(patients)) patients.forEach((patient,index) => {
+        if (!patient?.name || !searchKey(patient.name).includes(query)) return;
+        results.push({title:patient.name,group:"Paciente",open:()=>onPatient([
+          String(index+1),patient.name,patient.type,patient.contact,patient.total,patient.status,
+          patient.birthday ? new Date(patient.birthday+"T12:00:00").toLocaleDateString("pt-BR") : "",patient.id,
+        ])});
+      });
+    }
+  }
+  const choose = (index:number) => {
+    if (!results[index]) return;
+    results[index].open();
+    setSearchQuery("");
+    setCursor(0);
+  };
+  const subject = encodeURIComponent("Suporte DOCCLIN - " + active);
   const [unreadNotifications, setUnreadNotifications] = useState(0);
   const handleUnreadCount = useCallback((count: number) => setUnreadNotifications(count), []);
 
   useEffect(() => {
     const closeFloatingPanels = (event: PointerEvent) => {
       const target = event.target as Element;
+      if (!target.closest(".gest-topbar-search")) setSearchQuery("");
+      if (!target.closest(".gest-help-wrap")) setSupportOpen(false);
       if (notificationOpen && !target.closest(".v2-bell, .gest-notification-popover")) setNotificationOpen(false);
       if (accountOpen && !target.closest(".gest-account-trigger, .gest-account-menu")) setAccountOpen(false);
       if (helpOpen && !target.closest(".gest-help-trigger, .gest-help-menu")) setHelpOpen(false);
     };
     const closeOnEscape = (event: KeyboardEvent) => {
       if (event.key !== "Escape") return;
+      setSearchQuery("");
+      setSupportOpen(false);
       setNotificationOpen(false);
       setAccountOpen(false);
       setHelpOpen(false);
@@ -450,17 +493,37 @@ function Topbar({
 
   return (
     <header className="v2-topbar">
-      <form className="lab-search-form gest-topbar-search" role="search" onSubmit={(event) => event.preventDefault()}>
+      <form className="lab-search-form gest-topbar-search" role="search" onSubmit={(event) => { event.preventDefault(); choose(cursor); }}
+        onBlur={event=>{if(!event.currentTarget.contains(event.relatedTarget)) setSearchQuery("");}}>
         <Search size={20} />
-        <input value={searchQuery} onChange={(event) => setSearchQuery(event.target.value)} placeholder="Pesquisar..." aria-label="Pesquisar no DOCCLIN" />
+        <input value={searchQuery} autoComplete="off" onChange={(event) => {setSearchQuery(event.target.value);setCursor(0);}}
+          onKeyDown={event=>{
+            if (!results.length || !["ArrowDown","ArrowUp"].includes(event.key)) return;
+            event.preventDefault();
+            const next = (cursor + (event.key==="ArrowDown"?1:-1) + results.length) % results.length;
+            setCursor(next);
+            document.getElementById("quick-result-"+next)?.scrollIntoView({block:"nearest"});
+          }} placeholder="Pesquisar..." aria-label="Pesquisar no DOCCLIN" />
         <button type="button" className={searchQuery ? "visible" : ""} onClick={() => setSearchQuery("")} aria-label="Limpar pesquisa"><X size={16} /></button>
+        {query && <div className="gest-help-menu quick-results" aria-label="Resultados da pesquisa">
+          {!results.length && <small role="status">Nenhum resultado encontrado.</small>}
+          {results.map(({title,group},i)=><button type="button" key={i} id={"quick-result-"+i}
+            aria-current={cursor===i} onMouseDown={event=>event.preventDefault()} onClick={()=>choose(i)}>
+            <Search size={15}/><span><b>{title}</b><small>{group}</small></span><ChevronRight size={15}/>
+          </button>)}
+        </div>}
       </form>
       <div className="v2-user">
         <div className="gest-help-wrap">
           <button type="button" className="v2-bell gest-help-trigger" aria-label="Ajuda e suporte" aria-expanded={helpOpen} onClick={() => { setAccountOpen(false); setNotificationOpen(false); setHelpOpen((open) => !open); }}><HelpCircle size={19} /></button>
           {helpOpen ? <div className="gest-help-menu" role="menu" aria-label="Ajuda e suporte">
             <button type="button" role="menuitem" onClick={() => { setHelpOpen(false); onTutorial(); }}><BookOpen size={17} /><span><b>Tutorial</b><small>Aprenda a usar esta página</small></span><ChevronRight size={15} /></button>
-            <a role="menuitem" href={`mailto:suporte@gest.app?subject=${encodeURIComponent(`Suporte DOCCLIN - ${active}`)}`}><Mail size={17} /><span><b>Suporte</b><small>Enviar e-mail para a equipe</small></span></a>
+            <button type="button" role="menuitem" aria-expanded={supportOpen} onClick={()=>setSupportOpen(!supportOpen)}><Mail size={17} /><span><b>Suporte</b><small>{supportEmail}</small></span><ChevronDown size={15}/></button>
+            {supportOpen && <>
+              <a role="menuitem" target="_blank" rel="noopener noreferrer" href={`https://mail.google.com/mail/?view=cm&fs=1&to=${supportEmail}&su=${subject}`}><Mail size={16}/><b>Escrever no Gmail</b></a>
+              <a role="menuitem" href={`mailto:${supportEmail}?subject=${subject}`}><Mail size={16}/><b>Abrir aplicativo de e-mail</b></a>
+              <button type="button" role="menuitem" onClick={async()=>{try{await navigator.clipboard.writeText(supportEmail);showAppToast("Endereço copiado.");}catch{showAppToast("E-mail do suporte: "+supportEmail);}}}><ClipboardList size={16}/><b>Copiar endereço</b></button>
+            </>}
           </div> : null}
         </div>
         <button
@@ -5466,6 +5529,7 @@ function InicioApp() {
       />
       <section className={active === "Início" ? "v2-content home-compact-header" : "v2-content"}>
         <Topbar
+          onPatient={record=>{setSelectedClientRecord(record);setActive("Detalhe");}}
           active={active}
           notificationOpen={notifications}
           setNotificationOpen={setNotifications}

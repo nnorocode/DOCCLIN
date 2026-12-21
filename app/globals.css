@@ -11419,3 +11419,10 @@ body .gest-compact-page .tutorial-storyboard-unified .tutorial-unified-frame > p
 .lab-agenda-deadlines li, .support-agenda-returns li { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: baseline; padding: 4px 0; }
 .support-agenda-returns { padding: 16px; margin-bottom: 12px; }
 .support-agenda-returns h2 { font-size: 15px; margin: 0 0 8px; }
+
+.gest-redesign .gest-topbar-search:has(.quick-results) { overflow:visible; }
+.gest-topbar-search .quick-results { left:0; right:auto; width:min(340px, 75vw); max-height:min(50vh,400px); overflow:auto; }
+.gest-topbar-search .quick-results > button { width:100%; height:auto; opacity:1; pointer-events:auto; transform:none; }
+.gest-topbar-search .quick-results > button[aria-current=true] { background:rgba(111,159,212,.15); }
+.quick-results > small { padding:12px; }
+.quick-results b { overflow-wrap:anywhere; }
