@@ -158,7 +158,7 @@ export default function TimeClockExperience() {
   const locate = (signal:AbortSignal) => {
     const {latitude,longitude,radius}=state.place;
     return clockPosition(navigator.geolocation,radius,setFeedback,signal,coords =>
-      latitude===null || longitude===null ? null : distanceMeters(coords.latitude,coords.longitude,latitude,longitude));
+      latitude===null || longitude===null ? null : distanceMeters(coords.latitude,coords.longitude,latitude,longitude), access.member?.businessId);
   };
   const testPosition = async () => {
     if (busy || locating.current) return;
@@ -168,8 +168,9 @@ export default function TimeClockExperience() {
       const {coords}=await locate(locating.current.signal);
       const {latitude,longitude,radius}=state.place;
       const distance=latitude===null || longitude===null ? null : distanceMeters(coords.latitude,coords.longitude,latitude,longitude);
-      const result=distance===null ? "" : ` Distância de ${Math.round(distance)} m, ${distance<=radius?"dentro":"fora"} do raio permitido.`;
-      setFeedback(`Margem de erro do aparelho: ${Math.ceil(coords.accuracy)} m.${result} Nenhum ponto foi registrado.`);
+      const result = distance === null ? "Local da clínica ainda não configurado." :
+        distance <= radius ? "Localização dentro do raio permitido." : "Localização fora do raio permitido.";
+      setFeedback(result + " Nenhum ponto foi registrado.");
     } catch (e) {setFeedback(e instanceof Error ? e.message : "Localização indisponível.");}
     finally { locating.current=null;setBusy(false); }
   };
