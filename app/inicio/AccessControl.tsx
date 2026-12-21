@@ -78,9 +78,41 @@ export function AccessProvider({ children }: { children: ReactNode }) {
       established.current = true;
       setMember(activeMember); setMembers((colleagues ?? []).map(normalize));
       setBusinesses(rows.map((row) => ({ id: row.business_id, name: row.businesses?.name ?? "Empreendimento" })));
-    } catch { if (request === requestId.current) { connectStorage(null); storageIdentity.current = undefined; permissionSnapshot.current = undefined; clearFileCache(); setStorageScope("signed-out","none"); setMember(null); setMembers([]); setError("Não foi possível carregar suas permissões. Entre novamente ou contate o administrador."); } }
+    } catch { if (request === requestId.current) { clearAccess(); setError("Não foi possível carregar suas permissões. Entre novamente ou contate o administrador."); } }
     finally { if (request === requestId.current) setLoading(false); }
   };
+  function clearAccess() {
+    connectStorage(null);
+    storageIdentity.current = undefined;
+    permissionSnapshot.current = undefined;
+    clearFileCache();
+    setStorageScope("signed-out","none");
+    setMember(null);
+    setMembers([]);
+    setBusinesses([]);
+  }
+  const memberId = member?.id;
+  useEffect(() => {
+    if (!supabaseConfigured || !memberId) return;
+    const db = getSupabase()!;
+    let closed = false;
+    const channel = db.channel(`membership:${memberId}`)
+      .on("postgres_changes", {
+        event: "UPDATE", schema: "public", table: "business_members", filter: `id=eq.${memberId}`
+      }, ({new: row}) => {
+        if (closed || row.id !== memberId) return;
+        if (row.active === false) {
+          ++requestId.current;
+          clearAccess();
+          setLoading(false);
+          setError("Seu acesso a esta clínica foi removido. Fale com o administrador.");
+        } else void load();
+      }).subscribe(status => {
+        // Recheck after connecting or reconnecting to cover missed changes.
+        if (!closed && status === "SUBSCRIBED") void load();
+      });
+    return () => { closed = true; void db.removeChannel(channel); };
+  }, [memberId]);
   useEffect(() => {
     if (!supabaseConfigured) {
       if (!demoAllowed) { setMember(null); setMembers([]); setError("Configure o acesso seguro antes de utilizar o aplicativo."); setLoading(false); return; }
