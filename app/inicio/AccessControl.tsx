@@ -38,11 +38,18 @@ export function AccessProvider({ children }: { children: ReactNode }) {
       if (!db) return;
       const { data: { user }, error: authError } = await db.auth.getUser();
       if (authError || !user) { if (request === requestId.current) { connectStorage(null); storageIdentity.current = undefined; setStorageScope("signed-out","none"); setMember(null); setMembers([]); } return; }
-      const { data: memberships, error: membershipError } = await db.from("business_members").select("*, businesses(name,status,trial_ends_at)").eq("user_id", user.id).eq("active", true);
+      const { data: memberships, error: membershipError } = await db.from("business_members").select("*, businesses(name,status,trial_ends_at)").eq("user_id", user.id);
       if (membershipError) throw membershipError;
-      const rows = memberships ?? [];
+      const rows = (memberships ?? []).filter(row => row.active === true);
       const current = rows.find((row) => row.business_id === (businessId ?? currentBusiness.current)) ?? rows[0];
-      if (!current) throw new Error("Sua conta ainda não está vinculada a um empreendimento. Solicite acesso ao administrador.");
+      if (!current) {
+        if (request !== requestId.current) return;
+        clearAccess();
+        setError(memberships?.some(row => row.active === false)
+          ? "Seu acesso a esta clínica foi removido. Fale com o administrador."
+          : "Sua conta ainda não está vinculada a uma clínica. Solicite acesso ao administrador.");
+        return;
+      }
       if (current.businesses?.status !== 'approved') throw new Error('Sua empresa aguarda aprovação ou está suspensa. Entre em contato com a administração.');
       if (current.businesses?.trial_ends_at && Date.parse(current.businesses.trial_ends_at) <= Date.now()) throw new Error('O período de acesso da empresa terminou. Entre em contato com a administração.');
       const { data: grants, error: grantsError } = await db.from("module_permissions").select("*").eq("business_id", current.business_id);
