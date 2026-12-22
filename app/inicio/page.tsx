@@ -3,7 +3,7 @@ import { recordMetric } from "../../lib/record-metrics";
 import { BusinessMetricsProvider, useBusinessMetrics, recentMonths } from "../../lib/business-metrics";
 import { summarize, periods, brl } from "./finance-model";
 import { checkCapacity } from "../../lib/supabase/capacity";
-import { getSupabase } from "../../lib/supabase/client";
+import { authEmailRedirect, getSupabase } from "../../lib/supabase/client";
 import { loadClinicalRecord, type ClinicalEncounter } from "../../lib/clinical-records";
 import { clinicalPatientId } from "../../lib/patient-identity";
 import { usePersistentState } from '../../lib/use-persistent-state';
@@ -1991,7 +1991,7 @@ function SettingsView({
   const access = useAccess();
   const [profileName,setProfileName]=useState(access.member?.name ?? "");
   const [profileEmail,setProfileEmail]=useState(access.member?.email ?? "");
-  const saveProfile=async()=>{try { if(!isRemoteStorage() || !access.member)throw new Error("A gravação da conta exige conexão com o Supabase."); const db=getSupabase()!;const {error}=await db.rpc("update_own_profile",{business:access.member.businessId,display_name:profileName});if(error)throw new Error(error.message); if(profileEmail.trim().toLowerCase()!==access.member.email.toLowerCase()){const {error:emailError}=await db.auth.updateUser({email:profileEmail.trim().toLowerCase()});if(emailError)throw new Error(emailError.message);notify("Nome salvo. Confirme a alteração de e-mail pelos links recebidos.");}else notify("Perfil salvo com sucesso.");window.dispatchEvent(new Event("gest-access-refresh"));}catch(cause){notify(cause instanceof Error ? cause.message : "Falha ao salvar perfil.");}};
+  const saveProfile=async()=>{try { if(!isRemoteStorage() || !access.member)throw new Error("A gravação da conta exige conexão com o Supabase."); const db=getSupabase()!;const {error}=await db.rpc("update_own_profile",{business:access.member.businessId,display_name:profileName});if(error)throw new Error(error.message); if(profileEmail.trim().toLowerCase()!==access.member.email.toLowerCase()){const {error:emailError}=await db.auth.updateUser({email:profileEmail.trim().toLowerCase()}, { emailRedirectTo: authEmailRedirect() });if(emailError)throw new Error(emailError.message);notify("Nome salvo. Confirme a alteração de e-mail pelos links recebidos.");}else notify("Perfil salvo com sucesso.");window.dispatchEvent(new Event("gest-access-refresh"));}catch(cause){notify(cause instanceof Error ? cause.message : "Falha ao salvar perfil.");}};
   const tab = access.manage || ["Conta", "Aparência"].includes(settingsTabValue) ? settingsTabValue : "Conta";
   useEffect(() => setTab(initialTab), [initialTab]);
   const [notice, setNotice] = useState("");

@@ -6,7 +6,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ClientSelect } from "../../inicio/ClientSelect";
 import AccountProviders from "./AccountProviders";
-import { clearLocalAuthSession, getSupabase, setSessionPersistence, supabaseConfigured } from "../../../lib/supabase/client";
+import { authEmailRedirect, clearLocalAuthSession, getSupabase, setSessionPersistence, supabaseConfigured } from "../../../lib/supabase/client";
 import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 
 const loginPath = "/entrar";
@@ -279,7 +279,7 @@ function Signup({ clinic, setClinic }: { clinic: boolean; setClinic: (value: boo
         email: account.email,
         password: account.password,
         options: {
-          emailRedirectTo: `${window.location.origin}${loginPath}`,
+          emailRedirectTo: authEmailRedirect(),
           data: {
             full_name: account.name, business_name: company, phone: account.phone,
             business_type: valueOf(fields, "Tipo de negócio") || "Clínica",
@@ -498,7 +498,7 @@ function Recovery({ reset, invite }: { reset: boolean; invite?:Invitation }) {
     event.preventDefault();
     const email = valueOf(valuesOf(event.currentTarget), "email");
     await run(async () => {
-      const { error } = await getSupabase()!.auth.resetPasswordForEmail(email, { redirectTo: `${window.location.origin}${loginPath}` });
+      const { error } = await getSupabase()!.auth.resetPasswordForEmail(email, { redirectTo: authEmailRedirect() });
       if (error) throw error;
       setStep("mail");
     }, "Não foi possível solicitar o link agora. Tente novamente.");

@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
-import { demoAllowed, getSupabase, setSessionPersistence, supabaseConfigured } from "../../lib/supabase/client";
+import { authEmailRedirect, demoAllowed, getSupabase, setSessionPersistence, supabaseConfigured } from "../../lib/supabase/client";
 import { useRouter } from "next/navigation";
 import type { ReactNode } from "react";
 import {
@@ -277,7 +277,7 @@ function LoginForms({ view, setView }: { view: LoginView; setView: (view: LoginV
     }
     if (supabaseConfigured) {
       setBusy(true);
-      try { await getSupabase()!.auth.resetPasswordForEmail(email.trim(), { redirectTo: `${window.location.origin}/entrar` }); setMessage("Se o e-mail estiver cadastrado, você receberá as instruções de recuperação."); } catch { setMessage("Não foi possível solicitar a recuperação agora."); } finally { setBusy(false); }
+      try { await getSupabase()!.auth.resetPasswordForEmail(email.trim(), { redirectTo: authEmailRedirect() }); setMessage("Se o e-mail estiver cadastrado, você receberá as instruções de recuperação."); } catch { setMessage("Não foi possível solicitar a recuperação agora."); } finally { setBusy(false); }
       return;
     }
     setMessage("Demonstração: simulando a redefinição, sem enviar e-mail.");
@@ -415,7 +415,7 @@ function SignupForms({ step, setStep }: { step: SignupStep; setStep: (step: Sign
       setBusy(true);
       try {
         const db = getSupabase()!;
-        const { data, error } = await db.auth.signUp({ email: form.email.trim(), password: form.password, options: { emailRedirectTo: `${window.location.origin}/entrar`, data: { full_name: form.name.trim(), business_name: form.company.trim(), phone: form.phone.trim(), business_type: form.businessType, document: form.document.trim(), company_phone: form.companyPhone.trim(), company_email: form.companyEmail.trim(), city: form.city.trim(), state: form.state, requested_plan: selectedPlan } } });
+        const { data, error } = await db.auth.signUp({ email: form.email.trim(), password: form.password, options: { emailRedirectTo: authEmailRedirect(), data: { full_name: form.name.trim(), business_name: form.company.trim(), phone: form.phone.trim(), business_type: form.businessType, document: form.document.trim(), company_phone: form.companyPhone.trim(), company_email: form.companyEmail.trim(), city: form.city.trim(), state: form.state, requested_plan: selectedPlan } } });
         if (error || !data.user) { setMessage("Não foi possível concluir o cadastro. Confira os dados e tente novamente."); return; }
         if (data.session) { const { error: onboardingError } = await db.rpc("create_owned_business", { business_name: form.company.trim(), owner_name: form.name.trim() }); if (onboardingError) { setMessage("Conta criada; o vínculo com o empreendimento ainda precisa ser concluído."); return; } }
         setForm((current) => ({ ...current, password: "", confirmPassword: "" }));

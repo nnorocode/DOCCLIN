@@ -31,3 +31,8 @@ export function getSupabase(): SupabaseClient | null {
   client = createClient(url, publicKey, { auth: { persistSession: true, storage: authStorage, autoRefreshToken: true, detectSessionInUrl: true, storageKey: "gest-supabase-auth" } });
   return client;
 }
+
+export function authEmailRedirect() {
+  const origin = window.location.origin;
+  return (origin === "https://docclin-teste.onrender.com" ? "https://docclin.nnorocode.com" : origin) + "/entrar";
+}

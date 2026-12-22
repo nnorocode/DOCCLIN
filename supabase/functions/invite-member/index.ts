@@ -3,12 +3,15 @@
 import { createClient } from "npm:@supabase/supabase-js@2.117.2";
 Deno.serve(async (request: Request) => {
   const origin = request.headers.get("origin");
+  const docclinOrigin = "https://docclin.nnorocode.com";
   const allowed = [Deno.env.get("APP_ORIGIN"), ...(Deno.env.get("APP_ORIGINS") ?? "").split(",")]
     .map(value => value?.trim().replace(/\/+$/, "")).filter(Boolean);
+  if (allowed.includes("https://docclin-teste.onrender.com")) allowed.push(docclinOrigin);
   const appOrigin = origin === null ? allowed[0] : allowed.find(value => value === origin);
   const headers = { "Content-Type": "application/json", "Vary": "Origin", ...(origin === appOrigin ? { "Access-Control-Allow-Origin": appOrigin!, "Access-Control-Allow-Headers": "authorization, apikey, content-type, x-client-info", "Access-Control-Allow-Methods": "POST, OPTIONS" } : {}) };
   const reply = (body: object, status = 200) => new Response(JSON.stringify(body), { status, headers });
   if (!appOrigin || (origin && origin !== appOrigin)) return reply({ error: "Origin not allowed" }, 403);
+  const redirectTo = (appOrigin === "https://docclin-teste.onrender.com" ? docclinOrigin : appOrigin) + "/entrar";
   if (request.method === "OPTIONS") return new Response(null, { status: 204, headers });
   if (request.method !== "POST") return reply({ error: "Method not allowed" }, 405);
   try {
@@ -35,7 +38,7 @@ Deno.serve(async (request: Request) => {
     if(quotaError) return reply({error:"Invitation temporarily unavailable"},503);
     if(quota!==true) return new Response(JSON.stringify({error:"Too many invitations. Try later."}),{status:429,headers:{...headers,"Retry-After":"600"}});
     const service = createClient(url, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, { auth: { persistSession: false } });
-    const { data, error } = await service.auth.admin.inviteUserByEmail(body.email.trim().toLowerCase(), { redirectTo: `${appOrigin}/entrar`, data: { full_name: body.name.trim() } });
+    const { data, error } = await service.auth.admin.inviteUserByEmail(body.email.trim().toLowerCase(), { redirectTo, data: { full_name: body.name.trim() } });
     if (error?.code === "over_email_send_rate_limit" || error?.status === 429) return reply({error:"email_limit"},429);
     if (error?.code === "email_address_not_authorized") return reply({error:"email_restricted"},403);
     if (error?.code === "email_exists" || error?.code === "user_already_exists") {
@@ -46,7 +49,7 @@ Deno.serve(async (request: Request) => {
       if (lookupError) return reply({error:"Invitation temporarily unavailable"},503);
       if (pending !== true) return reply({error:"existing_account"},409);
       const {error:sendError} = await service.auth.signInWithOtp({
-        email: recipient, options: {shouldCreateUser:false,emailRedirectTo:`${appOrigin}/entrar`}
+        email: recipient, options: {shouldCreateUser:false,emailRedirectTo:redirectTo}
       });
       if (sendError?.status === 429) return reply({error:"email_limit"},429);
       if (sendError) return reply({error:"Invitation could not be sent"},400);
