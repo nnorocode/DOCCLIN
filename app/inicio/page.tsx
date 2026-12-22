@@ -48,7 +48,7 @@ import InfoHint from "./InfoHint";
 import LimitsPreview from "./LimitsPreview";
 import { ClinicReminderActions, ClinicWhatsAppSettings, ClinicWhatsAppInbox } from "./ClinicWhatsApp";
 import { AccessProvider, AccessSettings, useAccess } from "./AccessControl";
-import { appModules, roleLabels } from "../../lib/access-control";
+import { canWrite, moduleForView, appModules, roleLabels } from "../../lib/access-control";
 import { validateAttachment, validateImage, safeAttachmentUrl } from "../../lib/file-security";
 import { ChartModeSelect, FlexibleChart, type ChartMode } from "./ChartModeSelect";
 import { setExactDragPreview } from "./drag-preview";
@@ -811,6 +811,56 @@ function TodayTimeline({ setActive }: { setActive: (view: View) => void }) {
   );
 }
 
+function HomeHeading(){
+  const access=useAccess();
+  const homeNow = new Date();
+  const homeGreeting = homeNow.getHours() < 12 ? "Bom dia" : homeNow.getHours() < 18 ? "Boa tarde" : "Boa noite";
+  const homeDate = homeNow.toLocaleDateString("pt-BR", { weekday: "long", day: "2-digit", month: "long" }).toLocaleUpperCase("pt-BR");
+  return <div className="gest-home-heading">
+        <h1 className="gest-home-greeting">{homeGreeting}, {access.member?.name.split(" ")[0] ?? ""}.</h1>
+        <small className="gest-home-heading-date">{homeDate}</small>
+      </div>;
+}
+
+function HomeQuestion({setActive}:{setActive:(view:View)=>void}){
+  const access=useAccess();
+  const [question,setQuestion]=useState("");
+  return <form className="lab-search-form gest-ai-question" onSubmit={(event) => { event.preventDefault(); if (question.trim()) { window.sessionStorage.setItem(`docclin-assistant-draft:${access.member?.businessId}:${access.member?.userId??access.member?.id}`,question.trim().slice(0,2000)); setActive("Assistente"); } }}>
+          <span className="gest-ai-question-brand"><Sparkles size={13} /> DOC AI</span>
+          <input value={question} onChange={(event) => setQuestion(event.target.value)} placeholder="Pergunte à DOC AI sobre sua rotina..." />
+          <button className="visible" type="submit" aria-label="Enviar pergunta">→</button>
+        </form>;
+}
+
+function StaffHome({setActive}:{setActive:(view:View)=>void}){
+  const access=useAccess();
+  useDataRevision();
+  const count=(key:string)=>readData<unknown[]>(key,[])?.length??0;
+  const suggestions:Array<[View,string,CardTone]>=[
+    ["Agenda",access.allowed("Agenda")?count("gest-agenda-events")+" registros na agenda":"","blue"],
+    ["Clientes",access.allowed("Clientes")?count("gest-clients")+" pacientes cadastrados":"","teal"],
+    ["Prontuário","Acompanhe os atendimentos da clínica.","violet"],
+    ["Atendimento","Confira as conversas da clínica.","amber"],
+    ["Tarefas","Organize suas pendências.","violet"],
+    ["Ponto","Consulte suas marcações.","blue"],
+    ["Primeiros passos","Veja como usar as áreas disponíveis.","teal"],
+    ["Configurações","Ajuste sua aparência e conta.","blue"],
+  ];
+  return <section className="gest-ai-home"><HomeHeading/>
+    <section className="gest-ai-command">
+      <div className="gest-insights-heading"><h2>Minha rotina</h2>
+        <button className="gest-all-insights" onClick={()=>setActive("Assistente")}>Abrir Assistente <span>→</span></button>
+      </div>
+      <div className="gest-ai-recommendations home-insight-grid">
+        {suggestions.filter(([view])=>access.allowed(view)).slice(0,4).map(([view,detail,tone])=>
+          <InsightActionCardPreview key={view} tone={tone} classification={roleLabels[access.member!.role]} title={moduleNames[view]??view}
+            description={detail} action="Abrir" onAction={()=>setActive(view)}/>)}
+      </div>
+      <HomeQuestion setActive={setActive}/>
+    </section>
+  </section>;
+}
+
 function HomeView({ setActive, onOpenClinical }: { setActive: (view: View) => void; onOpenClinical: (event: { id: string; patientId?: string; patientName: string; service: string; coverage: { kind: "Particular" | "Plano"; insurer: string; category: string; authorization: string } }) => void }) {
   const metrics=useBusinessMetrics();
   const access=useAccess();
@@ -818,10 +868,6 @@ function HomeView({ setActive, onOpenClinical }: { setActive: (view: View) => vo
   useDataRevision();
   const [insightsReady,setInsightsReady]=useState(false);
   const finishInsights=useCallback(()=>setInsightsReady(true),[]);
-  const homeNow = new Date();
-  const homeGreeting = homeNow.getHours() < 12 ? "Bom dia" : homeNow.getHours() < 18 ? "Boa tarde" : "Boa noite";
-  const homeDate = homeNow.toLocaleDateString("pt-BR", { weekday: "long", day: "2-digit", month: "long" }).toLocaleUpperCase("pt-BR");
-  const [question, setQuestion] = useState("");
   const [widgetPickerOpen, setWidgetPickerOpen] = useState(false);
   const defaultHomeWidgets = ["Faturamento do período", "Lucro líquido", "Saldo de caixa", "Contas a receber", "Contas a pagar", "Meta de faturamento", "Despesas do período", "Receita recebida", "Vendas realizadas", "Ticket médio"];
   const [homeWidgets, setHomeWidgets] = useState<string[]>(defaultHomeWidgets);
@@ -996,10 +1042,7 @@ function HomeView({ setActive, onOpenClinical }: { setActive: (view: View) => vo
   ];
   return (
     <section className="gest-ai-home">
-      <div className="gest-home-heading">
-        <h1 className="gest-home-greeting">{homeGreeting}, {access.member?.name.split(" ")[0] ?? ""}.</h1>
-        <small className="gest-home-heading-date">{homeDate}</small>
-      </div>
+      <HomeHeading />
       <section className="gest-ai-command">
         <div className="gest-insights-heading">
           <h2>O que eu faria agora <InfoHint fitViewport text="Esta base editorial prioriza planejamento, sustentabilidade financeira e relacionamento. Funciona mesmo sem cadastros e não inventa indicadores, estudos ou resultados. As orientações são gerais: confira a aplicabilidade ao seu negócio. Datas locais e fontes externas precisam de validação antes de serem apresentadas como informações atuais. A personalização automática e a curadoria de estudos ainda não estão conectadas." /></h2>
@@ -1022,11 +1065,7 @@ function HomeView({ setActive, onOpenClinical }: { setActive: (view: View) => vo
           </div></>}
         </div>
         {openedInsight&&<div className="client-document-overlay" onMouseDown={event=>{if(event.target===event.currentTarget)setOpenedInsight(null);}} onKeyDown={event=>{if(event.key==="Escape")setOpenedInsight(null);}}><section className="client-record-panel home-insight-detail" role="dialog" aria-modal="true" aria-label={openedInsight.title}><header><h2>{openedInsight.title}</h2><button type="button" className="lab-create-activity" autoFocus aria-label="Fechar insight" onClick={()=>setOpenedInsight(null)}><X size={16}/></button></header><p>{openedInsight.detail}</p><footer className="client-record-footer"><button className="lab-create-activity" onClick={()=>{setActive(openedInsight.view);setOpenedInsight(null);}}>{openedInsight.action}</button></footer></section></div>}
-        <form className="lab-search-form gest-ai-question" onSubmit={(event) => { event.preventDefault(); if (question.trim()) { if(!access.allowed("Assistente")){showAppToast("O Assistente está disponível para donos e administradores ativos.");return;}window.sessionStorage.setItem(`docclin-assistant-draft:${access.member?.businessId}:${access.member?.userId??access.member?.id}`,question.trim().slice(0,2000)); setActive("Assistente"); } }}>
-          <span className="gest-ai-question-brand"><Sparkles size={13} /> DOC AI</span>
-          <input value={question} onChange={(event) => setQuestion(event.target.value)} placeholder="Pergunte qualquer coisa ao DOC AI sobre o seu negócio..." />
-          <button className="visible" type="submit" aria-label="Enviar pergunta">→</button>
-        </form>
+        <HomeQuestion setActive={setActive} />
       </section>
 
       <div className="gest-today-grid">
@@ -4532,6 +4571,7 @@ function SupportAutomaticCampaigns() {
 }
 
 function SupportView() {
+  const manageAutomation=useAccess().manage;
   const [agendaReturns] = useStoredData<Array<{ id: number; date?: string; client: string; attendanceOutcome?: string; attendanceReview?: { returnAmount?: string; returnUnit?: string } }>>("gest-agenda-events", []);
   const returns = agendaReturns.flatMap(event => {
     if (event.attendanceOutcome !== "completed" || !event.date || !event.attendanceReview) return [];
@@ -4693,14 +4733,14 @@ function SupportView() {
         <button type="button" aria-pressed={workspaceTab === "conversations"} onClick={() => setWorkspaceTab("conversations")}><MessageCircle size={15} />Conversas</button>
         <InfoHint fitViewport text="Conversas. Leia e responda às mensagens recebidas no WhatsApp da clínica e consulte os atendimentos registrados." />
       </div>
-      <div className={workspaceTab === "assistant" ? "active" : ""}>
+      {manageAutomation && <><div className={workspaceTab === "assistant" ? "active" : ""}>
         <button type="button" aria-pressed={workspaceTab === "assistant"} onClick={() => setWorkspaceTab("assistant")}><Bot size={15} />Atendente virtual</button>
         <InfoHint fitViewport text="Atendente virtual. Configure a saudação inicial e o aviso de fora do horário. Use Testar conversa para ver a prévia." />
       </div>
       <div className={workspaceTab === "templates" ? "active" : ""}>
         <button type="button" aria-pressed={workspaceTab === "templates"} onClick={() => setWorkspaceTab("templates")}><Sparkles size={15} />Mensagens automáticas</button>
         <InfoHint fitViewport text="Mensagens automáticas. Configure quando enviar a confirmação de consulta e cadastre modelos de texto para aprovação da Meta." />
-      </div>
+      </div></>}
     </nav>{workspaceTab === "conversations" && isRemoteStorage() && <nav className="support-workspace-tabs" aria-label="Caixas de entrada"><button type="button" className={clinicInbox ? "active" : ""} onClick={() => setClinicInbox(true)}>WhatsApp da clínica</button><button type="button" className={!clinicInbox ? "active" : ""} onClick={() => setClinicInbox(false)}>Atendimentos registrados</button></nav>}{workspaceTab === "conversations" ? isRemoteStorage() && clinicInbox ? <ClinicWhatsAppInbox /> : <div className="support-inbox-shell"><aside className="support-contact-list"><header><div className="lab-search-form client-local-search"><Search size={17} /><input value={conversationSearch} onChange={(event) => setConversationSearch(event.target.value)} placeholder="Buscar conversa..." /></div><span>{visible.length} conversas</span></header><div>{visible.filter((item) => `${item.person} ${item.subject}`.toLowerCase().includes(conversationSearch.toLowerCase())).map((item) => <button type="button" className={selected?.number === item.number ? "active" : ""} key={item.number} onClick={() => setSelectedNumber(item.number)}><i>{item.person.split(" ").map((part) => part[0]).join("").slice(0, 2)}</i><span><strong>{item.person}</strong><small>{item.subject}</small><em className={`support-stage-${item.stage.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/\s+/g, "-")}`}>{item.stage}</em></span><time>{item.updated.replace("Hoje, ", "")}</time></button>)}</div></aside>{selected ? <article className="support-chat" style={{ "--chat-font-size": `${chatFontSize}px` } as React.CSSProperties}><header><i>{selected.person.split(" ").map((part) => part[0]).join("").slice(0, 2)}</i><span><strong>{selected.person}</strong><small>{selected.phone} · Demonstração local</small></span><ClientSelect compact hideLabel label="Etapa do atendimento" value={selected.stage} onChange={(value) => setItems((current) => current.map((entry) => entry.number === selected.number ? { ...entry, stage: value } : entry))} options={supportStages} /><div className="support-font-controls" role="group" aria-label="Tamanho da fonte da conversa"><button type="button" aria-label="Diminuir fonte" onClick={() => setChatFontSize((size) => Math.max(12, size - 1))}>A−</button><button type="button" aria-label="Aumentar fonte" onClick={() => setChatFontSize((size) => Math.min(22, size + 1))}>A+</button></div></header>{canManageJourney && <ContactJourney conversation={selected} conversations={items} onChange={()=>setContactJourneys(readJourneys())}/>}<div className="support-chat-history"><small>HOJE</small>{(messages[selected.number] ?? [{ from: "client" as const, text: selected.subject, time: selected.updated.replace("Hoje, ", "") }]).map((message, index) => <div className={message.from} key={`${message.time}-${index}`}><span>{message.from === "ai" ? <b><Bot size={13} />Atendente virtual</b> : null}{message.text}{"attachment" in message && message.attachment ? <a href={message.attachment.url || `data:text/plain;charset=utf-8,${encodeURIComponent(message.attachment.content??"")}`} download={message.attachment.name} className="chat-attachment-link">Abrir / salvar anexo</a> : null}<time>{message.time}</time></span></div>)}</div><footer><MessageAttachments onAttach={file=>setMessages(current=>({...current,[selected.number]:[...(current[selected.number]??[]),{from:"team",text:`📎 ${file.name}`,time:"Agora",attachment:file}]}))}/><textarea className="support-message-draft" rows={draft.includes("\n")?4:1} aria-label="Mensagem preparada" value={draft} onChange={(event) => setDraft(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter" && !event.shiftKey) { event.preventDefault(); sendMessage(); } }} placeholder="Digite uma mensagem (simulação local)..." /><button type="button" className="support-send" onClick={sendMessage} aria-label="Enviar mensagem"><ArrowUpRight size={18} /></button></footer></article> : null}</div> : workspaceTab === "assistant" ? <section className="support-automation-panel"><header><i><Bot size={22} /></i><div><small>ATENDENTE VIRTUAL</small><h2>Automação do WhatsApp</h2><p>Configure como a atendente recebe, direciona e responde os contatos da clínica.</p></div><button type="button" className="lab-create-activity" onClick={() => { setMode("list"); setWorkspaceTab("conversations"); setClinicInbox(false); setSelectedNumber(1); window.alert("Conversa de teste aberta. As mensagens desta prévia permanecem apenas neste navegador."); }}>Testar conversa</button></header><div className="support-rule-grid">{[["greeting", "Saudação inicial", "Envia boas-vindas à primeira mensagem do paciente, inclusive áudio ou imagem."], ["away", "Fora do horário", "Informa o horário de atendimento e registra a solicitação."]].map(([key, title, detail]) => <article key={key}><span><strong>{title}</strong><small>{detail}</small></span><button type="button" className={automaticRules[key] ? "switch on" : "switch"} onClick={() => setAutomaticRules((current) => ({ ...current, [key]: !current[key] }))} aria-pressed={automaticRules[key]}><i /></button></article>)}</div><div className="support-template-list support-attendant-messages">{readyMessageCards(true)}</div></section> : <section className="support-automation-panel support-templates"><header><i><Sparkles size={22} /></i><div><small>MENSAGENS AUTOMÁTICAS</small><h2>Respostas pré-programadas</h2><p>Textos prontos para agilizar conversas frequentes no WhatsApp.</p></div></header><MessageAutomationSettings readyMessages={templates.length > 4 ? readyMessageCards(false) : undefined}/></section>}</section>}
     {mode === "list" && workspaceTab === "templates" ? <SupportAutomaticCampaigns /> : null}
     {clientHistoryOpen && linkedClient ? <div className="support-client-history-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setClientHistoryOpen(false); }}><section className="support-client-history" role="dialog" aria-modal="true" aria-label={`Histórico de ${linkedClient[2]}`}><header><button type="button" className="lab-create-activity" onClick={() => setClientHistoryOpen(false)}><ChevronLeft size={16} />Voltar à conversa</button><div><small>HISTÓRICO DO CLIENTE</small><h2>{linkedClient[2]}</h2><p>{linkedClient[0]} · {linkedClient[4]} · {linkedClient[3]}</p></div></header><div className="support-client-history-summary"><article><small>Data de nascimento</small><strong>{linkedClient[9] ? new Date(`${linkedClient[9]}T12:00:00`).toLocaleDateString("pt-BR") : "Não informada"}</strong></article><article><small>Total comprado</small><strong>{linkedClient[7]}</strong></article><article><small>Status</small><strong>{linkedClient[8]}</strong></article></div><h3>Atendimentos e pagamentos</h3><div className="support-client-history-list">{[["23/05/2025 · 14:20", "Serviço realizado · Avaliação e limpeza", "R$ 3.250,00 · Crédito Visa · 2 parcelas · Concluída"], ["21/05/2025 · 10:15", "Atendimento · Procedimento estético", "R$ 12.800,00 · Pix à vista · Pendente"], ["12/05/2025 · 16:00", "Pagamento recebido", "R$ 3.250,00 · Pix · Venda #VND-1278"]].map(([date, title, detail]) => <article key={date}><i /><div><strong>{title}</strong><small>{detail}</small></div><time>{date}</time></article>)}</div><footer><button type="button" className="lab-create-activity" onClick={() => setClientHistoryOpen(false)}>Voltar à conversa</button></footer></section></div> : null}
@@ -4780,8 +4820,11 @@ function EnhancedModuleView({ view }: { view: View }) {
         onBack={() => setSelected(null)}
       />
     );
-  const canEditRecord = (row: string[]) => view !== "Ordens de Serviço" || readRecordFields(row)._completion !== "true";
+  const moduleId=moduleForView(view)!;
+  const canCreate=canWrite(access.member,moduleId,"create");
+  const canEditRecord = (row: string[]) => canWrite(access.member,moduleId,"edit") && (view !== "Ordens de Serviço" || readRecordFields(row)._completion !== "true");
   const openRecord = async () => {
+    if(!canCreate) return showAppToast("Sem permissão para cadastrar.");
     try {
       if (view==="Catálogo" && isRemoteStorage()) await checkCapacity(access.member?.businessId ?? "", "Catálogo");
       setForm("new");
@@ -4837,6 +4880,7 @@ function EnhancedModuleView({ view }: { view: View }) {
           onQuery={setQuery}
           onSort={setSort}
           onEdit={(row) => {
+            if(!canEditRecord(row)) return showAppToast("Sem permissão para editar.");
             setSelected(row);
             setForm("edit");
           }}
@@ -4909,7 +4953,7 @@ function EnhancedModuleView({ view }: { view: View }) {
             />
           ))}
           <ClientSelect label="Ordenar por" value={sort} onChange={setSort} options={["Mais recentes", "Mais antigos", "A–Z", "Z–A", "Maior valor", "Menor valor"]} />
-          <button className="lab-create-activity" onClick={openRecord}>
+          <button className="lab-create-activity" disabled={!canCreate} onClick={openRecord}>
             <Plus size={17} />
             {config.label}
           </button>
@@ -5356,6 +5400,7 @@ function TeamAttendanceView({ onOpenClock }: { onOpenClock: () => void }) {
 }
 
 function FirstStepsView({ onNavigate }: { onNavigate: (view: View) => void }) {
+  const access=useAccess();
   const steps: Array<{ title: string; detail: string; view: View; icon: LucideIcon }> = [
     { title: "Cadastre seus serviços", detail: "Defina preços, duração e responsáveis para agilizar a Agenda.", view: "Catálogo", icon: BriefcaseBusiness },
     { title: "Cadastre seus produtos", detail: "Organize o catálogo usado em vendas, atendimentos e propostas.", view: "Catálogo", icon: ShoppingBag },
@@ -5364,10 +5409,11 @@ function FirstStepsView({ onNavigate }: { onNavigate: (view: View) => void }) {
     { title: "Revise o financeiro", detail: "Ajuste categorias e confira como vendas e atendimentos chegam ao caixa.", view: "Financeiro", icon: WalletCards },
     { title: "Comece a operar", detail: "Com os cadastros prontos, agende a primeira atividade.", view: "Agenda", icon: CalendarDays },
   ];
+  if(!access.manage) steps.push({title:"Conheça o Assistente",detail:"Faça perguntas sobre sua rotina.",view:"Assistente",icon:Sparkles});
   return <section className="first-steps-page">
     <header className="v2-intro client-compact-intro"><div><h1>Primeiros passos</h1></div></header>
-    <article className="first-steps-hero"><span><BookOpen size={24} /></span><div><small>TUTORIAL GERAL</small><h2>Prepare seu negócio em 6 passos</h2></div><strong>Escolha uma etapa</strong></article>
-    <section className="first-steps-grid">{steps.map((step, index) => { const Icon = step.icon; return <button type="button" key={step.title} onClick={() => onNavigate(step.view)}><em>{String(index + 1).padStart(2, "0")}</em><i><Icon size={20} /></i><span><strong>{step.title}</strong><small>{step.detail}</small></span><ArrowUpRight size={17} /></button>; })}</section>
+    <article className="first-steps-hero"><span><BookOpen size={24} /></span><div><small>TUTORIAL GERAL</small><h2>Conheça suas áreas</h2></div><strong>Escolha uma etapa</strong></article>
+    <section className="first-steps-grid">{steps.filter(step=>access.allowed(step.view)).map((step, index) => { const Icon = step.icon; return <button type="button" key={step.title} onClick={() => onNavigate(step.view)}><em>{String(index + 1).padStart(2, "0")}</em><i><Icon size={20} /></i><span><strong>{step.title}</strong><small>{step.detail}</small></span><ArrowUpRight size={17} /></button>; })}</section>
   </section>;
 }
 
@@ -5469,11 +5515,11 @@ function InicioApp() {
 
   let page =
     active === "Início" ? (
-      access.allowed("Financeiro") ? <HomeView setActive={setActive} onOpenClinical={(event) => {
+      access.manage ? <HomeView setActive={setActive} onOpenClinical={(event) => {
         if (!access.allowed("Prontuário")) { showAppToast("Solicite acesso ao prontuário."); return; }
         const patientId = clinicalPatientId(event); if (!patientId) return;
         setClinicalContext({ patientId, patientName: event.patientName, appointment: { id: event.id, service: event.service, coverage: event.coverage }, origin: "Início" }); setActive("Prontuário");
-      }} /> : <section className="client-record-panel"><header><h2>Minha rotina</h2></header><p>{roleLabels[access.member!.role]} · acesse as áreas liberadas para você.</p><div className="access-module-grid">{appModules.filter(([, label]) => label !== "Início" && access.allowed(label)).map(([id, label]) => <button key={id} className="lab-create-activity" onClick={() => setActive(label as View)}>{label}</button>)}</div></section>
+      }} /> : <StaffHome setActive={setActive}/>
     ) : active === "Agenda" ? (
       <AgendaExperience onOpenClinical={(event) => {
         if (!access.allowed("Prontuário")) { showAppToast("Solicite acesso ao prontuário."); return; }
@@ -5481,7 +5527,7 @@ function InicioApp() {
         setClinicalContext({ patientId, patientName: event.patientName, appointment: { id: event.id, service: event.service, coverage: event.coverage }, origin: "Agenda" }); setActive("Prontuário");
       }} />
     ) : active === "Clientes" ? (
-      <ClientsExperience onAnamnesis={(id,name)=>{setClinicalContext({patientId:id,patientName:name,origin:"Detalhe"});setActive("Prontuário");}}
+      <ClientsExperience onAnamnesis={!access.allowed("Prontuário")?undefined:(id,name)=>{setClinicalContext({patientId:id,patientName:name,origin:"Detalhe"});setActive("Prontuário");}}
         onDetails={(record) => {
           setSelectedClientRecord(record);
           setActive("Detalhe");
@@ -5540,7 +5586,7 @@ function InicioApp() {
           {storageWarning ? <p className="access-demo-banner" role="alert">O armazenamento do navegador está indisponível ou cheio. As alterações recentes ficam apenas nesta sessão; não feche a página antes de copiar o que precisa.</p> : null}
           {access.mode === "demo" && access.member?.role !== "owner" ? <div className="access-demo-banner">Prévia de acesso: {access.member?.name}<button className="lab-create-activity" onClick={() => access.preview("owner")}>Voltar ao dono</button></div> : null}
           {page}
-          {active === "Agenda" && <ClinicalDrafts onResume={record=>{setClinicalContext({patientId:record.patientId,patientName:record.patientName,appointment:record.draft?.appointmentId?{id:record.draft.appointmentId,service:record.draft.service,coverage:record.coverage}:undefined,origin:"Agenda"});setActive("Prontuário");}}/>}
+          {active === "Agenda" && access.allowed("Prontuário") && <ClinicalDrafts onResume={record=>{setClinicalContext({patientId:record.patientId,patientName:record.patientName,appointment:record.draft?.appointmentId?{id:record.draft.appointmentId,service:record.draft.service,coverage:record.coverage}:undefined,origin:"Agenda"});setActive("Prontuário");}}/>}
           {clinicalContext && access.allowed("Prontuário") ? <div hidden={active !== "Prontuário"}><ClinicalWorkspace onMessage={() => setActive("Atendimento")} documentModels={readData<string[][]>("gest-document-records", [])} key={`${clinicalContext.patientId}:${clinicalContext.appointment?.id ?? "client"}`} patientId={clinicalContext.patientId} patientName={clinicalContext.patientName} appointment={clinicalContext.appointment} onBack={() => {setClinicalContext(null);setActive("Prontuário");}} /></div> : null}
           {appToast ? <div key={toastToken} className={`gest-app-toast ${/remov|exclu|apag/i.test(appToast) ? "is-delete" : /erro|não foi possível|falha/i.test(appToast) ? "is-error" : ""}`} role="status">{/remov|exclu|apag/i.test(appToast) ? <Trash2 size={17} /> : <CheckCircle2 size={17} />}{appToast}</div> : null}
           {access.manage && access.allowed(active) && !(["Loja", "Início", "Tarefas", "Projetos", "Propostas", "Catálogo"] as View[]).includes(active) && (

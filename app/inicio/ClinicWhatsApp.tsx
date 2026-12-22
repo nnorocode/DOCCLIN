@@ -6,6 +6,7 @@ import {useEffect,useRef,useState} from "react";
 import {ImagePlus,ArrowUpRight,MessageCircle,Search} from "lucide-react";
 import {getSupabase,supabaseConfigured} from "../../lib/supabase/client";
 import {flushStorage} from "../../lib/local-store";
+import {canWrite} from "../../lib/access-control";
 import {useAccess} from "./AccessControl";
 
 type Signup={appId:string;configId:string;version:string};
@@ -165,6 +166,7 @@ export function ClinicWhatsAppInbox(){
 }
 
 function Inbox({business}:{business:string}){
+  const canReply=canWrite(useAccess().member,"support","create");
   const [status,setStatus]=useState<ConversationStatus|null>(null);
   const [threads,setThreads]=useState<Thread[]>([]);
   const [messages,setMessages]=useState<Message[]>([]);
@@ -244,7 +246,8 @@ function Inbox({business}:{business:string}){
       {selected?<article className="support-chat">
         <header><strong>{selected.contact_name||"+"+recipient}</strong><small>{status.replyMode==="simulation"?"Teste · sem envio real":"WhatsApp da clínica"}</small></header>
         {<div className="support-chat-history">{messages.map(message=><div key={message.id} className={message.direction==="inbound"?"client":"team"}><span>{message.body}<time>{new Date(message.occurred_at).toLocaleString("pt-BR")} · {statuses[message.status]}</time></span></div>)}</div>}
-        {status.replyMode!=="disabled"&&windowOpen===true&&<form className="support-chat-composer" onSubmit={send}>
+        {!canReply&&<p className="workflow-helper">Apenas consulta. Solicite acesso para responder.</p>}
+        {canReply&&status.replyMode!=="disabled"&&windowOpen===true&&<form className="support-chat-composer" onSubmit={send}>
           <textarea className="support-message-draft" aria-label="Resposta" placeholder="Digite sua resposta…" rows={1}
             maxLength={4096} value={draft} onChange={event=>setDraft(event.target.value)}/>
           <button type="submit" className="support-send" disabled={busy||!draft.trim()}>

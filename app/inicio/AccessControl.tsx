@@ -2,9 +2,9 @@
 import { checkCapacity } from "../../lib/supabase/capacity";
 import { useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { AccessContext } from "./AccessContext";
-import { ShieldCheck, Users, Plus } from "lucide-react";
+import { ChevronDown, ShieldCheck, Users, Plus } from "lucide-react";
 import { ClientSelect } from "./ClientsExperience";
-import { appModules, canAccess, canManageAccess, defaultPermissions, roleLabels, validatePermissions, type AccessRole, type BusinessMember, type ModulePermissions } from "../../lib/access-control";
+import { commonModules, actions, actionsFor, canWrite, appModules, canAccess, canManageAccess, defaultPermissions, roleLabels, validatePermissions, type AccessRole, type BusinessMember, type ModulePermissions } from "../../lib/access-control";
 import { appStorage, setStorageScope, connectStorage, flushStorage } from "../../lib/local-store";
 import { businessStorage } from "../../lib/supabase/storage";
 import { clearFileCache } from '../../lib/supabase/files';
@@ -61,7 +61,7 @@ export function AccessProvider({ children }: { children: ReactNode }) {
       const identity = `${current.business_id}:${user.id}`;
       if (request !== requestId.current) return;
       const previousIdentity = storageIdentity.current;
-      const fingerprint = JSON.stringify([activeMember.role,...appModules.map(([module])=>activeMember.permissions[module]===true)]);
+      const fingerprint = JSON.stringify([activeMember.role,validatePermissions(activeMember.permissions)]);
       if (previousIdentity !== identity || permissionSnapshot.current !== fingerprint) {
         if (previousIdentity !== identity) await flushStorage();
         else {
@@ -202,18 +202,41 @@ export function AccessSettings() {
   const [draft, setDraft] = useState<BusinessMember | null>(null);
   const [notice, setNotice] = useState(""); const [busy, setBusy] = useState(false);
   const [name, setName] = useState(""); const [email, setEmail] = useState(""); const [role, setRole] = useState<AccessRole>("reception");
-  useEffect(() => { setDraft(person ? { ...person, permissions: { ...person.permissions } } : null); }, [person]);
+  useEffect(() => { setDraft(person ? { ...person, permissions: { ...person.permissions } } : null); }, [person?.id,person?.role,person?.active,JSON.stringify(person?.permissions)]);
   const act = async (action: () => Promise<void>, message: string) => { setBusy(true); setNotice(""); try { await action(); setNotice(message); } catch (cause) { setNotice(cause instanceof Error ? cause.message : "Não foi possível salvar."); } finally { setBusy(false); } };
   if (!access.manage || !person || !draft) return <section className="client-record-panel"><header><h2>Meu acesso</h2></header><p>Seu administrador define quais áreas você pode utilizar.</p></section>;
   return <section className="access-settings client-record-panel">
     <header><h2><ShieldCheck size={18} />Usuários e acessos</h2></header>
-    <p>Selecione uma pessoa cadastrada, marque ou desmarque as abas e salve para atualizar o acesso. O diretor mantém acesso completo.</p>
+    <p>Abra um grupo para escolher as permissões. Todos têm Início, Assistente, Limites, Primeiros passos e Configurações. Dentistas e recepcionistas podem ajustar apenas Aparência e Conta em Configurações.</p>
     <div className="access-settings-controls">
       <div className="access-control-select"><ClientSelect label="Usuário" value={`${person.name} · ${person.email}`} onChange={(value) => setSelected(activeMembers.find((row) => `${row.name} · ${row.email}` === value)?.id ?? person.id)} options={activeMembers.map((row) => `${row.name} · ${row.email}`)} /></div>
       <div className="access-control-select">{draft.role === "owner" ? <label>Perfil<strong>{roleLabels.owner}</strong></label> : <ClientSelect label="Perfil" value={roleLabels[draft.role]} onChange={(value) => { const nextRole = (Object.entries(roleLabels).find(([, label]) => label === value)?.[0] ?? draft.role) as AccessRole; setDraft({ ...draft, role: nextRole, permissions: defaultPermissions(nextRole) }); }} options={Object.entries(roleLabels).filter(([id]) => id !== "owner").map(([, label]) => label)} />}</div>
       <label className="access-check"><input type="checkbox" checked={draft.active} disabled={busy || person.role === "owner" || person.id === access.member?.id} onChange={() => setRemoving(person.id)} />Acesso ativo</label>
     </div>
-    <div className="access-module-grid">{appModules.map(([id, label, group]) => <label key={id}><input type="checkbox" checked={draft.role === "owner" || draft.role === "admin" || draft.permissions[id] === true} disabled={draft.role === "owner" || draft.role === "admin"} onChange={(event) => setDraft({ ...draft, permissions: { ...draft.permissions, [id]: event.target.checked } })} /><span>{label}<small>{group}</small></span></label>)}</div>
+    <div className="access-groups" key={draft.id}>
+      {Array.from(new Set(appModules.map(([, , group])=>group))).map(group=>{
+        const modules=appModules.filter(([, , section])=>section===group);
+        const locked=busy || canManageAccess(draft) || person.id===access.member?.id;
+        const granted=modules.filter(([,view])=>canAccess(draft,view)).length;
+        return <details key={group}>
+          <summary>{group}<small>{granted} de {modules.length}</small><ChevronDown size={16}/></summary>
+          <div className="access-module-grid">{modules.map(([id,view])=>{
+            const fixed=commonModules.has(id);
+            const visible=canAccess(draft,view);
+            const name=({clients:"Pacientes",clinical:"Consultas e prontuário",support:"Mensagens",team:"Colaboradores"} as Record<string,string>)[id]??view;
+            return <div key={id} className="access-submodule">
+              <label><input type="checkbox" checked={visible} disabled={locked||fixed}
+                onChange={event=>setDraft({...draft,permissions:{...draft.permissions,[id]:event.target.checked}})}/>
+                <span>{name}<small>{fixed?"Todos os perfis":"Visualizar"}</small></span></label>
+              {visible && actionsFor(id).map(action=><label key={action}>
+                <input type="checkbox" aria-label={actions[action]+" · "+name} checked={canWrite(draft,id,action)} disabled={locked}
+                  onChange={event=>setDraft({...draft,permissions:{...draft.permissions,[id+":"+action]:event.target.checked}})}/>
+                {id==="time_clock"?"Registrar ponto":id==="support"&&action==="create"?"Cadastrar e responder":actions[action]}</label>)}
+            </div>;
+          })}</div>
+        </details>;
+      })}
+    </div>
     <footer className="client-record-footer access-settings-actions"><button className="lab-create-activity" disabled={busy || person.role === "owner" || person.id === access.member?.id} onClick={() => void act(() => access.saveMember(draft), "Permissões salvas.")}>Salvar acessos</button>{person.active && person.role !== "owner" && person.id !== access.member?.id ? <button type="button" className="lab-create-activity" disabled={busy} onClick={() => setRemoving(person.id)}>Remover acesso</button> : null}{access.mode === "demo" && person.active ? <button className="lab-create-activity is-secondary" onClick={() => access.preview(person.id)}>Visualizar como {person.name}</button> : null}</footer>
     <dialog ref={dialog} className="client-documents-dialog" aria-labelledby="remove-access-title" aria-describedby="remove-access-text" onClose={() => setRemoving(undefined)}>
       <header><h2 id="remove-access-title"><ShieldCheck size={18}/>Remover acesso?</h2></header>

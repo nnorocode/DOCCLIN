@@ -11426,3 +11426,12 @@ body .gest-compact-page .tutorial-storyboard-unified .tutorial-unified-frame > p
 .gest-topbar-search .quick-results > button[aria-current=true] { background:rgba(111,159,212,.15); }
 .quick-results > small { padding:12px; }
 .quick-results b { overflow-wrap:anywhere; }
+
+.access-groups details {border-bottom:1px solid var(--gest-divider,#dce5ef)}
+.access-groups summary {display:flex;align-items:center;gap:12px;padding:14px 4px;cursor:pointer;font-weight:600;list-style:none}
+.access-groups summary::-webkit-details-marker {display:none}
+.access-groups summary small {margin-left:auto;font-weight:400}
+.access-groups details[open] summary svg {transform:rotate(180deg)}
+.settings-modern .access-groups .access-module-grid {grid-template-columns:repeat(auto-fill,minmax(min(100%,200px),1fr));margin-top:0;align-items:start}
+.access-submodule {display:grid;gap:6px}
+.settings-modern .access-submodule label+label {margin-left:14px;padding-block:7px;font-size:12px}

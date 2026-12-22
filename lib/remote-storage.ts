@@ -46,7 +46,7 @@ export class RemoteStorage {
     this.queues.set(key, pending);
     void pending.catch(cause => {
       if (this.closed || this.failure) return;
-      if (cause instanceof Error && cause.message.startsWith("Limite de ")) {
+      if (cause instanceof Error && (cause.message.startsWith("Limite de ") || cause.message.includes("Seu perfil não permite"))) {
         // Discard this optimistic write and any dependent writes on this key.
         if (this.queues.get(key) !== pending) return;
         this.queues.delete(key);

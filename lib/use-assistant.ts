@@ -17,7 +17,7 @@ export function useAssistant(business?:string,userId?:string) {
   const {data,error:unavailable}=await db.functions.invoke('assistant',{body:{business,action:'status'}});
   if(scope.current!==identity)return;
   if(unavailable){setFailure({identity,message:'Integração de IA aguardando configuração e ativação.'});return;}
-  setSnapshot({identity,status:data.status,history:data.history??[]});
+  setSnapshot(previous=>({identity,status:data.status,history:data.status.management===false && previous.identity===identity ? previous.history : data.history??[]}));
  },[business,identity]);
  // eslint-disable-next-line react-hooks/set-state-in-effect -- External data loads update state only after awaited RPC responses.
  useEffect(()=>{scope.current=identity;sending.current=false;request.current=null;void load().catch(cause=>{if(scope.current===identity)setFailure({identity,message:cause.message});});return()=>{scope.current='';};},[load,identity]);

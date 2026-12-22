@@ -197,6 +197,11 @@ Deno.serve(async request=>{
       const permission=await user.from('module_permissions').select('allowed').eq('business_id',business).eq('member_id',member.id).eq('module','support').maybeSingle();
       if(permission.error)throw new Error('database');
       if(!permission.data?.allowed)return reply({error:'Sem acesso a Mensagens.'},403);
+      if(input.action==='reply'){
+        const grant=await user.from('module_permissions').select('allowed').eq('business_id',business).eq('member_id',member.id).eq('module','support:create').maybeSingle();
+        if(grant.error)throw new Error('database');
+        if(grant.data?.allowed===false)return reply({error:'Sem permissão para responder.'},403);
+      }
     }
     const result=await db.from('clinic_whatsapp_connections').select(columns).eq('business_id',business).maybeSingle();
     if(result.error)throw new Error('database');

@@ -8,6 +8,7 @@ import { agendaRecordDate } from "../../lib/operational-data";
 
 import InfoHint from "../inicio/InfoHint";
 import { ClientSelect } from "../inicio/ClientsExperience";
+import { canWrite } from "../../lib/access-control";
 import { AccessProvider, useAccess } from "../inicio/AccessControl";
 
 import {
@@ -879,6 +880,7 @@ export function AgendaPreview({ onOpenClinical }: { onOpenClinical?: (event: { i
   const [slotHeight, setSlotHeight] = useState(24);
   const [today, setToday] = useState(() => new Date());
   const [selectedDate, setSelectedDate] = useState(() => new Date());
+  const agendaMember=useAccess().member;
   const [events, setEvents] = usePersistentState<AgendaEvent[]>('gest-agenda-events', initialAgendaEvents, []);
   const [tasks] = usePersistentState<Array<{ id: string; title: string; due: string }>>("gest-workflow-tasks", [], []);
   const [projects] = usePersistentState<Array<{ id: string; name: string; due: string }>>("gest-workflow-projects", [], []);
@@ -1046,6 +1048,7 @@ export function AgendaPreview({ onOpenClinical }: { onOpenClinical?: (event: { i
   };
 
   const saveEvent = (draft: EventDraft) => {
+    if(!canWrite(agendaMember,'agenda',editingEvent?'edit':'create'))return announceAppAction('Sem permissão para salvar esta atividade.');
     const patientId = patientIdForName(draft.client) ?? (draft.client === editingEvent?.client ? editingEvent.patientId : undefined);
     if (editingEvent) {
       setEvents((current) => current.map((item) => item.id === editingEvent.id ? { ...item, patientId, calendar:draft.calendar, responsible:draft.responsible,location:draft.location,note:draft.note,videoUrl:draft.videoUrl,eventType:draft.eventType,tone:draft.tone,date:draft.date,startMinutes:draft.startMinutes,durationSlots:draft.durationSlots,status:draft.status, title: draft.title.trim() || item.title, priority: draft.priority, reminder: draft.reminder, repeat: draft.repeat, service: draft.service.trim() || item.service, client: draft.client.trim() || item.client, person: draft.client.trim() || item.person, coverageKind: draft.coverageKind, insurer: draft.insurer, category: draft.category, authorization: draft.authorization } : item));
@@ -1237,7 +1240,7 @@ export function AgendaPreview({ onOpenClinical }: { onOpenClinical?: (event: { i
       ) : null}
       {editingEvent || creatingEvent ? (
         <div className="lab-agenda-modal" role="dialog" aria-modal="true" aria-label={editingEvent ? "Editar atividade" : "Adicionar à agenda"} onClick={closeEventModal}>
-          <div onClick={(event) => event.stopPropagation()}><EventCardPreview heading={editingEvent ? "Editar atividade" : "Adicionar à agenda"} initialResponsible={editingEvent?.responsible} initialLocation={editingEvent?.location} initialNote={editingEvent?.note} initialTone={editingEvent?.tone === "rose" ? "peach" : editingEvent?.tone} initialVideoUrl={editingEvent?.videoUrl} initialEventType={editingEvent?.eventType} initialDate={editingEvent ? agendaRecordDate(editingEvent) : selectedDate.toLocaleDateString("en-CA")} initialStart={editingEvent?agendaTime(editingEvent.startMinutes):undefined} initialEnd={editingEvent?agendaTime(editingEvent.startMinutes+editingEvent.durationSlots*15):undefined} initialStatus={editingEvent?.status} initialTitle={editingEvent?.title ?? ""} initialPriority={editingEvent?.priority} initialReminder={editingEvent?.reminder} initialRepeat={editingEvent?.repeat} initialCalendar={editingEvent?.calendar} initialService={editingEvent?.service} initialClient={editingEvent?.client} initialCoverageKind={editingEvent?.coverageKind} initialInsurer={editingEvent?.insurer} initialCategory={editingEvent?.category} initialAuthorization={editingEvent?.authorization} onClose={closeEventModal} onCancel={closeEventModal} onSave={saveEvent} onReview={editingEvent && !["completed", "canceled"].includes(editingEvent.status ?? "") ? () => { const event = editingEvent; closeEventModal(); openAttendanceReview(event); } : undefined} onDelete={editingEvent && editingEvent.status !== "completed" ? () => { setEvents((current) => current.filter((item) => item.id !== editingEvent.id)); announceAppAction("Atividade excluída com sucesso."); closeEventModal(); } : undefined} /></div>
+          <div onClick={(event) => event.stopPropagation()}><EventCardPreview heading={editingEvent ? "Editar atividade" : "Adicionar à agenda"} initialResponsible={editingEvent?.responsible} initialLocation={editingEvent?.location} initialNote={editingEvent?.note} initialTone={editingEvent?.tone === "rose" ? "peach" : editingEvent?.tone} initialVideoUrl={editingEvent?.videoUrl} initialEventType={editingEvent?.eventType} initialDate={editingEvent ? agendaRecordDate(editingEvent) : selectedDate.toLocaleDateString("en-CA")} initialStart={editingEvent?agendaTime(editingEvent.startMinutes):undefined} initialEnd={editingEvent?agendaTime(editingEvent.startMinutes+editingEvent.durationSlots*15):undefined} initialStatus={editingEvent?.status} initialTitle={editingEvent?.title ?? ""} initialPriority={editingEvent?.priority} initialReminder={editingEvent?.reminder} initialRepeat={editingEvent?.repeat} initialCalendar={editingEvent?.calendar} initialService={editingEvent?.service} initialClient={editingEvent?.client} initialCoverageKind={editingEvent?.coverageKind} initialInsurer={editingEvent?.insurer} initialCategory={editingEvent?.category} initialAuthorization={editingEvent?.authorization} onClose={closeEventModal} onCancel={closeEventModal} onSave={saveEvent} onReview={editingEvent && !["completed", "canceled"].includes(editingEvent.status ?? "") ? () => { const event = editingEvent; closeEventModal(); openAttendanceReview(event); } : undefined} onDelete={canWrite(agendaMember,"agenda","delete") && editingEvent && editingEvent.status !== "completed" ? () => { setEvents((current) => current.filter((item) => item.id !== editingEvent.id)); announceAppAction("Atividade excluída com sucesso."); closeEventModal(); } : undefined} /></div>
         </div>
       ) : null}
     </section>
