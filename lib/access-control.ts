@@ -28,7 +28,7 @@ export function canWrite(member: BusinessMember|null,id: ModuleId,action: WriteA
   return member.permissions[id]===true && actionsFor(id).includes(action) &&
     (member.permissions[`${id}:${action}`] ?? !(member.role==="reception" && id==="catalog"));
 }
-export type BusinessMember = { id: string; userId?: string; businessId: string; name: string; email: string; role: AccessRole; active: boolean; permissions: ModulePermissions };
+export type BusinessMember = { id: string; photo?: string; userId?: string; businessId: string; name: string; email: string; role: AccessRole; active: boolean; permissions: ModulePermissions };
 export const roleLabels: Record<AccessRole, string> = { owner: "Diretor", admin: "Administrador", reception: "Recepcionista", employee: "Dentista" };
 export function moduleForView(view: string): ModuleId | undefined {
   if (view === "Detalhe") return "clients";

@@ -11435,3 +11435,18 @@ body .gest-compact-page .tutorial-storyboard-unified .tutorial-unified-frame > p
 .settings-modern .access-groups .access-module-grid {grid-template-columns:repeat(auto-fill,minmax(min(100%,200px),1fr));margin-top:0;align-items:start}
 .access-submodule {display:grid;gap:6px}
 .settings-modern .access-submodule label+label {margin-left:14px;padding-block:7px;font-size:12px}
+
+.unavailable-referrals {opacity:.62;pointer-events:none}
+.settings-modern .settings-section-card.access-settings>p {margin:15px 0;line-height:1.55}
+.settings-modern .access-settings .access-groups {margin:12px 0}
+.settings-modern .access-settings .access-groups summary {font-size:13px;color:inherit}
+.settings-profile-summary>i,.settings-profile-summary>button {flex-shrink:0}
+.settings-profile-summary>span {min-width:0;overflow-wrap:anywhere}
+.settings-profile-summary>i img,.v2-avatar>img {width:100%;height:100%;object-fit:cover;border-radius:50%}
+.account-edit,.account-devices,.account-devices>div {display:grid;gap:12px;min-width:0}
+.account-edit {margin-bottom:16px}
+.account-edit p,.account-devices small {font-size:12px;line-height:1.5}
+.account-photo,.account-edit footer,.account-devices footer {display:flex;flex-wrap:wrap;align-items:center;gap:10px}
+.account-photo label,.account-photo button,.account-devices button {background:transparent;border:1px solid var(--gest-divider,#dce5ef);border-radius:22px;padding:8px 12px;font-size:12px;color:inherit;cursor:pointer}
+.account-devices>div {border-top:1px solid var(--gest-divider,#dce5ef);padding-top:12px;font-size:13px;gap:7px}
+@media(max-width:600px){.settings-profile-summary{flex-wrap:wrap}.settings-profile-summary>span{max-width:calc(100% - 58px)}}

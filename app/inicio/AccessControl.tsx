@@ -56,6 +56,12 @@ export function AccessProvider({ children }: { children: ReactNode }) {
       if (grantsError) throw grantsError;
       const normalize = (row: typeof current): BusinessMember => ({ id: row.id, userId: row.user_id, businessId: row.business_id, name: row.display_name, email: row.email, role: row.role, active: row.active, permissions: (row.role === "owner" || row.role === "admin") ? defaultPermissions(row.role) : Object.fromEntries((grants ?? []).filter((grant) => grant.member_id === row.id).map((grant) => [grant.module, grant.allowed === true])) });
       const activeMember = normalize(current);
+      const {data:options,error:optionsError}=await db.rpc("own_options",{business:current.business_id});
+      if(optionsError?.code==="P4010"){
+        if(request===requestId.current){clearLocalAuthSession();connectStorage(null);setMember(null);window.location.assign("/entrar");}
+        return;
+      }
+      activeMember.photo=options?.photo;
       const { data: colleagues, error: colleaguesError } = await db.from("business_members").select("*").eq("business_id", current.business_id);
       if (colleaguesError) throw colleaguesError;
       const identity = `${current.business_id}:${user.id}`;
@@ -205,8 +211,8 @@ export function AccessSettings() {
   useEffect(() => { setDraft(person ? { ...person, permissions: { ...person.permissions } } : null); }, [person?.id,person?.role,person?.active,JSON.stringify(person?.permissions)]);
   const act = async (action: () => Promise<void>, message: string) => { setBusy(true); setNotice(""); try { await action(); setNotice(message); } catch (cause) { setNotice(cause instanceof Error ? cause.message : "Não foi possível salvar."); } finally { setBusy(false); } };
   if (!access.manage || !person || !draft) return <section className="client-record-panel"><header><h2>Meu acesso</h2></header><p>Seu administrador define quais áreas você pode utilizar.</p></section>;
-  return <section className="access-settings client-record-panel">
-    <header><h2><ShieldCheck size={18} />Usuários e acessos</h2></header>
+  return <section className="v2-card settings-section-card access-settings">
+    <header className="settings-section-head"><div><small>PERMISSÕES DA EQUIPE</small><h2><ShieldCheck size={18} />Usuários e acessos</h2></div><Users size={21}/></header>
     <p>Abra um grupo para escolher as permissões. Todos têm Início, Assistente, Limites, Primeiros passos e Configurações. Dentistas e recepcionistas podem ajustar apenas Aparência e Conta em Configurações.</p>
     <div className="access-settings-controls">
       <div className="access-control-select"><ClientSelect label="Usuário" value={`${person.name} · ${person.email}`} onChange={(value) => setSelected(activeMembers.find((row) => `${row.name} · ${row.email}` === value)?.id ?? person.id)} options={activeMembers.map((row) => `${row.name} · ${row.email}`)} /></div>

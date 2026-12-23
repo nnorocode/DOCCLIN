@@ -3,7 +3,8 @@ import { recordMetric } from "../../lib/record-metrics";
 import { BusinessMetricsProvider, useBusinessMetrics, recentMonths } from "../../lib/business-metrics";
 import { summarize, periods, brl } from "./finance-model";
 import { checkCapacity } from "../../lib/supabase/capacity";
-import { authEmailRedirect, getSupabase } from "../../lib/supabase/client";
+import AccountSettings from "./AccountSettings";
+import { getSupabase } from "../../lib/supabase/client";
 import { loadClinicalRecord, type ClinicalEncounter } from "../../lib/clinical-records";
 import { clinicalPatientId } from "../../lib/patient-identity";
 import { usePersistentState } from '../../lib/use-persistent-state';
@@ -536,7 +537,7 @@ function Topbar({
           {access.manage && unreadNotifications > 0 ? <b>{unreadNotifications}</b> : null}
         </button>
         <button className="gest-account-trigger" type="button" aria-haspopup="menu" aria-expanded={accountOpen} onClick={() => { setNotificationOpen(false); setHelpOpen(false); setAccountOpen((open) => !open); }}>
-          <span className="v2-avatar">{access.member?.name.split(" ").slice(0, 2).map((part) => part[0]).join("")}<i /></span>
+          <span className="v2-avatar">{access.member?.photo?<img src={access.member.photo} alt=""/>:access.member?.name.split(" ").slice(0, 2).map((part) => part[0]).join("")}<i /></span>
           <span>
             <strong>{access.member?.name}</strong>
             <small>{access.member?.email}</small>
@@ -661,62 +662,11 @@ function ActionLink({ children }: { children: React.ReactNode }) {
 }
 
 // Bloco reutilizável para manter a indicação profissional no rodapé das áreas.
-function ProfessionalRecommendation({ area }: { area: string }) {
-  const [contactsOpen, setContactsOpen] = useState(false);
-  const suggestions: Record<string, [string, string]> = {
-    Agenda: [
-      "Consultor de produtividade",
-      "Organize confirmações, horários e rotinas.",
-    ],
-    Financeiro: [
-      "Contador parceiro",
-      "Apoio para tributos, fluxo de caixa e decisões.",
-    ],
-    Clientes: [
-      "Consultor comercial",
-      "Estratégias de relacionamento e retenção.",
-    ],
-    Configurações: [
-      "Especialista em implantação",
-      "Ajuste processos e permissões com segurança.",
-    ],
-  };
-  const [name] = suggestions[area] ?? [
-    "Especialista DOCCLIN",
-    "Apoio prático para esta área da operação.",
-  ];
-  useEffect(() => setContactsOpen(false), [area]);
-  const contacts = [
-    { initials: "MC", name: "Marina Costa", role: name, availability: "Disponível hoje" },
-    { initials: "LA", name: "Lucas Almeida", role: "Consultor parceiro", availability: "Resposta em até 1h" },
-    { initials: "AS", name: "Ana Souza", role: "Especialista verificada", availability: "Disponível amanhã" },
-  ];
-  return (
-    <article className={`v2-professional professional-recommendation${contactsOpen ? " is-open" : ""}`}>
-      <div className="professional-summary">
-        <span>INDICAÇÃO PARA ESTA ÁREA</span>
-      </div>
-      <button className="professional-toggle" type="button" aria-expanded={contactsOpen} onClick={() => setContactsOpen((open) => !open)}>
-        Ver contatos
-        <ChevronDown size={16} aria-hidden />
-      </button>
-      {contactsOpen ? (
-        <div className="professional-contact-grid">
-          {contacts.map((contact) => (
-            <article className="professional-contact-card" key={contact.name}>
-              <i>{contact.initials}</i>
-              <div>
-                <strong>{contact.name}</strong>
-                <span>{contact.role}</span>
-                <small>{contact.availability}</small>
-              </div>
-              <ChevronRight size={16} aria-hidden />
-            </article>
-          ))}
-        </div>
-      ) : null}
-    </article>
-  );
+function ProfessionalRecommendation(){
+  return <article className="v2-professional professional-recommendation unavailable-referrals" aria-disabled="true">
+    <div className="professional-summary"><span>INDICAÇÃO PARA ESTA ÁREA</span></div>
+    <span className="settings-status">Em breve</span>
+  </article>;
 }
 
 function PrioritiesPanel() {
@@ -2028,9 +1978,6 @@ function SettingsView({
   const [settingsTabValue, setTab] = useState(initialTab);
   const [clinicalLetterhead,setClinicalLetterhead]=useState(emptyLetterhead);
   const access = useAccess();
-  const [profileName,setProfileName]=useState(access.member?.name ?? "");
-  const [profileEmail,setProfileEmail]=useState(access.member?.email ?? "");
-  const saveProfile=async()=>{try { if(!isRemoteStorage() || !access.member)throw new Error("A gravação da conta exige conexão com o Supabase."); const db=getSupabase()!;const {error}=await db.rpc("update_own_profile",{business:access.member.businessId,display_name:profileName});if(error)throw new Error(error.message); if(profileEmail.trim().toLowerCase()!==access.member.email.toLowerCase()){const {error:emailError}=await db.auth.updateUser({email:profileEmail.trim().toLowerCase()}, { emailRedirectTo: authEmailRedirect() });if(emailError)throw new Error(emailError.message);notify("Nome salvo. Confirme a alteração de e-mail pelos links recebidos.");}else notify("Perfil salvo com sucesso.");window.dispatchEvent(new Event("gest-access-refresh"));}catch(cause){notify(cause instanceof Error ? cause.message : "Falha ao salvar perfil.");}};
   const tab = access.manage || ["Conta", "Aparência"].includes(settingsTabValue) ? settingsTabValue : "Conta";
   useEffect(() => setTab(initialTab), [initialTab]);
   const [notice, setNotice] = useState("");
@@ -2057,7 +2004,6 @@ function SettingsView({
     return () => { active = false; };
   }, [access.mode, businessId]);
   const [resetConfirmOpen,setResetConfirmOpen]=useState(false);
-  const [emailSummary,setEmailSummary]=useStoredData("gest-email-summary",true);
   const [clients] = useStoredData<unknown[]>("gest-clients", []);
   const [catalog] = useStoredData<string[][]>("gest-catalog-records", []);
   const [pricedCatalog] = useStoredData<string[][]>("gest-priced-catalog", []);
@@ -2301,10 +2247,7 @@ function SettingsView({
           {notice && <div className="settings-save-confirmation" role="status"><CheckCircle2 size={15} />{notice}</div>}
         </article>
       ) : tab === "Conta" ? (
-        <section className="settings-content-grid">
-          <article className="v2-card settings-section-card settings-profile-card"><header className="settings-section-head"><div><small>CONTA PRINCIPAL</small><h2><Settings size={18} />Perfil e notificações</h2></div><UserRound size={21} /></header><div className="settings-profile-summary"><i>{access.member?.name.split(" ").slice(0,2).map((part) => part[0]).join("")}</i><span><b>{access.member?.name}</b><small>{access.member?.email}</small></span><button type="button" onClick={() => notify("Os dados abaixo correspondem ao seu perfil de acesso.")}>Editar perfil</button></div><div className="settings-form-grid"><label>Nome completo<input value={profileName} onChange={event=>setProfileName(event.target.value)} /></label><label>E-mail de acesso<input type="email" value={profileEmail} onChange={event=>setProfileEmail(event.target.value)} /></label></div><Toggle label="Resumo por e-mail" detail="Receba um resumo semanal com os principais indicadores." checked={emailSummary} onChange={setEmailSummary} /><footer><button className="v2-primary" onClick={() => void saveProfile()}><CheckCircle2 size={15} />Salvar conta</button></footer></article>
-          <article className="v2-card settings-section-card settings-side-card"><small>ACESSOS</small><h2><Settings size={18} />Sessão atual</h2><p>Você está usando este dispositivo agora.</p><span className="settings-status">● Sessão neste dispositivo</span><button type="button" onClick={() => notify("Use Sair no menu da conta para encerrar a sessão deste dispositivo.")}>Gerenciar sessões</button></article>
-        </section>
+        <AccountSettings/>
       ) : tab === "Plano" ? (
         <SettingsPlans currentPlan={currentPlan} onCompare={onPlans} />
       ) : tab === "Segurança" ? (
@@ -5561,7 +5504,6 @@ function InicioApp() {
     ) : (
       <Placeholder view={active} />
     );
-  const recommendationArea = active === "Detalhe" ? "Clientes" : active;
   if (!access.allowed(active)) page = <section className="client-record-panel"><h2>Acesso restrito</h2><p>Solicite acesso ao administrador do seu empreendimento.</p></section>;
   return (
     <main className={`${dark ? "gest-v2 dark gest-redesign" : "gest-v2 gest-redesign"}${sidebarCollapsed ? " sidebar-collapsed" : ""}`} style={{ "--sidebar-color": sidebarColor, "--gest-accent": sidebarColor, "--gest-app-scale": appScale * 1.2 / 100 } as React.CSSProperties}>
@@ -5590,7 +5532,7 @@ function InicioApp() {
           {clinicalContext && access.allowed("Prontuário") ? <div hidden={active !== "Prontuário"}><ClinicalWorkspace onMessage={() => setActive("Atendimento")} documentModels={readData<string[][]>("gest-document-records", [])} key={`${clinicalContext.patientId}:${clinicalContext.appointment?.id ?? "client"}`} patientId={clinicalContext.patientId} patientName={clinicalContext.patientName} appointment={clinicalContext.appointment} onBack={() => {setClinicalContext(null);setActive("Prontuário");}} /></div> : null}
           {appToast ? <div key={toastToken} className={`gest-app-toast ${/remov|exclu|apag/i.test(appToast) ? "is-delete" : /erro|não foi possível|falha/i.test(appToast) ? "is-error" : ""}`} role="status">{/remov|exclu|apag/i.test(appToast) ? <Trash2 size={17} /> : <CheckCircle2 size={17} />}{appToast}</div> : null}
           {access.manage && access.allowed(active) && !(["Loja", "Início", "Tarefas", "Projetos", "Propostas", "Catálogo"] as View[]).includes(active) && (
-            <ProfessionalRecommendation area={recommendationArea} />
+            <ProfessionalRecommendation />
           )}
           {guidedTutorial && active === guidedTutorial ? <GuidedTour view={guidedTutorial} onClose={() => setGuidedTutorial(null)} /> : null}
         </main>
