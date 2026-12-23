@@ -136,10 +136,10 @@ export default function AccountSettings(){
      <label>Nome completo<input required maxLength={160} value={name} onChange={e=>setName(e.target.value)}/></label>
      <label>E-mail de acesso<input type="email" required value={email} onChange={e=>setEmail(e.target.value)}/></label>
     </div>
-    <div className="account-photo"><label>Alterar foto<input hidden type="file" accept="image/jpeg,image/png,image/webp" disabled={busy} onChange={async e=>{
+    <div className="account-photo"><button type="button" disabled={busy} onClick={e=>e.currentTarget.parentElement?.querySelector("input")?.click()}>Alterar foto</button><input hidden type="file" accept="image/jpeg,image/png,image/webp" disabled={busy} onChange={async e=>{
      const file=e.target.files?.[0];e.target.value="";if(!file)return;
      setBusy(true);try{setPhoto(await shrink(file));setNotice("");}catch{setNotice("Escolha uma foto JPG, PNG ou WebP de até 5 MB.");}finally{setBusy(false);}
-    }}/></label>{photo&&<button type="button" onClick={()=>setPhoto("")}>Remover foto</button>}</div>
+    }}/>{photo&&<button type="button" onClick={()=>setPhoto("")}>Remover foto</button>}</div>
     <p>O e-mail e a senha valem para todas as clínicas da conta. Para manter sua senha, deixe os campos abaixo em branco.</p>
     <div className="settings-form-grid">
      <label>Senha atual<input type="password" name="current" autoComplete="current-password"/></label>

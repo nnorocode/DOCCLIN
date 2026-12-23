@@ -8057,6 +8057,8 @@ button {
 .settings-modern .logo-field i { background:#7696b6; }
 .settings-modern .logo-field button,
 .settings-profile-summary button,
+.account-edit .account-photo button,
+.account-edit footer button:not(.v2-primary),
 .settings-side-card button { min-height:32px; padding:0 12px; border:1px solid #cbd9e7; border-radius:16px; color:#315d91; background:rgba(255,255,255,.76); font-size:10px; font-weight:650; }
 .settings-modern .v2-business-form footer,
 .settings-section-card footer { margin-top:18px; display:flex; align-items:center; gap:10px; }
@@ -11447,6 +11449,8 @@ body .gest-compact-page .tutorial-storyboard-unified .tutorial-unified-frame > p
 .account-edit {margin-bottom:16px}
 .account-edit p,.account-devices small {font-size:12px;line-height:1.5}
 .account-photo,.account-edit footer,.account-devices footer {display:flex;flex-wrap:wrap;align-items:center;gap:10px}
-.account-photo label,.account-photo button,.account-devices button {background:transparent;border:1px solid var(--gest-divider,#dce5ef);border-radius:22px;padding:8px 12px;font-size:12px;color:inherit;cursor:pointer}
+.account-edit .account-photo button,.account-edit footer button:not(.v2-primary) {cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:6px}
+.account-edit .account-photo button:hover,.account-edit footer button:not(.v2-primary):hover {border-color:#91b8df;background:#edf5ff;color:#245284}
+.account-devices button {background:transparent;border:1px solid var(--gest-divider,#dce5ef);border-radius:22px;padding:8px 12px;font-size:12px;color:inherit;cursor:pointer}
 .account-devices>div {border-top:1px solid var(--gest-divider,#dce5ef);padding-top:12px;font-size:13px;gap:7px}
 @media(max-width:600px){.settings-profile-summary{flex-wrap:wrap}.settings-profile-summary>span{max-width:calc(100% - 58px)}}
