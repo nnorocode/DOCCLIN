@@ -6,17 +6,17 @@ import {useAccess} from "./AccessControl"
 import {run,stages} from "../../supabase/functions/doc-reception/engine"
 
 const actions={slots:"Consultar horários",book:"Agendar consultas",confirm:"Confirmar consultas",move:"Remarcar consultas",cancel:"Cancelar consultas",register:"Cadastrar pacientes",prices:"Informar preços autorizados",record:"Registrar atendimentos",crm:"Atualizar CRM",transfer:"Transferir para a equipe"}
-const initial={active:false,hours:2,duration:30,service:"Consulta",professional:"",greeting:"Olá! Sou a atendente virtual da clínica. Como posso ajudar?",faq:"endereço;localização | Vou confirmar o endereço com a equipe.\naparelho | O orçamento depende de uma avaliação. Deseja agendar?",prices:"",rules:"",schedule:"",permissions:{} as Record<string,boolean>,zone:Intl.DateTimeFormat().resolvedOptions().timeZone}
+const initial={active:false,hours:2,duration:30,service:"Consulta",professional:"",greeting:"Olá! Sou a atendente virtual da clínica. Como posso ajudar?",faq:"",prices:"",rules:"",schedule:"",permissions:{} as Record<string,boolean>,zone:Intl.DateTimeFormat().resolvedOptions().timeZone}
 type Config=typeof initial
 type Draft={state:Record<string,unknown>,values:Record<string,unknown>,messages:string[]}
 const blank:Draft={state:{},values:{},messages:[]}
 export function DocReception({business,children}:{business:string;children:React.ReactNode}){
  const [cfg,set]=useState(initial),[saved,save]=useState(initial),[mode,show]=useState(""),[step,go]=useState(0),[message,notice]=useState(""),[loaded,ready]=useState(false),[custom,columns]=useState<string[]>([]),[busy,wait]=useState(false)
  const [chat,update]=useState(blank),[input,type]=useState("")
- useEffect(()=>{let ok=true;void getSupabase()!.rpc("doc_reception_settings",{b:business}).then(({data,error})=>{
+ useEffect(()=>{let ok=true;ready(false);void getSupabase()!.rpc("doc_reception_settings",{b:business}).then(({data,error})=>{
  if(!ok)return
  if(error){notice("A configuração da DOC IA requer gestão e plano Pro.");return}
- const current={...initial,...data?.config}
+ show("");update(blank);type("");const current={...initial,...data?.config}
  set(current);save(current);columns((data?.stages||[]).filter((x:string)=>!stages.includes(x)));ready(true)
  });return()=>{ok=false}},[business])
  const questions=[
@@ -39,11 +39,11 @@ export function DocReception({business,children}:{business:string;children:React
  function preview(){
  if(!input.trim())return
  const now=new Date(),stamp=now.toISOString()
- const result=run({cfg,values:chat.values,state:chat.state,now:new Date(now.getTime()-now.getTimezoneOffset()*60000).toISOString().slice(0,16),stamp,recipient:'5500000000000',text:input})
- update({state:result.state,values:{...chat.values,...result.changes},messages:[...chat.messages,input,result.reply||"Atendimento encerrado."]});type("")
+ const result=run({cfg,values:{...chat.values,"state:CRM:stages":[...stages,...custom]},state:chat.state,now:new Intl.DateTimeFormat('sv-SE',{timeZone:cfg.zone,dateStyle:'short',timeStyle:'short',hour12:false}).format(now).replace(' ','T'),stamp,recipient:'5500000000000',text:input})
+ update({state:result.state,values:{...chat.values,...result.changes},messages:[...chat.messages,input,(result.reply||"Atendimento encerrado.")+(result.changes["state:CRM:leads"]?.[0]?.stage?" · CRM · "+result.changes["state:CRM:leads"][0].stage:"")]});type("")
  }
  const button="lab-create-activity"
- const toggle=(label:string,value:boolean,change:()=>void)=><button key={label} className="settings-toggle" role="switch" aria-checked={value} disabled={busy} type="button" onClick={change}><span><strong>{label}</strong></span><i className={value?"switch on":"switch"}/></button>
+ const toggle=(label:string,value:boolean,change:()=>void)=><button key={label} className="settings-toggle" role="switch" aria-checked={value} disabled={busy} type="button" onClick={change}><span><strong>{label}</strong></span><i className={value?"switch on":"switch"}><em /></i></button>
  const missing=custom.filter(x=>!cfg.rules.split("\n").some(r=>r.split("|")[0].trim()===x&&r.split("|")[1]?.trim()))
  return <section className="support-automation-panel doc-reception"><header><i><Bot size={22}/></i><div><small>ATENDENTE VIRTUAL</small><h2>Automação do WhatsApp</h2><p>Prepare a DOC IA para atender os pacientes da clínica.</p></div>
  {loaded&&<div className="doc-reception-actions"><button className={button} onClick={()=>{show("train");go(0);notice("")}}>Treinar Atendente Virtual</button><button className={button} onClick={()=>{show("preview");update(blank);type("")}}>Testar conversa</button></div>}</header>
@@ -51,7 +51,7 @@ export function DocReception({business,children}:{business:string;children:React
  {loaded&&<section className="client-record-panel message-automation-settings">
  <header><h2><MessageCircle size={18}/>DOC IA</h2></header>
  {missing.length>0&&<p className="workflow-helper">Etapas pendentes de treinamento · {missing.join(", ")}</p>}
- {!mode&&<>{toggle("Ativar atendente virtual",saved.active,()=>{set({...saved,active:!saved.active});show("review")})}
+ {!mode&&<>{toggle("Ativar atendente virtual",saved.active,()=>{set({...cfg,active:!saved.active});show("review")})}
  <p className="workflow-helper">Ao ativar, a DOC IA assume a saudação. Sem acesso ao modelo, o atendimento usa as regras salvas e encaminha dúvidas à equipe.</p>
  <details className="support-campaign-card"><summary>Permissões e tempo de espera</summary>
  <div className="support-campaign-grid">{Object.entries(actions).map(([k,v])=>toggle(v,cfg.permissions[k]!==false,()=>set({...cfg,permissions:{...cfg.permissions,[k]:cfg.permissions[k]===false}})))}</div>

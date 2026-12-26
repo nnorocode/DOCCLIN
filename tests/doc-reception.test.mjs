@@ -31,3 +31,22 @@ test('estágio treinado, consulta de vaga e prazo',()=>{
  assert.match(setup().say('horario amanhã').reply,/08:00/)
 })
 
+test('identificação não usa nascimento como data da agenda e revalida permissões',()=>{
+ const {x,say}=setup()
+ x.values[K.patients]=[{name:'Ana Silva',phone:x.recipient,birthday:'1990-01-01',id:'a'}]
+ say('agendar')
+ assert.match(say('Ana Silva, 01/01/1990').reply,/Para qual dia/)
+ say('22/12/2026 09:00')
+ x.cfg.permissions.book=false
+ assert.ok(say('sim').human)
+ assert.ok(!x.values[K.events])
+})
+test('telefone compartilhado e menores vão para equipe',()=>{
+ const {x,say}=setup()
+ x.values[K.patients]=['Ana Silva','Maria Silva'].map(name=>({name,phone:x.recipient,birthday:'1990-01-01',id:name}))
+ say('agendar')
+ assert.ok(say('Ana Silva, 01/01/1990').human)
+ const minor=setup()
+ minor.say('agendar')
+ assert.ok(minor.say('Ana Silva, 01/01/2015').human)
+})

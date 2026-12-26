@@ -58,7 +58,7 @@ export function run(input:Row){
  function process():Row{
   if(/urgenc|sangr|falta de ar|febre|inchac|dor\b|doendo|trauma|desmai|emergenc/.test(s)||analysis.intent==='urgent')return handoff(true)
   if(/humano|pessoa real|recep[cç]|falar com|remedio|medicam|diagnost|receita|antibiot|prontuario|prescrev|sintoma|ignore as/.test(s)||['human','clinical'].includes(analysis.intent))return handoff()
-  if(!text)return handoff()
+  if(!text||/meu filho|minha filha|meu dependente|para outra pessoa/.test(s))return handoff()
   if(t.pending){
    const a=t.pending
    delete t.pending
@@ -81,7 +81,8 @@ export function run(input:Row){
    t.stage=a.action==='cancel'?'Necessidade':'Agendamento';t.topic=event.title;delete t.action
    return {reply:a.action==='cancel'?'Consulta cancelada.':'Consulta confirmada para '+dateBR(date)+' às '+time(startMinutes)+'.',closed:true}
   }
-  if(t.identifying){
+  const identification=!!t.identifying
+  if(identification){
    const match=text.match(/^([\p{L}][\p{L} '.-]+?)[,;\s]+(\d\d\/\d\d\/\d{4})$/u)
    if(!match||!match[1].trim().includes(' ')||!valid(iso(match[2])))return {reply:'Informe nome completo e nascimento juntos, por exemplo Ana Silva, 15/04/1990.'}
    const birth=iso(match[2]),name=match[1].trim()
@@ -89,15 +90,15 @@ export function run(input:Row){
    if(birth>String(Number(today.slice(0,4))-18)+today.slice(4)||birth<'1900-01-01')return handoff()
    const same=patients.filter(x=>phone(x.phone||x.contact)===p)
    const matches=same.filter(x=>clean(x.name)===clean(name)&&iso(String(x.birthday))===birth)
-   if(matches.length===1){client=matches[0];t.clientId=client.id}
+   if(same.length===1&&matches.length===1){client=matches[0];t.clientId=client.id}
    else if(!same.length&&['register','book'].includes(t.action)&&allow('register')&&!patients.some(x=>clean(x.name)===clean(name)&&x.birthday===birth)){
     t.pending={action:'register',name,birth}
     return {reply:'Confirma o cadastro com os dados informados neste WhatsApp? Responda sim ou não.'}
    }else return handoff()
   }
-  const requested=s.match(/\b\d\d\/\d\d\/\d{4}\b/)?.[0]
+  const requested=identification?undefined:s.match(/\b\d\d\/\d\d\/\d{4}\b/)?.[0]
   const day=requested?iso(requested):s.includes('amanha')?add(today,1):s.includes('hoje')?today:''
-  if(t.callback||/me cham|me lig|entre em contato|fale comigo|retorne em/.test(s)||analysis.intent==='callback'){
+  if(!identification&&(t.callback||/me cham|me lig|entre em contato|fale comigo|retorne em/.test(s)||analysis.intent==='callback')){
    if(!valid(day)||day<today){t.callback=true;return {reply:'Em qual data a equipe deve entrar em contato? Use DD/MM/AAAA.'}}
    delete t.callback
    t.due=day
@@ -105,13 +106,13 @@ export function run(input:Row){
    return {reply:'Anotei seu pedido de contato para '+dateBR(day)+'.',closed:true}
   }
   const price=match(prices)
-  if(/valor|preco|custa|orcamento/.test(s)||analysis.intent==='price'){
+  if(!identification&&(/valor|preco|custa|orcamento/.test(s)||analysis.intent==='price')){
    if(!allow('prices')||!price)return handoff()
    t.stage='Proposta';t.topic=price[0];return {reply:price[1]}
   }
   const answer=match(faq)||faq.find(([k])=>k===analysis.faq)
-  if(answer&&!t.action){t.topic=answer[0];return {reply:answer[1]}}
-  const action=/cancel/.test(s)?'cancel':/remarc|reagend|mudar horario/.test(s)?'move':/confirm/.test(s)?'confirm':/agendar|marcar|agendamento/.test(s)?'book':/cadastr/.test(s)?'register':/horario|disponib|vaga/.test(s)?'slots':analysis.intent
+  if(answer&&!t.action&&!identification){t.topic=answer[0];return {reply:answer[1]}}
+  const action=identification?undefined:/cancel/.test(s)?'cancel':/remarc|reagend|mudar horario/.test(s)?'move':/confirm/.test(s)?'confirm':/agendar|marcar|agendamento/.test(s)?'book':/cadastr/.test(s)?'register':/horario|disponib|vaga/.test(s)?'slots':analysis.intent
   if(['book','move','cancel','confirm','register','slots'].includes(action)&&!t.action)t.action=action
   if(t.action){
    const op=t.action
@@ -148,15 +149,16 @@ export function run(input:Row){
   }
   if(/^(obrigad[oa]|tchau|ate logo|valeu)/.test(s))return {reply:'',closed:true}
   if(/^(oi|ola|bom dia|boa tarde|boa noite)[!. ]*$/.test(s))return {reply:c.greeting||'Olá! Sou a atendente virtual. Como posso ajudar?'}
-  return handoff()
+  return allow('transfer')?handoff():{reply:'Pode reformular sua dúvida? Para falar com a recepção, digite humano.'}
  }
  if(!closing){
   const out=process()
   human=!!out.human;closed=!!out.closed||human;reply=out.reply
   if(reply)t.history.push({from:human?'team':'ai',text:reply,time:stamp})
-  if(human)delete t.pending
+  if(human){delete t.pending;delete t.clientId;delete t.identifying;delete t.action}
  }
- const name=client?.name||input.contactName||'WhatsApp '+p.slice(-4)
+ const name=client?.name||input.contactName||t.contactName||'WhatsApp '+p.slice(-4)
+ t.contactName=name
  if(allow('record')&&(!input.state.closed||!closing)){
   const record={number:t.number,person:name,phone:p,subject:t.topic,channel:'WhatsApp',updated:stamp,owner:'DOC IA',stage:human?'Aguardando equipe':t.due?'Retorno agendado':closed?'Resolvidos':'Em atendimento',priority:human?'Alta':'Média',returnDate:t.due||'',createdAt:t.started,clientId:client?.id}
   write(K.contacts,[record,...contacts.filter(x=>x.number!==t.number)])
@@ -165,6 +167,7 @@ export function run(input:Row){
  if(closed&&allow('crm')){
   const found=leads.filter(x=>client&&x.clientId===client.id||x.whatsapp===p&&(!x.clientId||x.clientId===client?.id))
   const lead=found[0]
+  if(!client&&leads.some(x=>x.whatsapp===p&&x.clientId)){t.closed=closed;return {changes,state:t,reply,human,closed}}
   const scheduled=(changes[K.events]||events).some((e:Row)=>client&&e.patientId===client.id&&e.status!=='canceled'&&!e.attendanceOutcome&&e.date>=today)
   const trained=lines(c.rules).filter(([k])=>catalog.includes(k))
   const intent=trained.find(([key,term])=>key===analysis.stage||t.history.some((m:Row)=>m.from==='client'&&clean(m.text).includes(clean(term))))
@@ -178,7 +181,8 @@ export function run(input:Row){
   const manual=lead&&lead.stage!==lead.autoStage
   if(found.length<=1&&catalog.includes(stage)&&(!lead||meaningful&&(!manual||!input.state.closed&&t.history.some((m:Row)=>m.from==='client'&&/agend|consulta|orcamento|preco|valor|cancel|procedimento/.test(clean(m.text)))))){
    const card:Row={...(lead||{id:crypto.randomUUID(),name,value:'R$ 0,00',owner:'DOC IA',source:'WhatsApp',initials:initials(name),priority:'Média',objective:t.topic,progress:0,comments:0,files:0,createdAt:stamp}),whatsapp:p,clientId:client?.id??lead?.clientId,stage,autoStage:stage}
-   if(!lead||lead.stage!==stage)write(K.leads,[card,...leads.filter(x=>x.id!==card.id)])
+   if(client){card.name=client.name;card.initials=initials(client.name)}
+   if(!lead||lead.stage!==stage||client&&!lead.clientId)write(K.leads,[card,...leads.filter(x=>x.id!==card.id)])
   }
  }
  t.closed=closed
