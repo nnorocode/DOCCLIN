@@ -19,7 +19,7 @@ Deno.serve(async request=>{
    const result=await fetch("https://api.resend.com/emails",{method:"POST",headers:{
     Authorization:"Bearer "+key,"Content-Type":"application/json",
     "Idempotency-Key":["weekly",args.biz,args.person,args.week].join("/")
-   },body:JSON.stringify({from:"DOCCLIN <docclin@nnorocode.com>",to:[data.email],subject:"DOCCLIN · Resumo semanal da clínica",html:report(data,args.week)}),signal:AbortSignal.timeout(7000)});
+   },body:JSON.stringify({from:"DOCCLIN <resumo@docclin.nnorocode.com>",to:[data.email],subject:"DOCCLIN · Resumo semanal da clínica",html:report(data,args.week)}),signal:AbortSignal.timeout(7000)});
    if(!result.ok)continue;
    if(!(await db.rpc("sent_weekly_digest",args)).error)sent++;
   }catch{console.warn("Falha no resumo semanal");}
