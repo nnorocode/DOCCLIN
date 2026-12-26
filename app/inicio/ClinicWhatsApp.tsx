@@ -1,6 +1,7 @@
 "use client";
 
 import "./clinic-template.css";
+import {Transfer} from "./DocReception";
 
 import {useEffect,useRef,useState} from "react";
 import {ImagePlus,ArrowUpRight,MessageCircle,Search} from "lucide-react";
@@ -244,7 +245,7 @@ function Inbox({business}:{business:string}){
         <div>{threads.filter(thread=>(thread.contact_name+" "+thread.recipient).toLowerCase().includes(search.toLowerCase())).map(thread=><button key={thread.recipient} type="button" disabled={busy} className={thread.recipient===recipient?"active":""} onClick={()=>{if(thread.recipient===recipient)return;setMessages([]);setReplyWindow(null);select(thread.recipient);setDraft("");setError("");}}><i>{thread.contact_name.slice(0,2)||"WA"}</i><span><strong>{thread.contact_name||"+"+thread.recipient}</strong><small>{thread.body}</small></span></button>)}</div>
       </aside>
       {selected?<article className="support-chat">
-        <header><strong>{selected.contact_name||"+"+recipient}</strong><small>{status.replyMode==="simulation"?"Teste · sem envio real":"WhatsApp da clínica"}</small></header>
+        <header><strong>{selected.contact_name||"+"+recipient}</strong><small>{status.replyMode==="simulation"?"Teste · sem envio real":"WhatsApp da clínica"}</small>{canReply&&<Transfer business={business} recipient={recipient}/>}</header>
         {<div className="support-chat-history">{messages.map(message=><div key={message.id} className={message.direction==="inbound"?"client":"team"}><span>{message.body}<time>{new Date(message.occurred_at).toLocaleString("pt-BR")} · {statuses[message.status]}</time></span></div>)}</div>}
         {!canReply&&<p className="workflow-helper">Apenas consulta. Solicite acesso para responder.</p>}
         {canReply&&status.replyMode!=="disabled"&&windowOpen===true&&<form className="support-chat-composer" onSubmit={send}>

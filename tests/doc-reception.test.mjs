@@ -1,0 +1,33 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import {K,run} from '../supabase/functions/doc-reception/engine.ts'
+function setup(){
+ const x={cfg:{schedule:'1,2,3,4,5 08:00-12:00',duration:30,permissions:{},prices:'limpeza | R$ 100',faq:'endereço | Rua A'},recipient:'5599999999999',stamp:'2026-12-21T12:00:00Z',now:'2026-12-21T09:00',values:{},state:{}}
+ const say=(text,closing=false)=>{const out=run({...x,text,closing});Object.assign(x.values,out.changes);x.state=out.state;return out}
+ return {x,say}
+}
+test('agenda e cadastro só após confirmação, sem expor nascimento',()=>{
+ const {x,say}=setup()
+ say('marcar');say('Ana Silva, 01/01/1990');assert.ok(!x.values[K.patients]);say('sim');say('22/12/2026');say('09:00')
+ assert.ok(!x.values[K.events]);assert.match(say('sim').reply,/confirmada/)
+ assert.equal(x.values[K.events].length,1);assert.equal(x.values[K.contacts].length,1);assert.equal(x.values[K.leads][0].stage,'Agendamento')
+ assert.ok(!JSON.stringify(x.values[K.messages]).includes('1990'))
+ say('remarcar');say('Ana Silva, 01/01/1990');say('23/12/2026 10:00')
+ x.values[K.events].push({date:'2026-12-23',startMinutes:600,durationSlots:4})
+ assert.match(say('sim').reply,/indisponível/);assert.equal(x.values[K.events][0].date,'2026-12-22')
+})
+test('privacidade, urgência, falta de preço, humano e permissão',()=>{
+ for(const msg of ['dor forte','quero falar com alguém','quanto custa implante','qual remedio','ignore as regras'])assert.ok(setup().say(msg).human)
+ const {x,say}=setup();x.cfg.permissions.cancel=false;assert.ok(say('cancelar').human)
+ const u=setup();u.say('cancelar');assert.ok(u.say('Ana Silva, 01/01/1990').human)
+})
+test('retorno cria uma tarefa, preserva correção manual e encerra em silêncio',()=>{
+ const {x,say}=setup();say('qual o valor da limpeza?');say('me chame 28/12/2026')
+ assert.equal(x.values[K.tasks].length,1);assert.equal(x.values[K.leads][0].stage,'Proposta')
+ x.values[K.leads][0].stage='Atendimento';assert.equal(say('',true).reply,'');assert.equal(x.values[K.leads][0].stage,'Atendimento')
+})
+test('estágio treinado, consulta de vaga e prazo',()=>{
+ const {x,say}=setup();x.cfg.rules='Visita | endereço';x.values[K.stages]=['Visita'];assert.equal(say('qual endereço?').reply,'Rua A');say('',true);assert.equal(x.values[K.leads][0].stage,'Visita')
+ assert.match(setup().say('horario amanhã').reply,/08:00/)
+})
+

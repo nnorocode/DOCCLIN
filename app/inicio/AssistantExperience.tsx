@@ -111,7 +111,7 @@ export default function AssistantExperience({ onNavigate }: { onNavigate?: (view
         {(scope === "Visão geral") && <div className="assistant-pro-column assistant-pro-left">
           <article className="v2-card assistant-summary-card">
             <header><i><Sparkles size={17} /></i><div><h2>Resumo inteligente</h2><p>Principais sinais que encontrei para o seu negócio.</p></div></header>
-            <p role="status">{!access.manage ? "A DOC AI usa apenas indicadores das áreas liberadas para você." : assistant.status?.insight ? `Última análise: ${new Date(assistant.status.insight.generatedAt).toLocaleString("pt-BR",{timeZone:assistant.status.timezone})}${assistant.status.insight.stale?" · Desatualizada":""}` : "Aguardando a primeira análise automática. Não há sugestões geradas pela IA."}</p>
+            <p role="status">{!access.manage ? "A DOC IA usa apenas indicadores das áreas liberadas para você." : assistant.status?.insight ? `Última análise: ${new Date(assistant.status.insight.generatedAt).toLocaleString("pt-BR",{timeZone:assistant.status.timezone})}${assistant.status.insight.stale?" · Desatualizada":""}` : "Aguardando a primeira análise automática. Não há sugestões geradas pela IA."}</p>
             <button type="button" className="lab-create-activity" onClick={()=>{setSelected({id:"general",title:"Assistente de gestão",detail:"",area:"",level:"",tone:""});setConversationOpen(true);}}>Perguntar ao Assistente</button>
             <div className="assistant-insight-list assistant-modern-insights">
               {insights.map((item) => <InsightActionCardPreview key={item.title} tone={item.tone === "green" ? "teal" : item.tone === "orange" ? "amber" : item.tone === "purple" ? "violet" : "blue"} classification="INSIGHT" title={item.title} description={`${item.detail} · Indicadores: ${item.evidence.map(path=>evidenceLabel(path,assistant.status?.insight?.indicators)).join("; ")}`} action={item.action} onAction={() => onNavigate?.(item.view)} />)}
@@ -128,7 +128,7 @@ export default function AssistantExperience({ onNavigate }: { onNavigate?: (view
           </article>
           {conversationOpen && <aside className="v2-card assistant-conversation-card">
             <header>
-              <div className="assistant-ai-brand"><i><Bot size={21} /></i><div><span>CONVERSA COM A DOC AI</span><h2>{selected.title}</h2></div></div>
+              <div className="assistant-ai-brand"><i><Bot size={21} /></i><div><span>CONVERSA COM A DOC IA</span><h2>{selected.title}</h2></div></div>
               <div className="assistant-ai-status"><ShieldCheck size={14} />Somente análise; nenhuma alteração automática.</div>
               <button className="close" onClick={() => setConversationOpen(false)} aria-label="Fechar conversa"><X size={17} /></button>
             </header>
@@ -136,7 +136,7 @@ export default function AssistantExperience({ onNavigate }: { onNavigate?: (view
               <p>Respostas sobre indicadores agregados. A pergunta é convertida em tópicos de gestão antes do envio à IA. Não envie nomes, contatos, prontuários ou documentos.</p>
               {assistant.status && <p role="status">{assistant.status.monthlyRemaining}/{assistant.status.monthlyLimit} respostas restantes no mês · {assistant.status.dailyRemaining}/{assistant.status.dailyLimit} hoje.<br/>Renovação diária: {new Date(assistant.status.dailyReset).toLocaleString("pt-BR",{timeZone:assistant.status.timezone})} · Mensal: {new Date(assistant.status.monthlyReset).toLocaleString("pt-BR",{timeZone:assistant.status.timezone})}</p>}
               {!assistant.status?.enabled&&<p>A IA aguarda configuração e ativação. Nenhuma resposta simulada é apresentada.</p>}
-              {assistant.history.map(message=><div className="assistant-ai-message" key={message.id}><i><Bot size={16}/></i><div><b>Você</b><p>{message.question}</p><b>DOC AI</b><p style={{whiteSpace:"pre-wrap"}}>{message.answer}</p></div></div>)}
+              {assistant.history.map(message=><div className="assistant-ai-message" key={message.id}><i><Bot size={16}/></i><div><b>Você</b><p>{message.question}</p><b>DOC IA</b><p style={{whiteSpace:"pre-wrap"}}>{message.answer}</p></div></div>)}
               {assistant.error&&<p role="alert">{assistant.error}</p>}
               <form onSubmit={async event=>{event.preventDefault();if(await assistant.ask(question))setQuestion("");}}>
                 <input aria-label="Pergunta ao Assistente" placeholder="Pergunte sobre sua rotina…" value={question} onChange={event=>setQuestion(event.target.value)} maxLength={2000} disabled={assistant.busy}/>

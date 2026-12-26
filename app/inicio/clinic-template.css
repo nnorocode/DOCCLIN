@@ -14,3 +14,5 @@
   object-fit: contain;
   border-radius: 12px;
 }
+
+.doc-reception-actions{display:flex;gap:10px;flex-wrap:wrap;align-items:center}.doc-reception>header{flex-wrap:wrap}.doc-reception .message-automation-settings{margin:14px 0}.doc-reception .settings-toggle{width:100%;text-align:left;overflow-wrap:anywhere}.doc-reception .settings-toggle span{display:grid;gap:4px;min-width:0}.doc-reception .clinical-field select{border-radius:18px;padding:8px 12px;color:inherit;font:inherit;background:var(--gest-card,#fff);border:1px solid var(--gest-divider,#dce5ef)}
