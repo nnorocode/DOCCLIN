@@ -43,3 +43,7 @@
 .doc-reception .reception-tone .client-select {flex:0 1 195px;min-width:0}
 .doc-reception .reception-tone>div:not(.client-select) {flex:1 1 250px;font-size:12px;color:#607d98;line-height:1.45}
 .doc-reception .reception-tone .workflow-helper {margin:4px 0 0}
+.support-templates > .support-campaigns { margin-top:16px; }
+.support-campaigns > header.campaign-marketing-title { justify-content:flex-start; gap:12px; }
+.campaign-marketing-title > i { display:grid; place-items:center; flex:0 0 46px; height:46px; border-radius:50%; color:#557da5; background:#dfebf6; }
+.support-campaign-card > summary > button.switch { flex-shrink:0; padding:0; cursor:pointer; }
