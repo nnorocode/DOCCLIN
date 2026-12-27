@@ -43,8 +43,10 @@
 .doc-reception .reception-tone .client-select {flex:0 1 195px;min-width:0}
 .doc-reception .reception-tone>div:not(.client-select) {flex:1 1 250px;font-size:12px;color:#607d98;line-height:1.45}
 .doc-reception .reception-tone .workflow-helper {margin:4px 0 0}
-.support-templates > .support-campaigns { margin-top:16px; }
-.support-campaigns > header.campaign-marketing-title { justify-content:flex-start; gap:12px; }
+.support-templates > .support-campaigns { margin-top:0; }
+.support-templates > .support-campaigns > aside { margin-top:0; }
+.support-templates > header.campaign-marketing-title { margin-top:16px; }
+.campaign-marketing-title h3 { margin:0; color:inherit; font-size:18px; }
 .campaign-marketing-title > i { display:grid; place-items:center; flex:0 0 46px; height:46px; border-radius:50%; color:#557da5; background:#dfebf6; }
 .support-campaign-card > summary > button.switch { flex:0 0 36px; padding:3px; background:#c9d1d8; cursor:pointer; }
-.support-campaign-card > summary > button.switch.on { background:#73a68d; }
+.support-campaign-card > summary > button.switch.on { background:#7ba5ce; }

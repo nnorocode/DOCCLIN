@@ -94,6 +94,7 @@ export function DocReception({business,children}:{business:string;children:React
  return <section className="support-automation-panel doc-reception"><header><i><Bot size={22}/></i><div><small>ATENDENTE VIRTUAL</small><h2>Automação do WhatsApp</h2><p>A DOC IA consulta os cadastros da clínica. Use o treinamento para orientações específicas.</p></div>
  {loaded&&<div className="doc-reception-actions"><button className={button} disabled={busy} onClick={train}>Treinar Atendente Virtual</button><button className={button} disabled={busy} onClick={()=>{show("preview");update(blank);type("")}}>Testar conversa</button></div>}</header>
  {message&&<p role="status" className="workflow-helper">{message}</p>}
+ {!loaded&&!message&&<p role="status" className="workflow-helper">Carregando configurações da DOC IA…</p>}
  {loaded&&<section className="client-record-panel message-automation-settings">
  <header><h2><MessageCircle size={18}/>{mode==="review"?"Revisar treinamento":mode==="train"?"Treinar atendente virtual":mode==="preview"?"Testar conversa":"DOC IA"}</h2></header>
  {(!mode||mode==="train")&&<div className="reception-tone">
@@ -132,7 +133,7 @@ export function DocReception({business,children}:{business:string;children:React
  <button className={button} disabled={busy} onClick={()=>persist(cfg)}><CheckCircle2 size={15}/>Salvar alterações</button></div>}
  {mode&&<button disabled={busy} className={button} onClick={()=>{set(saved);show("");notice("");log([]);write("");queue([])}}>Cancelar</button>}
  </section>}
- {!mode&&!saved.active&&children}</section>
+ {loaded&&!mode&&!saved.active&&children}</section>
 }
 
 export function Transfer({business,recipient}:{business:string;recipient:string}){

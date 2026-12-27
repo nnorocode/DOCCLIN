@@ -2024,7 +2024,6 @@ function SettingsView({
   const tabs = [
     [BriefcaseBusiness, "Negócio"],
     [FileText, "Documentos clínicos"],
-    [MessageCircle, "Automações"],
     [Palette, "Aparência"],
     [UserRound, "Conta"],
     [Users, "Usuários e acessos"],
@@ -2123,7 +2122,7 @@ function SettingsView({
           </button>
         ))}
       </ScrollableTabBar>
-      {tab === "Automações" ? <div className="message-automation-panels"><MessageAutomationSettings/><SupportAutomaticCampaigns/></div> : tab === "Documentos clínicos" && access.manage ? <ClinicalLetterhead businessId={access.member?.businessId??"demo"} value={clinicalLetterhead} onChange={setClinicalLetterhead}/> : tab === "Usuários e acessos" && access.manage ? <AccessSettings /> : tab === "Aparência" ? (
+      {tab === "Documentos clínicos" && access.manage ? <ClinicalLetterhead businessId={access.member?.businessId??"demo"} value={clinicalLetterhead} onChange={setClinicalLetterhead}/> : tab === "Usuários e acessos" && access.manage ? <AccessSettings /> : tab === "Aparência" ? (
         <section className="gest-appearance-settings settings-section-card v2-card">
           <header className="settings-section-head">
             <div><small>PERSONALIZAÇÃO</small><h2><Settings size={18} />Aparência do aplicativo</h2></div>
@@ -2238,10 +2237,10 @@ function SettingsView({
               <Home size={18} />
               <span><small>Cidade</small><input value={business.city} onChange={(event) => updateBusiness("city", event.target.value)} /></span>
             </label>
-            <div className="settings-form-field settings-select-field">
+            <label className="settings-form-field">
               <Settings size={18} />
-              <ClientSelect compact label="Estado" value={business.state} onChange={(value) => updateBusiness("state", value)} options={["SP", "RJ", "MG", "AM"]} />
-            </div>
+              <span><small>Estado</small><input value={business.state} onChange={(event) => updateBusiness("state", event.target.value)} /></span>
+            </label>
           </div>
           <footer className="settings-form-actions">
             <button type="button" onClick={cancelBusinessChanges} disabled={logoLoading || savingBusiness}>Cancelar</button>
@@ -4510,10 +4509,10 @@ function SupportAutomaticCampaigns() {
   useEffect(() => { const fresh = buildAnnualCampaigns(); try { const saved = JSON.parse(appStorage.getItem("gest-automatic-campaigns") || "[]") as AnnualCampaign[]; setCampaigns(fresh.map((item) => ({ ...item, ...(saved.find((row) => row.id === item.id) ?? {}), dateKey: item.dateKey, dateLabel: item.dateLabel, title: item.title }))); } catch { setCampaigns(fresh); } finally { setCampaignsLoaded(true); } }, []);
   useEffect(() => { if (campaignsLoaded) { try { appStorage.setItem("gest-automatic-campaigns", JSON.stringify(campaigns)); } catch { /* Current settings remain available during this visit. */ } } }, [campaigns, campaignsLoaded]);
   const update = (id: string, patch: Partial<AnnualCampaign>) => setCampaigns(campaigns.map((campaign) => campaign.id === id ? { ...campaign, ...patch } : campaign));
-  return <section className="support-campaigns"><header className="campaign-marketing-title"><i><PartyPopper size={22}/></i><div><small>MENSAGENS DE MARKETING</small><h3>Aniversários e campanhas sazonais</h3><p>Escolha quando e para quem enviar cada mensagem.</p></div></header><aside>As campanhas usam modelos aprovados e respeitam a autorização do paciente. No modo de teste, os envios são simulados.</aside><div className="support-campaign-grid">{campaigns.filter(campaign=>campaign.id!=="birthday").map((campaign) => <details className="support-campaign-card" key={campaign.id}><summary><span><strong>{campaign.title}</strong><small>{campaign.dateLabel}</small></span><AutomationSwitch title={campaign.title} enabled={campaign.automaticSend===true} onChange={automaticSend=>update(campaign.id,{automaticSend})}/></summary><div className="support-campaign-fields"><label><span>Quando enviar</span><select value={campaign.offset} onChange={(event) => update(campaign.id, { offset: event.target.value })}>{campaignOffsets.map((offset) => <option key={offset}>{offset}</option>)}</select></label><label><span>Enviar para</span><select value={campaign.audience} onChange={(event) => update(campaign.id, { audience: event.target.value })}>{(campaign.id === "birthday" ? ["Aniversariantes", "Todos os clientes ativos", "Lista personalizada"] : ["Todos os clientes ativos", "Clientes com aniversário próximo", "Lista personalizada"]).map((audience) => <option key={audience}>{audience}</option>)}</select></label>{campaign.audience==="Clientes com aniversário próximo" && <small>Na data comemorativa e nos seis dias seguintes.</small>}{campaign.audience === "Lista personalizada" ? <label><span>Clientes escolhidos</span><input value={campaign.customAudience} onChange={(event) => update(campaign.id, { customAudience: event.target.value })} placeholder="Nomes completos separados por vírgula" /></label> : null}<label className="support-campaign-message"><span>Mensagem sugerida · use {"{nome}"} para personalizar</span><textarea value={campaign.message} onChange={(event) => update(campaign.id, { message: event.target.value })} rows={3} /></label><p className="support-campaign-preview">Prévia: {campaign.message.replaceAll("{nome}", "Ana")}</p>
+  return <><header className="campaign-marketing-title"><i><PartyPopper size={22}/></i><div><small>MENSAGENS DE MARKETING</small><h3>Aniversários e campanhas sazonais</h3><p>Escolha quando e para quem enviar cada mensagem.</p></div></header><section className="support-campaigns"><aside>As campanhas usam modelos aprovados e respeitam a autorização do paciente. No modo de teste, os envios são simulados.</aside><div className="support-campaign-grid">{campaigns.filter(campaign=>campaign.id!=="birthday").map((campaign) => <details className="support-campaign-card" key={campaign.id}><summary><span><strong>{campaign.title}</strong><small>{campaign.dateLabel}</small></span><AutomationSwitch title={campaign.title} enabled={campaign.automaticSend===true} onChange={automaticSend=>update(campaign.id,{automaticSend})}/></summary><div className="support-campaign-fields"><label><span>Quando enviar</span><select value={campaign.offset} onChange={(event) => update(campaign.id, { offset: event.target.value })}>{campaignOffsets.map((offset) => <option key={offset}>{offset}</option>)}</select></label><label><span>Enviar para</span><select value={campaign.audience} onChange={(event) => update(campaign.id, { audience: event.target.value })}>{(campaign.id === "birthday" ? ["Aniversariantes", "Todos os clientes ativos", "Lista personalizada"] : ["Todos os clientes ativos", "Clientes com aniversário próximo", "Lista personalizada"]).map((audience) => <option key={audience}>{audience}</option>)}</select></label>{campaign.audience==="Clientes com aniversário próximo" && <small>Na data comemorativa e nos seis dias seguintes.</small>}{campaign.audience === "Lista personalizada" ? <label><span>Clientes escolhidos</span><input value={campaign.customAudience} onChange={(event) => update(campaign.id, { customAudience: event.target.value })} placeholder="Nomes completos separados por vírgula" /></label> : null}<label className="support-campaign-message"><span>Mensagem sugerida · use {"{nome}"} para personalizar</span><textarea value={campaign.message} onChange={(event) => update(campaign.id, { message: event.target.value })} rows={3} /></label><p className="support-campaign-preview">Prévia: {campaign.message.replaceAll("{nome}", "Ana")}</p>
       <ClinicReminderActions rule={campaign.id} text={campaign.message} image={campaign.image}
         onImage={image=>update(campaign.id,{image})} seasonal/>
-    </div></details>)}<MessageAutomationSettings birthdayOnly/></div></section>;
+    </div></details>)}<MessageAutomationSettings birthdayOnly/></div></section></>;
 }
 
 function SupportView() {

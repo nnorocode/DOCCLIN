@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Check, ChevronDown } from "lucide-react";
 export function ClientSelect({ label, value, onChange, options, showDot = false, compact = false, hideLabel = false, labelTrigger = false }: {
   label: string;
@@ -14,6 +14,45 @@ export function ClientSelect({ label, value, onChange, options, showDot = false,
   const [open, setOpen] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
+
+  const menuRef = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const menu = menuRef.current, trigger = triggerRef.current;
+    if (!open || !menu || !trigger) return;
+    // A camada superior mantém a lista fora do recorte dos cards e diálogos.
+    menu.showPopover?.();
+    const viewport = window.visualViewport;
+    const position = () => {
+      const rect = trigger.getBoundingClientRect();
+      const top = viewport?.offsetTop ?? 0, left = viewport?.offsetLeft ?? 0;
+      const width = viewport?.width ?? window.innerWidth;
+      const height = viewport?.height ?? window.innerHeight;
+      const below = top + height - rect.bottom - 16, above = rect.top - top - 16;
+      const size = Math.min(rect.width, width - 16);
+      Object.assign(menu.style, {
+        position:"fixed", margin:"0", inset:"auto", boxSizing:"border-box",
+        left:Math.max(left + 8, Math.min(rect.left, left + width - size - 8)) + "px",
+        width:size + "px", minWidth:"0", overflowY:"auto", overscrollBehavior:"contain",
+        touchAction:"pan-y", gridAutoRows:"max-content", zIndex:"10000"
+      });
+      const up = below < Math.min(280, menu.scrollHeight + 2) && above > below;
+      menu.style.maxHeight = Math.max(0, Math.min(280, up ? above : below)) + "px";
+      menu.style.top = (up ? rect.top - menu.offsetHeight - 8 : rect.bottom + 8) + "px";
+    };
+    position();
+    const scroll = (event:Event) => { if(event.target !== menu) position(); };
+    window.addEventListener("scroll", scroll, true);
+    window.addEventListener("resize", position);
+    viewport?.addEventListener("resize", position);
+    viewport?.addEventListener("scroll", position);
+    return () => {
+      window.removeEventListener("scroll", scroll, true);
+      window.removeEventListener("resize", position);
+      viewport?.removeEventListener("resize", position);
+      viewport?.removeEventListener("scroll", position);
+      if (menu.isConnected) menu.hidePopover?.();
+    };
+  }, [open, options.length]);
 
   useEffect(() => {
     const close = (event: PointerEvent) => {
@@ -53,7 +92,7 @@ export function ClientSelect({ label, value, onChange, options, showDot = false,
           <ChevronDown size={16} className={open ? "open" : ""} />
         </button>
         {open ? (
-          <div className="lab-select-menu" role="listbox" aria-label={label} onWheel={(event) => event.stopPropagation()} onTouchMove={(event) => event.stopPropagation()}>
+          <div ref={menuRef} popover="manual" className="lab-select-menu" role="listbox" aria-label={label} onWheel={(event) => event.stopPropagation()} onTouchMove={(event) => event.stopPropagation()}>
             {options.map((option) => (
               <button type="button" role="option" aria-selected={value === option} key={option} onClick={() => {
                 onChange(option);
