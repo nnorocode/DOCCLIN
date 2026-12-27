@@ -81,11 +81,11 @@ export function advise(text:string,cfg:Config,question?:Advice):Advice{
  }
  const minutes=s.match(/(?:duracao|duram?|consultas?)[^\d]*(15|30|45|60|90|120) min/)
  if(minutes)return change('duration',minutes[1])
- const response=raw.match(/^(?:se|quando)\s+(?:\w+ )?(?:perguntarem|perguntar|falarem|falar)\s+(?:sobre |de |por )?([^,]+),\s*(?:responda|diga|informe)(?: que)?[: ]+(.+)/i)
+ const response=raw.match(/^(?:se|quando)\s+(?:o paciente |a pessoa |\w+ )?(?:perguntarem|perguntar|falarem|falar)\s+(?:sobre |de |por )?([^,]+),\s*(?:responda|diga|informe)(?: que)?[: ]+(.+)/i)
  if(response)return change('faq',response[1].trim()+' | '+response[2].trim())
  if(/^(?:nosso )?endereco (?:e |:|fica )/.test(s))return change('faq','endereço;localização;onde fica | '+raw)
  if(/^(?:temos |nao temos |oferecemos |aceitamos |nao aceitamos |a clinica (?:tem|possui) )/.test(s)){
-  const topic=s.match(/estacionamento|pix|cartao|convenio|plano de saude|acessibilidade|boleto/)?.[0]
+  const topic=s.match(/estacionamento|pix|cartao|convenio|plano de saude|acessibilidade|boleto/g)?.join(';')
   if(topic)return change('faq',topic+' | '+raw)
  }
  if(question?.ask==='prices'&&/^(\d+([,.]\d{1,2})?|r\$ *\d+([,.]\d{1,2})?)( reais)?$/.test(s))return change('prices',question.value+' | '+question.value+' custa '+raw+'.')

@@ -70,7 +70,15 @@ export function DocReception({business,children}:{business:string;children:React
  }
  async function persist(next:Config){
  wait(true);notice("")
- try{const {error}=await getSupabase()!.rpc("doc_reception_settings",{b:business,settings:{...next,...Object.fromEntries(next.automatic.map(k=>[k,""]))}})
+ try{
+ const today=new Intl.DateTimeFormat("sv-SE",{timeZone:next.zone}).format(new Date())
+ const draft=facts(today).draft
+ const manual={...next}
+ for(const key of ["faq","prices"] as const){
+  const derived=new Set(draft[key].split("\n"))
+  manual[key]=next[key].split("\n").filter(line=>!derived.has(line)).join("\n")
+ }
+ const {error}=await getSupabase()!.rpc("doc_reception_settings",{b:business,settings:{...manual,...Object.fromEntries(next.automatic.map(k=>[k,""]))}})
  if(error)throw error
  log([]);write("");set(next);save(next);show("");notice("Configuração salva.")
  }catch{notice("Não foi possível salvar. Confira os campos e tente novamente.")}finally{wait(false)}
