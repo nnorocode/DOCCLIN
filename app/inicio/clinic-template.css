@@ -36,3 +36,10 @@
 .doc-reception .automation-rule-fields p {margin:0;overflow-wrap:anywhere;font-size:13px;line-height:1.5}
 @media(max-width:700px){.doc-reception>header>.doc-reception-actions {margin-left:0;width:100%}}
 
+.gest-redesign .doc-reception .reception-chat {grid-template-rows:minmax(0,1fr) auto;height:clamp(300px,43vh,480px);border-radius:17px;overflow:hidden;border:1px solid var(--gest-divider,#e2eaf0)}
+.doc-reception .reception-chat .support-chat-history>div>span {white-space:pre-wrap;overflow-wrap:anywhere;font-size:13px;line-height:1.5}
+.doc-reception .reception-chat .support-message-draft {font:inherit;font-size:13px}
+.doc-reception .reception-tone {display:flex;align-items:center;flex-wrap:wrap;gap:12px}
+.doc-reception .reception-tone .client-select {flex:0 1 195px;min-width:0}
+.doc-reception .reception-tone>div:not(.client-select) {flex:1 1 250px;font-size:12px;color:#607d98;line-height:1.45}
+.doc-reception .reception-tone .workflow-helper {margin:4px 0 0}

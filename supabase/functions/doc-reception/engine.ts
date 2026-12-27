@@ -32,6 +32,21 @@ function openings(events:Row[],c:Row,now:string,day:string){
  }
  return [...new Set(slots)].sort()
 }
+export const tones=['Natural','Formal','Acolhedor','Objetivo']
+export const example='Para qual dia? Informe a data em DD/MM/AAAA.'
+export function toneReply(text:string,tone:string){
+ if(!text||!tones.includes(tone)||tone==='Natural')return text
+ const variants:Record<string,string[]>={
+  [example]:['Para qual data deseja agendar a consulta? Por favor, informe a data em DD/MM/AAAA.','Vamos encontrar um bom horário para você! Qual dia prefere? Envie a data em DD/MM/AAAA.','Qual data prefere? Use DD/MM/AAAA.'],
+  'Para continuar, informe seu nome completo e data de nascimento (DD/MM/AAAA) na mesma mensagem.':['Por gentileza, envie seu nome completo e sua data de nascimento (DD/MM/AAAA) na mesma mensagem.','Para eu ajudar você, pode enviar seu nome completo e sua data de nascimento (DD/MM/AAAA) juntos?','Envie nome completo e nascimento (DD/MM/AAAA) juntos.'],
+  'Vou encaminhar sua solicitação à equipe da clínica.':['Encaminharei sua solicitação à equipe da clínica.','Vou chamar a equipe para ajudar você.','Vou chamar a equipe.'],
+  'Consulta cancelada.':['O cancelamento da consulta foi realizado.','Sua consulta foi cancelada. Quando quiser remarcar, estou aqui para ajudar.','Consulta cancelada.']
+ }
+ const i=tones.indexOf(tone)-1
+ return variants[text]?.[i]??text.replace('Como posso ajudar?', ['Em que posso ajudar?','Que bom receber você! Como posso ajudar?','O que precisa?'][i])
+ .replace(/^Consulta confirmada para /,['Sua consulta está confirmada para ','Tudo certo! Sua consulta ficou para ','Confirmado para '][i])
+ .replace(/^Horários disponíveis para /,['Estes são os horários disponíveis para ','Encontrei estes horários para você. Opções para ','Vagas para '][i])
+}
 export function run(input:Row){
  const {cfg:c,values:v,now,recipient:p,stamp,analysis={},lastEncounter,closing}=input
  const today=now.slice(0,10), text=String(input.text||'').trim(), s=clean(text)
@@ -135,7 +150,7 @@ export function run(input:Row){
    }
    if(!c.schedule)return handoff()
    const target=day||t.day
-   if(!valid(target))return {reply:'Para qual dia? Informe a data em DD/MM/AAAA.'}
+   if(!valid(target))return {reply:example}
    const choices=openings(events,c,now,target)
    t.day=target
    if(!choices.length)return {reply:'Não encontrei vagas nessa data. Qual outro dia você prefere?'}
@@ -153,7 +168,7 @@ export function run(input:Row){
  }
  if(!closing){
   const out=process()
-  human=!!out.human;closed=!!out.closed||human;reply=out.reply
+  human=!!out.human;closed=!!out.closed||human;reply=toneReply(out.reply,c.tone)
   if(reply)t.history.push({from:human?'team':'ai',text:reply,time:stamp})
   if(human){delete t.pending;delete t.clientId;delete t.identifying;delete t.action}
  }
@@ -188,4 +203,3 @@ export function run(input:Row){
  t.closed=closed
  return {changes,state:t,reply,human,closed}
 }
-
