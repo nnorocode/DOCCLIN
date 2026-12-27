@@ -16,3 +16,23 @@
 }
 
 .doc-reception-actions{display:flex;gap:10px;flex-wrap:wrap;align-items:center}.doc-reception>header{flex-wrap:wrap}.doc-reception .message-automation-settings{margin:14px 0}.doc-reception .settings-toggle{width:100%;text-align:left;overflow-wrap:anywhere}.doc-reception .settings-toggle span{display:grid;gap:4px;min-width:0}.doc-reception .clinical-field select{border-radius:18px;padding:8px 12px;color:inherit;font:inherit;background:var(--gest-card,#fff);border:1px solid var(--gest-divider,#dce5ef)}
+.gest-redesign .doc-reception .doc-reception-actions {display:flex;align-items:center;flex-wrap:wrap;gap:10px}
+.doc-reception>header>.doc-reception-actions {margin-left:auto}
+.doc-reception .message-automation-settings {display:grid;gap:14px;min-width:0}
+.doc-reception .support-campaign-card>summary {color:#607d98}
+.doc-reception details[open]>summary svg {transform:rotate(180deg)}
+.gest-redesign .doc-reception .automation-rule-fields {gap:12px;min-width:0}
+.gest-redesign .doc-reception .message-automation-settings>.automation-rule-fields {padding:0}
+.doc-reception .support-campaign-grid {gap:12px;grid-template-columns:repeat(auto-fit,minmax(min(235px,100%),1fr))}
+.gest-redesign .doc-reception .reception-option {display:flex;justify-content:space-between;align-items:center;gap:12px;margin:0;padding:12px 14px;min-height:56px;min-width:0;font-family:inherit;border-radius:17px}
+.doc-reception .reception-option b {font-size:13px;line-height:1.4}
+.doc-reception .reception-option small {font-size:12px;line-height:1.5}
+.doc-reception .reception-option svg {flex:none;color:#648bb7}
+.doc-reception .reception-option .switch {flex:none;box-sizing:border-box}
+.gest-redesign .doc-reception .doc-reception-actions .client-select {flex:1 1 185px;width:auto}
+.doc-reception details .doc-reception-actions {align-items:flex-end}
+.doc-reception .message-automation-settings>.lab-create-activity {justify-self:start}
+.doc-reception .automation-rule-fields>.lab-create-activity {justify-self:start}
+.doc-reception .automation-rule-fields p {margin:0;overflow-wrap:anywhere;font-size:13px;line-height:1.5}
+@media(max-width:700px){.doc-reception>header>.doc-reception-actions {margin-left:0;width:100%}}
+
