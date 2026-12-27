@@ -50,3 +50,26 @@ test('telefone compartilhado e menores vão para equipe',()=>{
  minor.say('agendar')
  assert.ok(minor.say('Ana Silva, 01/01/2015').human)
 })
+
+test('agendas independentes, sobreposição parcial e disputa antes de confirmar',()=>{
+ const {x,say}=setup()
+ x.cfg.roster=[
+  {professional:'Marina Costa',service:'Limpeza',duration:30,schedule:'2 08:00-12:00'},
+  {professional:'Lucas Ferreira',service:'Avaliação',duration:30,schedule:'2 09:00-13:00'}
+ ]
+ const event={date:'2026-12-22',responsible:'Marina Costa',startMinutes:525,durationSlots:2}
+ x.values[K.events]=[event]
+ const slots=say('Horários para limpeza 22/12/2026').reply
+ assert.doesNotMatch(slots,/08:30|09:00/)
+ assert.match(slots,/09:30/)
+ assert.match(say('Horários para avaliação 22/12/2026').reply,/09:00/)
+ say('Agendar limpeza');say('Ana Silva, 01/01/1990');say('sim')
+ assert.match(say('22/12/2026 09:30').reply,/Marina Costa/)
+ x.values[K.events].push({...event,startMinutes:570})
+ assert.match(say('sim').reply,/indisponível/)
+ assert.equal(x.values[K.events].length,2)
+ say('10:00');say('sim')
+ assert.equal(x.values[K.events].length,3)
+ assert.equal(x.values[K.events][2].responsible,'Marina Costa')
+ assert.equal(x.values[K.events][2].startMinutes,600)
+})
