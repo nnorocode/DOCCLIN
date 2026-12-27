@@ -17,7 +17,7 @@ function occurs(e:Row,d:string){
  return e.repeat==='Mensalmente'&&Number(d.slice(8))===Math.min(Number(e.date.slice(8)),new Date(Date.UTC(+d.slice(0,4),+d.slice(5,7),0)).getUTCDate())
 }
 const time=(n:number)=>String(Math.floor(n/60)).padStart(2,'0')+':'+String(n%60).padStart(2,'0')
-function openings(events:Row[],c:Row,now:string,day:string){
+function openings(events:Row[],c:Row,now:string,day:string,patient?:string){
  if(!valid(day)||day<now.slice(0,10)||day>add(now.slice(0,10),120))return []
  const slots:string[]=[]
  for(const line of String(c.schedule||'').split('\n')){
@@ -27,7 +27,8 @@ function openings(events:Row[],c:Row,now:string,day:string){
   if(![15,30,45,60,90,120].includes(length))continue
   for(let i=+m[2]*60+ +m[3];i+length<=+m[4]*60+ +m[5];i+=length){
    if(day+'T'+time(i)<=now)continue
-   if(!events.some(e=>e.status!=='canceled'&&occurs(e,day)&&i<Number(e.startMinutes)+Number(e.durationSlots)*15&&i+length>e.startMinutes))slots.push(time(i))
+   if(!events.some(e=>e.status!=='canceled'&&
+     (!c.roster?.length||!e.responsible||e.responsible==='Sem responsável'||(patient&&e.patientId===patient)||!c.roster.some((x:Row)=>clean(x.professional)===clean(e.responsible))||clean(e.responsible)===clean(c.professional))&&occurs(e,day)&&i<Number(e.startMinutes)+Number(e.durationSlots)*15&&i+length>e.startMinutes))slots.push(time(i))
   }
  }
  return [...new Set(slots)].sort()
@@ -48,12 +49,15 @@ export function toneReply(text:string,tone:string){
  .replace(/^Horários disponíveis para /,['Estes são os horários disponíveis para ','Encontrei estes horários para você. Opções para ','Vagas para '][i])
 }
 export function run(input:Row){
- const {cfg:c,values:v,now,recipient:p,stamp,analysis={},lastEncounter,closing}=input
+ const {cfg:base,values:v,now,recipient:p,stamp,analysis={},lastEncounter,closing}=input
  const today=now.slice(0,10), text=String(input.text||'').trim(), s=clean(text)
+ let c=base
  const allow=(k:string)=>c.permissions?.[k]!==false
  const changes:Row={},write=(key:string,value:any)=>{changes[key]=value}
  const patients:Row[]=v[K.patients]||[],events:Row[]=v[K.events]||[],contacts:Row[]=v[K.contacts]||[],leads:Row[]=v[K.leads]||[],tasks:Row[]=v[K.tasks]||[]
  const t:Row=!closing&&input.state.closed?{}:{...input.state}
+ const roster:Row[]=Array.isArray(base.roster)?base.roster:[]
+ const select=(item:Row)=>{c={...base,professional:item.professional,service:item.service,duration:item.duration,schedule:item.schedule};t.dentist=item.professional}
  const catalog: string[]=v[K.stages]?.length?v[K.stages]:stages
  const lines=(value:string)=>String(value||'').split('\n').map(l=>l.split('|').map(x=>x.trim())).filter(a=>a[0]&&a[1])
  const faq=lines(c.faq),prices=lines(c.prices)
@@ -89,7 +93,12 @@ export function run(input:Row){
    }
    const old=events.find(e=>e.id===a.id&&e.patientId===client?.id&&e.status!=='canceled'&&!e.attendanceOutcome&&e.date===a.originalDate&&e.startMinutes===a.originalTime)
    if(a.action!=='book'&&(!old||old.date+'T'+time(old.startMinutes)<=now||['completed','missed'].includes(old.status)))return handoff()
-   if(['book','move'].includes(a.action)&&(!allow('slots')||!openings(events,c,now,a.day).includes(a.clock)))return {reply:'O horário ficou indisponível. Nenhuma consulta foi alterada. Pode escolher outra data?'}
+   if(['book','move'].includes(a.action)&&roster.length){
+    const chosen=roster.find(x=>x.professional===a.professional&&x.service===a.service&&x.duration===a.duration)
+    if(!chosen||old&&old.responsible!==chosen.professional)return handoff()
+    select(chosen)
+   }
+   if(['book','move'].includes(a.action)&&(!allow('slots')||!openings(events,c,now,a.day,client?.id).includes(a.clock)))return {reply:'O horário ficou indisponível. Nenhuma consulta foi alterada. Pode escolher outra data?'}
    const date=a.day||old?.date, startMinutes=a.clock?Number(a.clock.slice(0,2))*60+Number(a.clock.slice(3)):old?.startMinutes
    const event:Row={...(old||{id:Date.now(),patientId:client!.id,client:client!.name,person:client!.name,initials:initials(client!.name),calendar:'Pessoal',title:c.service||'Consulta',service:c.service||'Consulta',responsible:c.professional||'Sem responsável',priority:'Média',daySpan:1,tone:'blue',eventType:'consulta',repeat:'Não repetir',reminder:'Nenhum',durationSlots:c.duration/15}),date,startMinutes,column:new Date(date).getUTCDay()+1,status:a.action==='cancel'?'canceled':'confirmed'}
    write(K.events,old?events.map(e=>e.id===old.id?event:e):[...events,event])
@@ -132,6 +141,13 @@ export function run(input:Row){
   if(t.action){
    const op=t.action
    if(!allow(op)||['book','move'].includes(op)&&!allow('slots'))return handoff()
+   if(roster.length&&['book','slots'].includes(op)){
+    const matches=identification?[]:roster.filter(x=>s.includes(clean(x.professional))||s.includes(clean(x.service)))
+    const chosen=matches.length===1?matches[0]:!matches.length&&roster.find(x=>x.professional===t.dentist)
+    if(day)t.day=day
+    if(!chosen)return {reply:'Qual atendimento prefere? '+roster.map(x=>x.service+' com '+x.professional).join(', ')+'.'}
+    select(chosen)
+   }
    if(op!=='slots'&&!client){
     t.identifying=true
     return {reply:'Para continuar, informe seu nome completo e data de nascimento (DD/MM/AAAA) na mesma mensagem.'}
@@ -141,6 +157,11 @@ export function run(input:Row){
    const old=upcoming[0]
    const pending:Row={action:op}
    if(['move','cancel','confirm'].includes(op)){
+    if(op==='move'&&roster.length){
+     const chosen=roster.find(x=>x.professional===old?.responsible&&x.service===old?.service)
+     if(!chosen)return handoff()
+     select(chosen)
+    }
     if(upcoming.length!==1||op==='move'&&old.durationSlots*15!==Number(c.duration))return handoff()
     Object.assign(pending,{id:old.id,originalDate:old.date,originalTime:old.startMinutes})
     if(op!=='move'){
@@ -151,16 +172,16 @@ export function run(input:Row){
    if(!c.schedule)return handoff()
    const target=day||t.day
    if(!valid(target))return {reply:example}
-   const choices=openings(events,c,now,target)
+   const choices=openings(events,c,now,target,client?.id)
    t.day=target
    if(!choices.length)return {reply:'Não encontrei vagas nessa data. Qual outro dia você prefere?'}
    const clock=s.match(/\b\d\d:\d\d\b/)?.[0]
    if(op==='slots'||!clock||!choices.includes(clock)){
     if(op==='slots')delete t.action
-    return {reply:'Horários disponíveis para '+(c.service||'consulta')+' em '+dateBR(target)+': '+choices.slice(0,8).join(', ')+'. '+(op==='slots'?'Deseja agendar?':'Informe o horário em HH:MM.')}
+    return {reply:'Horários disponíveis para '+(c.service||'consulta')+(roster.length?' com '+c.professional:'')+' em '+dateBR(target)+': '+choices.slice(0,8).join(', ')+'. '+(op==='slots'?'Deseja agendar?':'Informe o horário em HH:MM.')}
    }
-   t.pending={...pending,day:target,clock}
-   return {reply:'Confirma '+(op==='move'?'a remarcação':'o agendamento')+' para '+dateBR(target)+' às '+clock+'? Responda sim ou não.'}
+   t.pending={...pending,day:target,clock,professional:c.professional,service:c.service,duration:c.duration}
+   return {reply:'Confirma '+(op==='move'?'a remarcação':'o agendamento')+' para '+dateBR(target)+' às '+clock+(roster.length?' com '+c.professional:'')+'? Responda sim ou não.'}
   }
   if(/^(obrigad[oa]|tchau|ate logo|valeu)/.test(s))return {reply:'',closed:true}
   if(/^(oi|ola|bom dia|boa tarde|boa noite)[!. ]*$/.test(s))return {reply:c.greeting||'Olá! Sou a atendente virtual. Como posso ajudar?'}

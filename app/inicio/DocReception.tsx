@@ -5,7 +5,7 @@ import {getSupabase} from "../../lib/supabase/client"
 import {ClientSelect} from "./ClientSelect"
 import {readData} from "../../lib/operational-data"
 import {suggestTraining,resolveTraining,advise,doubts,summary,labels,type Advice,type Field} from "../../supabase/functions/doc-reception/training"
-import {run,stages,tones,toneReply,example} from "../../supabase/functions/doc-reception/engine"
+import {K,run,stages,tones,toneReply,example} from "../../supabase/functions/doc-reception/engine"
 
 const actions={slots:"Consultar horários",book:"Agendar consultas",confirm:"Confirmar consultas",move:"Remarcar consultas",cancel:"Cancelar consultas",register:"Cadastrar pacientes",prices:"Informar preços autorizados",record:"Registrar atendimentos",crm:"Atualizar CRM",transfer:"Transferir para a equipe"}
 const initial={tone:"Natural",automatic:[] as string[],cleared:[] as string[],active:false,hours:2,duration:30,service:"",professional:"",greeting:"",faq:"",prices:"",rules:"",schedule:"",permissions:{} as Record<string,boolean>,zone:Intl.DateTimeFormat().resolvedOptions().timeZone}
@@ -86,7 +86,10 @@ export function DocReception({business,children}:{business:string;children:React
  function preview(){
  if(!input.trim())return
  const now=new Date(),stamp=now.toISOString()
- const result=run({cfg,values:{...chat.values,"state:CRM:stages":[...stages,...custom]},state:chat.state,now:new Intl.DateTimeFormat('sv-SE',{timeZone:cfg.zone,dateStyle:'short',timeStyle:'short',hour12:false}).format(now).replace(' ','T'),stamp,recipient:'5500000000000',text:input})
+ // Somente bloqueios, sem copiar pacientes ou detalhes da agenda para o chat.
+ const occupied=readData<Record<string,unknown>[]>(K.events,[]).map(({date,startMinutes,durationSlots,repeat,status,responsible})=>({date,startMinutes,durationSlots,repeat,status,responsible}))
+ const simulated=(chat.values[K.events] as Record<string,unknown>[]|undefined)?.filter(e=>e.patientId)??[]
+ const result=run({cfg,values:{...chat.values,[K.events]:[...occupied,...simulated],"state:CRM:stages":[...stages,...custom]},state:chat.state,now:new Intl.DateTimeFormat('sv-SE',{timeZone:cfg.zone,dateStyle:'short',timeStyle:'short',hour12:false}).format(now).replace(' ','T'),stamp,recipient:'5500000000000',text:input})
  update({state:result.state,values:{...chat.values,...result.changes},messages:[...chat.messages,input,(result.reply||"Atendimento encerrado.")+(result.changes["state:CRM:leads"]?.[0]?.stage?" · CRM · "+result.changes["state:CRM:leads"][0].stage:"")]});type("")
  }
  const button="lab-create-activity"
@@ -121,7 +124,7 @@ export function DocReception({business,children}:{business:string;children:React
  <div className="doc-reception-actions"><button className={button} disabled={busy} onClick={()=>show("review")}>Revisar alterações</button>
  {questions.length>0&&<button className={button} disabled={busy} onClick={()=>{queue(questions.slice(1));log(old=>[...old,"Pular",questions[1]?.reply||"Podemos voltar a isso depois. Como quer que eu atenda?"])}}>Pular dúvida</button>}</div>
  </>}
- {mode==="preview"&&<form className="automation-rule-fields" onSubmit={e=>{e.preventDefault();preview()}}><p className="workflow-helper">Simulação local do roteiro · Use dados fictícios. Sem envio, gravação ou uso de créditos.</p>
+ {mode==="preview"&&<form className="automation-rule-fields" onSubmit={e=>{e.preventDefault();preview()}}><p className="workflow-helper">A simulação consulta os horários ocupados da agenda. Use dados fictícios. As marcações ficam apenas nesta conversa.</p>
  {chat.messages.map((m,i)=><p key={i}><strong>{i%2?"DOC IA":"Você"} · </strong>{m}</p>)}
  <label className="clinical-field">Mensagem de teste<input value={input} onChange={e=>type(e.target.value)} maxLength={600}/></label>
  <div className="doc-reception-actions"><button className={button}>Simular</button><button type="button" className={button} onClick={()=>show("review")}>Voltar à revisão</button></div></form>}
