@@ -48,7 +48,7 @@ import InvestmentSimulator from "./InvestmentSimulator";
 import { legacyReadyMessageIndex, readyMessageTemplatesKey } from "../../lib/message-automations";
 import InfoHint from "./InfoHint";
 import LimitsPreview from "./LimitsPreview";
-import {DocReception,useReceptionAlerts} from "./DocReception";
+import {DocReception} from "./DocReception";
 import { ClinicReminderActions, ClinicWhatsAppSettings, ClinicWhatsAppInbox } from "./ClinicWhatsApp";
 import { AccessProvider, AccessSettings, useAccess } from "./AccessControl";
 import { canWrite, moduleForView, appModules, roleLabels } from "../../lib/access-control";
@@ -381,7 +381,28 @@ function Sidebar({
 }
 
 type PlanAlert = {id:string;resource:string;threshold:number;created_at:string;unread:boolean;simulated:boolean};
-function PlanBell({business,open,onCount}:{business:string;open:boolean;onCount:(n:number)=>void}){
+function useReceptionAlerts(b:string, open:boolean){
+ const [list,set]=useState<{id:string;title:string;due:string;unread:boolean}[]>([])
+ const version=useRef(0)
+ const load=useCallback(async(seen:string[]=[])=>{
+   const request=++version.current
+   const {data,error}=await getSupabase()!.rpc("callback_notifications",{b,seen})
+   if(request!==version.current)return
+   if(!error&&Array.isArray(data))set(data)
+   else if(seen.length)showAppToast("Não foi possível marcar o retorno como lido.")
+ },[b])
+ useEffect(()=>{
+   const refresh=()=>{void load()}
+   refresh()
+   const timer=setInterval(refresh,60000)
+   document.addEventListener("visibilitychange",refresh)
+   return()=>{version.current++;clearInterval(timer);document.removeEventListener("visibilitychange",refresh)}
+ },[load,open])
+ return {list,read:load}
+}
+
+function NotificationBell({business,manage,open,onCount}:{business:string;manage:boolean;open:boolean;onCount:(n:number)=>void}){
+  const callbacks=useReceptionAlerts(business,open);
   const [alerts,setAlerts]=useState<PlanAlert[]>([]);
   const version=useRef(0);
   const fetchAlerts=useCallback(async(seen:string[]=[])=>{
@@ -394,20 +415,30 @@ function PlanBell({business,open,onCount}:{business:string;open:boolean;onCount:
     else if(seen.length)showAppToast("Não foi possível marcar a notificação como lida.");
   },[business]);
   useEffect(()=>{
+    if(!manage)return;
     const reload=()=>{if(!document.hidden)void fetchAlerts();};
     reload();
     const timer=window.setInterval(reload,60000);
     document.addEventListener("visibilitychange",reload);
     return ()=>{version.current++;window.clearInterval(timer);document.removeEventListener("visibilitychange",reload);};
-  },[fetchAlerts,open]);
+  },[fetchAlerts,open,manage]);
   return <NotificationCenterPreview onUnreadCountChange={onCount}
-    onRead={ids=>{const unseen=ids.filter(id=>alerts.some(a=>a.id===id&&a.unread));if(unseen.length)void fetchAlerts(unseen);}}
-    items={alerts.map(a=>({
-      id:a.id,category:"system",title:a.resource+" · "+a.threshold+"% do limite",
+    onRead={ids=>{
+      const unseen=ids.filter(id=>alerts.some(a=>a.id===id&&a.unread));
+      const returns=ids.filter(id=>callbacks.list.some(c=>c.id===id&&c.unread));
+      if(returns.length)void callbacks.read(returns);
+      if(manage&&unseen.length)void fetchAlerts(unseen);
+    }}
+    items={[...callbacks.list.map(c=>({
+      id:c.id,category:"system" as const,title:c.title,
+      description:"Retorno solicitado pelo paciente. Consulte a tarefa da recepção.",
+      timestamp:c.due.split("-").reverse().join("/"),unread:c.unread,status:"information" as const
+    })),...(manage?alerts:[]).map(a=>({
+      id:a.id,category:"system" as const,title:a.resource+" · "+a.threshold+"% do limite",
       description:(a.simulated?"Simulação · ":"")+"Consulte o saldo atual em Limites no menu lateral.",
       timestamp:new Date(a.created_at).toLocaleDateString("pt-BR",{day:"2-digit",month:"2-digit"}),
-      unread:a.unread,status:a.threshold===100?"error":"information"
-    }))}/>;
+      unread:a.unread,status:a.threshold===100?"error" as const:"information" as const
+    }))]}/>;
 }
 
 const supportEmail = "contact@nnorocode.com";
@@ -466,7 +497,6 @@ function Topbar({
     setCursor(0);
   };
   const subject = encodeURIComponent("Suporte DOCCLIN - " + active);
-  const callbacks=useReceptionAlerts(access.mode==="supabase"?access.member?.businessId:undefined);
   const [unreadNotifications, setUnreadNotifications] = useState(0);
   const handleUnreadCount = useCallback((count: number) => setUnreadNotifications(count), []);
 
@@ -537,7 +567,7 @@ function Topbar({
           aria-expanded={notificationOpen}
         >
           <Bell size={22} />
-          {callbacks.length+unreadNotifications > 0 ? <b>{callbacks.length+unreadNotifications}</b> : null}
+          {unreadNotifications > 0 ? <b>{unreadNotifications}</b> : null}
         </button>
         <button className="gest-account-trigger" type="button" aria-haspopup="menu" aria-expanded={accountOpen} onClick={() => { setNotificationOpen(false); setHelpOpen(false); setAccountOpen((open) => !open); }}>
           <span className="v2-avatar">{access.member?.photo?<img src={access.member.photo} alt=""/>:access.member?.name.split(" ").slice(0, 2).map((part) => part[0]).join("")}<i /></span>
@@ -558,7 +588,10 @@ function Topbar({
         )}
       </div>
       <div className={notificationOpen ? "gest-notification-popover is-open" : "gest-notification-popover"} aria-hidden={!notificationOpen}>
-        {callbacks.map(c=><p className="workflow-helper" key={c.id}>{c.title} · {c.due.split("-").reverse().join("/")}</p>)}{access.manage && access.member && access.mode==="supabase" ? <PlanBell key={access.member.businessId+access.member.id} business={access.member.businessId} open={notificationOpen} onCount={handleUnreadCount}/> : access.manage ? <NotificationCenterPreview items={[]} onUnreadCountChange={handleUnreadCount} /> : callbacks.length?null:<p>Nenhuma notificação disponível para este perfil.</p>}
+        {access.member && access.mode==="supabase"
+          ? <NotificationBell key={access.member.businessId+access.member.id+access.member.role} manage={access.manage} business={access.member.businessId} open={notificationOpen} onCount={handleUnreadCount}/>
+          : <NotificationCenterPreview items={[]} onUnreadCountChange={handleUnreadCount} />}
+
       </div>
     </header>
   );

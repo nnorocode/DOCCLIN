@@ -147,9 +147,3 @@ export function Transfer({business,recipient}:{business:string;recipient:string}
  if(!item||item.phone!==recipient)return null
  return <button disabled={busy} className="lab-create-activity" onClick={async()=>{wait(true);const {data,error}=await getSupabase()!.rpc("doc_reception_control",{b:business,contact:recipient,take_over:!item.human});wait(false);if(!error&&data)set({phone:recipient,human:data.human})}}>{item.human?"Devolver à DOC IA":"Assumir conversa"}</button>
 }
-export function useReceptionAlerts(b?:string){
- const [list,set]=useState<{id:string;title:string;due:string}[]>([])
- useEffect(()=>{set([]);if(!b)return;let ok=true;const load=async()=>{const {data}=await getSupabase()!.rpc("doc_reception_alerts",{b});if(ok&&Array.isArray(data))set(data)}
- void load();const timer=setInterval(load,60000);return()=>{ok=false;clearInterval(timer)}},[b])
- return list
-}

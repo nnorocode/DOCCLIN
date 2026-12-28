@@ -231,7 +231,7 @@ export function NotificationCenterPreview({ onUnreadCountChange, items, onRead }
       <header className="lab-center-head">
         <div>
           <h2>Notificações</h2>
-          <p>{unreadCount} não lidas</p>
+          <p>{unreadCount} {unreadCount === 1 ? "não lida" : "não lidas"}</p>
         </div>
         <button type="button" onClick={() => onRead ? onRead(centerItems.filter(item=>item.unread).map(item=>item.id)) : setReadIds(new Set(centerItems.map((item) => item.id)))} disabled={unreadCount === 0}>
           Marcar tudo como lido
