@@ -139,3 +139,35 @@ test('agenda não substitui uma edição local pendente por eco de gravação',a
  assert.equal(store.getItem(key),'[2]')
  assert.equal(store.version(key),2)
 })
+
+test('revisões de Mensagens e CRM isolam clínica e módulo e não publicam conteúdo', async () => {
+  const db = new PGlite();
+  try {
+    await db.exec(`
+      create role authenticated;
+      create role anon;
+      create schema private;
+      create table businesses(id uuid primary key);
+      create table business_state(business_id uuid, module text, state_key text, version int, value text);
+      create function private.module_allowed(b uuid, m text) returns boolean language sql as $$
+        select b='00000000-0000-0000-0000-000000000001' and m='support'
+      $$;
+    `);
+    const sql = await readFile('supabase/migrations/20261228043000_communication_revisions.sql','utf8');
+    await db.exec(sql.split('alter publication')[0]);
+    await db.exec(`
+      insert into businesses values ('00000000-0000-0000-0000-000000000001'),('00000000-0000-0000-0000-000000000002');
+      insert into business_state
+        select id,m,k,1,'privado' from businesses cross join (values
+          ('support','state:Atendimento:messages'),('support','state:Atendimento:contacts'),
+          ('crm','state:CRM:leads'),('crm','state:CRM:stages'),('support','state:Atendimento:records')
+        ) t(m,k);
+      update business_state set version=2 where state_key='state:Atendimento:messages';
+    `);
+    assert.equal((await db.query('select * from communication_revisions')).rows.length,8);
+    await db.exec('set role authenticated');
+    const {rows} = await db.query('select * from communication_revisions order by state_key');
+    assert.deepEqual(rows.map(r=>[r.state_key,r.version]),[['state:Atendimento:contacts',1],['state:Atendimento:messages',2]]);
+    assert.ok(rows.every(r=>r.business_id.endsWith('1') && !('value' in r)));
+  } finally { await db.close(); }
+});
