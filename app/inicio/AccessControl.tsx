@@ -6,7 +6,7 @@ import { ChevronDown, ShieldCheck, Users, Plus } from "lucide-react";
 import { ClientSelect } from "./ClientsExperience";
 import { commonModules, actions, actionsFor, canWrite, appModules, canAccess, canManageAccess, defaultPermissions, roleLabels, validatePermissions, type AccessRole, type BusinessMember, type ModulePermissions } from "../../lib/access-control";
 import { appStorage, setStorageScope, connectStorage, flushStorage } from "../../lib/local-store";
-import { businessStorage, watchAgenda } from "../../lib/supabase/storage";
+import { businessStorage, watchLiveData } from "../../lib/supabase/storage";
 import { clearFileCache } from '../../lib/supabase/files';
 import { clearLocalAuthSession, demoAllowed, getSupabase, supabaseConfigured } from "../../lib/supabase/client";
 
@@ -82,7 +82,11 @@ export function AccessProvider({ children }: { children: ReactNode }) {
         if (request !== requestId.current) { storage.close(); return; }
         setStorageScope(current.business_id, user.id);
         connectStorage(storage);
-        if (canAccess(activeMember, 'Agenda')) watchAgenda(storage, current.business_id);
+        watchLiveData(storage, current.business_id, {
+          agenda: canAccess(activeMember, 'Agenda'),
+          support: canAccess(activeMember, 'Atendimento'),
+          crm: canAccess(activeMember, 'CRM'),
+        });
         storageIdentity.current = identity;
         permissionSnapshot.current = fingerprint;
       }

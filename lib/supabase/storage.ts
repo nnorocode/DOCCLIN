@@ -37,25 +37,51 @@ export function businessStorage(businessId: string) {
   });
 }
 
-export function watchAgenda(storage: RemoteStorage, businessId: string) {
+export function watchLiveData(storage: RemoteStorage, businessId: string, access: {agenda:boolean; support:boolean; crm:boolean}) {
   const db = getSupabase();
-  if (!db) return;
+  const keys = [
+    ...(access.agenda ? ['gest-agenda-events'] : []),
+    ...(access.support ? ['state:Atendimento:contacts','state:Atendimento:messages'] : []),
+    ...(access.crm ? ['state:CRM:leads','state:CRM:stages'] : []),
+  ];
+  if (!db || !keys.length) return;
   storage.listen(() => {
-    const key = 'gest-agenda-events';
     let stopped = false, connected = false, retryRead = false;
-    // Re-read through the ordinary RLS policies, including after reconnects.
+    let running = false, requested = false;
+    // Fetch related updates together, including both conversation and history.
     const sync = async () => {
-      const {data, error} = await db.from('business_state').select('state_key,value,version')
-        .eq('business_id',businessId).eq('state_key',key).gt('version',storage.version(key)).maybeSingle();
-      retryRead = !!error;
-      if (stopped || error || !data) return;
-      if (await storage.receive(data) && !stopped)
-        window.dispatchEvent(new CustomEvent('gest-data-changed',{detail:{key}}));
+      if (stopped) return;
+      if (running) { requested = true; return; }
+      running = true;
+      try {
+        const newer = keys.map(key => `and(state_key.eq."${key}",version.gt.${storage.version(key)})`);
+        const {data,error} = await db.from('business_state').select('state_key,value,version')
+          .eq('business_id',businessId).or(newer.join(','));
+        retryRead = !!error;
+        if (stopped || error || !data) return;
+        const updated = await Promise.all(data.map(async row => {
+          if (row.value?.includes('docclin-storage://'))
+            row.value = JSON.stringify(await resolveFiles(JSON.parse(row.value), businessId));
+          return storage.receive(row);
+        }));
+        if (!stopped && updated.some(Boolean)) window.dispatchEvent(new Event('gest-data-changed'));
+      } catch {
+        retryRead = true;
+      } finally {
+        running = false;
+        if (requested) { requested = false; void sync(); }
+      }
     };
-    const channel = db.channel('agenda:'+businessId)
-      .on('postgres_changes',{event:'*',schema:'public',table:'agenda_revisions',filter:'business_id=eq.'+businessId},event=>{
-        if ('version' in event.new && event.new.version > storage.version(key)) void sync();
-      }).subscribe(status=>{
+    const channel = db.channel('live-data:'+businessId);
+    const filter = 'business_id=eq.'+businessId;
+    if (access.agenda) channel.on('postgres_changes',{event:'*',schema:'public',table:'agenda_revisions',filter},event=>{
+      if ('version' in event.new && event.new.version > storage.version('gest-agenda-events')) void sync();
+    });
+    if (access.support || access.crm) channel.on('postgres_changes',{event:'*',schema:'public',table:'communication_revisions',filter},event=>{
+      const row = event.new;
+      if ('state_key' in row && keys.includes(row.state_key) && row.version > storage.version(row.state_key)) void sync();
+    });
+    channel.subscribe(status=>{
         connected = status === 'SUBSCRIBED';
         if (connected && !stopped) void sync();
       });
