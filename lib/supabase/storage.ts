@@ -36,3 +36,39 @@ export function businessStorage(businessId: string) {
     if (typeof window !== 'undefined') window.dispatchEvent(new CustomEvent('gest-app-toast', { detail: `Falha ao salvar: ${error.message}` }));
   });
 }
+
+export function watchAgenda(storage: RemoteStorage, businessId: string) {
+  const db = getSupabase();
+  if (!db) return;
+  storage.listen(() => {
+    const key = 'gest-agenda-events';
+    let stopped = false, connected = false, retryRead = false;
+    // Re-read through the ordinary RLS policies, including after reconnects.
+    const sync = async () => {
+      const {data, error} = await db.from('business_state').select('state_key,value,version')
+        .eq('business_id',businessId).eq('state_key',key).gt('version',storage.version(key)).maybeSingle();
+      retryRead = !!error;
+      if (stopped || error || !data) return;
+      if (await storage.receive(data) && !stopped)
+        window.dispatchEvent(new CustomEvent('gest-data-changed',{detail:{key}}));
+    };
+    const channel = db.channel('agenda:'+businessId)
+      .on('postgres_changes',{event:'*',schema:'public',table:'agenda_revisions',filter:'business_id=eq.'+businessId},event=>{
+        if ('version' in event.new && event.new.version > storage.version(key)) void sync();
+      }).subscribe(status=>{
+        connected = status === 'SUBSCRIBED';
+        if (connected && !stopped) void sync();
+      });
+    const check = () => { if (!document.hidden) void sync(); };
+    document.addEventListener('visibilitychange',check);
+    window.addEventListener('online',check);
+    const retry = window.setInterval(()=>{ if (!connected || retryRead) check(); },4000);
+    return () => {
+      stopped = true;
+      window.clearInterval(retry);
+      window.removeEventListener('online',check);
+      document.removeEventListener('visibilitychange',check);
+      void db.removeChannel(channel);
+    };
+  });
+}

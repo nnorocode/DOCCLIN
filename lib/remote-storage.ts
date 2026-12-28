@@ -25,6 +25,27 @@ export class RemoteStorage {
     this.values.clear(); this.committed.clear(); this.versions.clear();
     for (const row of rows) { this.values.set(row.state_key, row.value); this.committed.set(row.state_key,row.value); this.versions.set(row.state_key, row.version); }
   }
+  private unsubscribe?: () => void;
+  listen(start: () => () => void) {
+    if (!this.closed && !this.unsubscribe) this.unsubscribe = start();
+  }
+  async receive(row: StateRow) {
+    const key = row.state_key;
+    // A local write must keep its original expected version until it finishes.
+    while (!this.closed && row.version > this.version(key)) {
+      const pending = this.queues.get(key);
+      if (pending) {
+        try { await pending; } catch { return false; }
+        if (this.queues.get(key) !== pending) continue;
+      }
+      if (this.closed || row.version <= this.version(key)) return false;
+      this.values.set(key, row.value);
+      this.committed.set(key, row.value);
+      this.versions.set(key, row.version);
+      return true;
+    }
+    return false;
+  }
   handles(key: string) { return storageModule(key) !== undefined; }
   getItem(key: string) { return this.values.has(key) ? this.values.get(key) ?? null : emptyRemoteCollections[key] ?? null; }
   version(key: string) { return this.versions.get(key) ?? 0; }
@@ -62,5 +83,5 @@ export class RemoteStorage {
   }
   async flush() { await Promise.all([...this.queues.values()]); if (this.failure) throw this.failure; }
   async refresh() { await this.flush(); await this.hydrate(); }
-  close() { this.closed = true; this.values.clear(); this.committed.clear(); this.versions.clear(); }
+  close() { this.closed = true; this.unsubscribe?.(); this.values.clear(); this.committed.clear(); this.versions.clear(); }
 }
