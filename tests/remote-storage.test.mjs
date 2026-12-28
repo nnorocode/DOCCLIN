@@ -106,3 +106,36 @@ test('quota rejection restores last committed state and keeps other saves usable
   await store.flush();
   assert.equal(store.version(key),2);
 });
+
+test('agenda recebe apenas versões novas e encerra a escuta com a clínica',async()=>{
+ const key='gest-agenda-events'
+ const row=(version)=>({state_key:key,value:JSON.stringify([version]),version})
+ let closed=0
+ const store=new RemoteStorage({load:async()=>[row(1)],write:async()=>assert.fail()},assert.fail)
+ await store.hydrate()
+ store.listen(()=>()=>{closed++})
+ assert.equal(await store.receive(row(3)),true)
+ assert.equal(await store.receive(row(2)),false)
+ assert.equal(await store.receive(row(3)),false)
+ assert.equal(store.getItem(key),'[3]')
+ store.close()
+ assert.equal(closed,1)
+ assert.equal(await store.receive(row(4)),false)
+})
+test('agenda não substitui uma edição local pendente por eco de gravação',async()=>{
+ let release
+ const key='gest-agenda-events', gate=new Promise(r=>release=r)
+ const store=new RemoteStorage({load:async()=>[],write:async(k,m,v,version)=>{
+   assert.equal(version,0)
+   await gate
+   return {state_key:k,value:v,version:1}
+ }},assert.fail)
+ await store.hydrate()
+ store.setItem(key,'[1]')
+ const incoming=store.receive({state_key:key,value:'[2]',version:2})
+ assert.equal(store.getItem(key),'[1]')
+ release()
+ assert.equal(await incoming,true)
+ assert.equal(store.getItem(key),'[2]')
+ assert.equal(store.version(key),2)
+})
