@@ -43,7 +43,7 @@ export function watchLiveData(storage: RemoteStorage, businessId: string, access
     ...(access.tasks ? ['state:Tarefas:cards'] : []),
     ...(access.agenda ? ['gest-agenda-events'] : []),
     ...(access.support ? ['state:Atendimento:contacts','state:Atendimento:messages'] : []),
-    ...(access.crm ? ['state:CRM:leads','state:CRM:stages'] : []),
+    ...(access.crm ? ['state:CRM:leads','state:CRM:stages','gest-contact-journeys'] : []),
   ];
   if (!db || !keys.length) return;
   storage.listen(() => {

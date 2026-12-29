@@ -20,8 +20,8 @@ export function holiday(id:string,year:number){
   return shiftClinicDate(movable[id].toISOString().slice(0,10),id==='carnival'?-47:0);
 }
 
-export type Campaign={id:string;automaticSend?:boolean;offset:string;audience:string;customAudience:string;message:string;image?:string};
-type Patient={name:string;phone:string;birthday?:string;status:string;whatsappCampaignOptIn:boolean};
+export type Campaign={id:string;automaticSend?:boolean;offset:string;audience:string;customAudience:string;patientIds?:string[];message:string;image?:string};
+type Patient={id?:string;name:string;phone:string;birthday?:string;status:string;whatsappCampaignOptIn:boolean};
 export function seasonalCandidates(rule:Campaign,people:Patient[],now:Date,timezone:string,preview=false){
   const days=new Map([['No dia',0],['1 dia antes',1],['3 dias antes',3],['7 dias antes',7]]).get(rule.offset);
   const hour=Number(new Intl.DateTimeFormat('en-GB',{timeZone:timezone,hour:'2-digit',hourCycle:'h23'}).format(now));
@@ -34,10 +34,11 @@ export function seasonalCandidates(rule:Campaign,people:Patient[],now:Date,timez
     if(date<today)date=holiday(rule.id,year+1);
   }
   if(date!==holiday(rule.id,Number(date.slice(0,4))))return [];
+  const ids=rule.patientIds===undefined ? null : new Set(Array.isArray(rule.patientIds)?rule.patientIds:[]);
   const names=new Set(String(rule.customAudience||'').toLowerCase().split(',').map(n=>n.trim()).filter(Boolean));
   const birthdays=Array.from({length:7},(_,i)=>shiftClinicDate(date,i).slice(5));
   const seen=new Set<string>();
-  const targets=preview?[{name:'Contato fictício',phone:'+12025550123',status:'Ativo',whatsappCampaignOptIn:true,birthday:''}]:people;
+  const targets:Patient[]=preview?[{name:'Contato fictício',phone:'+12025550123',status:'Ativo',whatsappCampaignOptIn:true,birthday:''}]:people;
   return targets.flatMap(person=>{
     if(person?.status!=='Ativo'||person.whatsappCampaignOptIn!==true)return [];
     const recipient=normalizeClinicPhone(person.phone);
@@ -45,7 +46,7 @@ export function seasonalCandidates(rule:Campaign,people:Patient[],now:Date,timez
     if(!recipient||seen.has(recipient)||!nome)return [];
     if(!preview){
       if(rule.audience==='Lista personalizada'){
-        if(!names.has(nome.toLowerCase())||people.filter(p=>String(p.name).trim().toLowerCase()===nome.toLowerCase()).length!==1)return [];
+        if(ids ? !person.id || !ids.has(person.id) : !names.has(nome.toLowerCase())||people.filter(p=>String(p.name).trim().toLowerCase()===nome.toLowerCase()).length!==1)return [];
       }else if(rule.audience==='Clientes com aniversário próximo'){
         if(!person.birthday||!shiftClinicDate(person.birthday,0)||!birthdays.includes(person.birthday.slice(5)))return [];
       }else if(rule.audience!=='Todos os clientes ativos')return [];

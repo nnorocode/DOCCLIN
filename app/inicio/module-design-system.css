@@ -418,3 +418,12 @@
 .gest-redesign :is(.purchase-quote-section,.purchase-marketplace-section) { container:purchase-detail / inline-size; }
 @container purchase-detail (max-width:520px) { .gest-redesign :is(.purchase-quote-grid,.purchase-marketplace-grid) { grid-template-columns:1fr; } }
 @container purchase-detail (max-width:300px) { .gest-redesign .purchase-quote-card { grid-template-columns:minmax(0,1fr); }.gest-redesign .purchase-quote-price { text-align:left; } }
+
+.gest-redesign .campaign-audience { display:grid; gap:5px; min-width:0; font-size:11px; font-weight:600; color:var(--gest-text,#607285); }
+.gest-redesign .campaign-audience .lab-select-trigger,
+.gest-redesign .campaign-audience-panel input[type=search] { display:flex; align-items:center; justify-content:space-between; width:100%; min-width:0; padding:8px 10px; min-height:36px; border:1px solid #dce6ed; border-radius:12px; background:transparent; color:inherit; font:inherit; }
+.campaign-audience-panel { min-width:0; }
+.campaign-audience-list { max-height:min(210px,32vh); overflow-y:auto; overscroll-behavior:contain; padding:4px; }
+.campaign-audience-list label { display:flex; align-items:center; gap:8px; padding:7px 3px; cursor:pointer; overflow-wrap:anywhere; }
+.campaign-audience-list input[type=checkbox] { flex:none; width:16px; height:16px; accent-color:#548bc1; }
+.campaign-audience-list small { display:block; font-weight:400; }

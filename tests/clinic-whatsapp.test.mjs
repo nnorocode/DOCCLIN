@@ -156,6 +156,12 @@ test('seasonal schedules respect year rollover, movable holidays, local hours an
   assert.equal(run({},[person,person]).length,1);
   assert.equal(run({audience:'Clientes com aniversário próximo'}).length,1);
   assert.equal(run({audience:'Lista personalizada',customAudience:'ANA'}).length,1);
+  const pair=[{...person,id:'one'},{...person,id:'two',phone:'5592999990001'}];
+  const custom={audience:'Lista personalizada',customAudience:'Ana',patientIds:['two']};
+  assert.deepEqual(run(custom,pair).map(x=>x.recipient),['5592999990001']);
+  assert.equal(run({...custom,patientIds:['one','two']},pair).length,2);
+  assert.deepEqual(run({...custom,patientIds:[]}),[]);
+  assert.deepEqual(run(custom,[{...pair[1],whatsappCampaignOptIn:false}]),[]);
   assert.deepEqual(run({audience:'Lista personalizada',customAudience:'Ana'},[person,person]),[]);
   assert.deepEqual(run({audience:'Lista personalizada',customAudience:'Outra'}),[]);
 });

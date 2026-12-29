@@ -4164,9 +4164,9 @@ function workflowProjectLabel(project: WorkflowProject, projects: WorkflowProjec
   return `${project.name} [${project.id}]`;
 }
 
-function WorkflowComposer({ view, projects = [], defaultProjectId = "", initialStage, initialCard, requireOwner = true, onClose, onSave }: { requireOwner?: boolean; view: "Tarefas" | "Projetos"; projects?: WorkflowProject[]; defaultProjectId?: string; initialStage?: string; initialCard?: WorkflowCard; onClose: () => void; onSave: (card: WorkflowCard) => void }) {
+function WorkflowComposer({ view, stages, projects = [], defaultProjectId = "", initialStage, initialCard, requireOwner = true, onClose, onSave }: { stages?: string[]; requireOwner?: boolean; view: "Tarefas" | "Projetos"; projects?: WorkflowProject[]; defaultProjectId?: string; initialStage?: string; initialCard?: WorkflowCard; onClose: () => void; onSave: (card: WorkflowCard) => void }) {
   const singular = view === "Tarefas" ? "tarefa" : "projeto";
-  const firstStage = initialCard?.stage || initialStage || (view === "Tarefas" ? taskStages[0] : projectStages[0]);
+  const [firstStage, setStage] = useState(initialCard?.stage || initialStage || (view === "Tarefas" ? taskStages[0] : projectStages[0]));
   const [title, setTitle] = useState(initialCard?.title ?? "");
   const [detail, setDetail] = useState(initialCard?.detail ?? "");
   const [owner, setOwner] = useState(initialCard?.owner ?? "");
@@ -4181,6 +4181,7 @@ function WorkflowComposer({ view, projects = [], defaultProjectId = "", initialS
     if (!title.trim() || (requireOwner && !owner.trim())) return;
     const prefix = view === "Tarefas" ? "TR" : "PR";
     onSave({
+      ...initialCard,
       id: initialCard?.id ?? `${prefix}-${crypto.randomUUID()}`,
       createdAt: initialCard?.createdAt ?? new Date().toISOString(),
       title: title.trim(),
@@ -4191,7 +4192,7 @@ function WorkflowComposer({ view, projects = [], defaultProjectId = "", initialS
       stage: firstStage,
       progress: initialCard?.progress ?? 0,
       projectId: view === "Tarefas" ? projectId : undefined,
-      daysInStage: initialCard?.daysInStage ?? 0,
+      daysInStage: firstStage === initialCard?.stage ? initialCard.daysInStage : 0,
       comments: initialCard?.comments ?? [],
       files: initialCard?.files ?? [],
       fileUrls: initialCard?.fileUrls,
@@ -4227,10 +4228,17 @@ function WorkflowComposer({ view, projects = [], defaultProjectId = "", initialS
             <ClientSelect compact label="Projeto" value={projectLabel} onChange={value => setProjectId(projects.find(project => workflowProjectLabel(project, projects) === value)?.id ?? "")} options={["Tarefa sem projeto", ...projects.map(project => workflowProjectLabel(project, projects))]} />
           </div>
         ) : null}
-        <div className="workflow-composer-field is-readonly">
-          <ClipboardList size={18} />
-          <span><small>Etapa inicial</small><strong>{firstStage}</strong></span>
-        </div>
+        {initialCard && stages ? (
+          <div className="workflow-composer-field workflow-composer-select">
+            <ClipboardList size={18} />
+            <ClientSelect compact label="Etapa" value={firstStage} onChange={setStage} options={stages} />
+          </div>
+        ) : (
+          <div className="workflow-composer-field is-readonly">
+            <ClipboardList size={18} />
+            <span><small>Etapa inicial</small><strong>{firstStage}</strong></span>
+          </div>
+        )}
       </div>
       <label className="workflow-composer-description">
         <span>Descrição</span>
@@ -4331,7 +4339,7 @@ function WorkflowKanban({ view }: { view: "Tarefas" | "Projetos" }) {
         </div>
       </div>
     ) : null}
-    {editingTask ? <div className="lab-agenda-modal" role="dialog" aria-modal="true" aria-label={`Editar ${editingTask.title}`} onClick={() => setEditingTask(null)}><div onClick={(event) => event.stopPropagation()}><WorkflowComposer requireOwner={taskOptions.requireOwner} key={editingTask.id} view="Tarefas" projects={projects} initialCard={editingTask} onClose={() => setEditingTask(null)} onSave={(card) => { setCards((current) => current.map((item) => item.id === card.id ? card : item)); setEditingTask(null); showAppToast("Tarefa atualizada com sucesso."); }} /></div></div> : null}
+    {editingTask ? <div className="lab-agenda-modal" role="dialog" aria-modal="true" aria-label={`Editar ${editingTask.title}`} onClick={() => setEditingTask(null)}><div onClick={(event) => event.stopPropagation()}><WorkflowComposer requireOwner={taskOptions.requireOwner} key={editingTask.id} view="Tarefas" projects={projects} initialCard={editingTask} stages={stages} onClose={() => setEditingTask(null)} onSave={(card) => { setCards((current) => current.map((item) => item.id === card.id ? card : item)); setEditingTask(null); showAppToast("Tarefa atualizada com sucesso."); }} /></div></div> : null}
     {settingsOpen ? <StageSettingsDialog title="Configurar tarefas" stages={stages} showTaskOptions onClose={() => setSettingsOpen(false)} onSave={(next,options,renamed) => { setTaskOptions(options); setStages(next); setCards((current) => current.map((card) => ({...card,stage:renamed[card.stage] || (next.includes(card.stage) ? card.stage : next[0])}))); setComposerStage(next[0]); setSettingsOpen(false); showAppToast("Etapas das tarefas atualizadas."); }} /> : null}
     {cardDialog && activeDialogCard ? (
       <div className="lab-agenda-modal" role="dialog" aria-modal="true" aria-label={`Detalhes de ${activeDialogCard.title}`} onClick={() => setCardDialog(null)}>
@@ -4494,7 +4502,7 @@ const supportStages = ["Novos", "Responder hoje", "Em atendimento", "Aguardando 
 type SupportContact = { number: number; person: string; phone: string; subject: string; channel: string; updated: string; owner: string; stage: string; priority: string; returnDate: string; clientId?: string; createdAt?:string };
 const supportSeed: SupportContact[] = [];
 
-type AnnualCampaign = { automaticSend?: boolean; image?: string; id: string; title: string; dateKey: string; dateLabel: string; enabled: boolean; offset: string; audience: string; customAudience: string; message: string };
+type AnnualCampaign = { patientIds?: string[]; automaticSend?: boolean; image?: string; id: string; title: string; dateKey: string; dateLabel: string; enabled: boolean; offset: string; audience: string; customAudience: string; message: string };
 const campaignOffsets = ["No dia", "1 dia antes", "3 dias antes", "7 dias antes"];
 function nthWeekday(year: number, month: number, weekday: number, occurrence: number) {
   const first = new Date(year, month, 1, 12);
@@ -4538,13 +4546,50 @@ function buildAnnualCampaigns(): AnnualCampaign[] {
   });
 }
 
+function CampaignAudience({campaign,clients,onChange}:{campaign:AnnualCampaign;clients:Client[];onChange:(ids:string[])=>void}) {
+  const [search,setSearch]=useState("");
+  const [open,setOpen]=useState(true);
+  const names=new Set((campaign.customAudience||"").toLowerCase().split(",").map(n=>n.trim()));
+  const counts=new Map<string,number>();
+  for(const c of clients){
+    const key=c.name.trim().toLowerCase();
+    counts.set(key,(counts.get(key)??0)+1);
+  }
+  const selected=new Set(campaign.patientIds ?? clients.filter(c=>{
+    const key=c.name.trim().toLowerCase();
+    return key && names.has(key) && counts.get(key)===1;
+  }).map(c=>c.id));
+  const query=search.trim().toLocaleLowerCase("pt-BR");
+  const visible=clients.filter(c=>[c.name,c.phone,c.email].some(value=>value?.toLocaleLowerCase("pt-BR").includes(query)));
+  return <div className="campaign-audience">
+    <button type="button" className="lab-select-trigger" aria-expanded={open} onClick={()=>setOpen(!open)}>
+      Clientes escolhidos ({selected.size}) <ChevronDown size={14}/>
+    </button>
+    {open && <div className="campaign-audience-panel">
+      <input type="search" aria-label="Buscar cliente" placeholder="Buscar cliente" value={search} onChange={e=>setSearch(e.target.value)}/>
+      <div role="group" aria-label="Clientes cadastrados" className="campaign-audience-list">
+        {visible.map(c=><label key={c.id}>
+          <input type="checkbox" checked={selected.has(c.id)} onChange={event=>{
+            const next=new Set(selected);
+            if(event.target.checked) next.add(c.id); else next.delete(c.id);
+            onChange([...next]);
+          }}/>
+          <span>{c.name}<small>{c.phone || c.email}</small></span>
+        </label>)}
+        {!visible.length && <small>{clients.length?"Nenhum resultado.":"Nenhum cliente cadastrado."}</small>}
+      </div>
+    </div>}
+  </div>;
+}
+
 function SupportAutomaticCampaigns() {
+  const [clients]=useStoredData<Client[]>("gest-clients", []);
   const [campaigns, setCampaigns] = useState<AnnualCampaign[]>(buildAnnualCampaigns);
   const [campaignsLoaded, setCampaignsLoaded] = useState(false);
   useEffect(() => { const fresh = buildAnnualCampaigns(); try { const saved = JSON.parse(appStorage.getItem("gest-automatic-campaigns") || "[]") as AnnualCampaign[]; setCampaigns(fresh.map((item) => ({ ...item, ...(saved.find((row) => row.id === item.id) ?? {}), dateKey: item.dateKey, dateLabel: item.dateLabel, title: item.title }))); } catch { setCampaigns(fresh); } finally { setCampaignsLoaded(true); } }, []);
   useEffect(() => { if (campaignsLoaded) { try { appStorage.setItem("gest-automatic-campaigns", JSON.stringify(campaigns)); } catch { /* Current settings remain available during this visit. */ } } }, [campaigns, campaignsLoaded]);
   const update = (id: string, patch: Partial<AnnualCampaign>) => setCampaigns(campaigns.map((campaign) => campaign.id === id ? { ...campaign, ...patch } : campaign));
-  return <><header className="campaign-marketing-title"><i><PartyPopper size={22}/></i><div><small>MENSAGENS DE MARKETING</small><h3>Aniversários e campanhas sazonais</h3><p>Escolha quando e para quem enviar cada mensagem.</p></div></header><section className="support-campaigns"><aside>As campanhas usam modelos aprovados e respeitam a autorização do paciente. No modo de teste, os envios são simulados.</aside><div className="support-campaign-grid">{campaigns.filter(campaign=>campaign.id!=="birthday").map((campaign) => <details className="support-campaign-card" key={campaign.id}><summary><span><strong>{campaign.title}</strong><small>{campaign.dateLabel}</small></span><AutomationSwitch title={campaign.title} enabled={campaign.automaticSend===true} onChange={automaticSend=>update(campaign.id,{automaticSend})}/></summary><div className="support-campaign-fields"><label><span>Quando enviar</span><select value={campaign.offset} onChange={(event) => update(campaign.id, { offset: event.target.value })}>{campaignOffsets.map((offset) => <option key={offset}>{offset}</option>)}</select></label><label><span>Enviar para</span><select value={campaign.audience} onChange={(event) => update(campaign.id, { audience: event.target.value })}>{(campaign.id === "birthday" ? ["Aniversariantes", "Todos os clientes ativos", "Lista personalizada"] : ["Todos os clientes ativos", "Clientes com aniversário próximo", "Lista personalizada"]).map((audience) => <option key={audience}>{audience}</option>)}</select></label>{campaign.audience==="Clientes com aniversário próximo" && <small>Na data comemorativa e nos seis dias seguintes.</small>}{campaign.audience === "Lista personalizada" ? <label><span>Clientes escolhidos</span><input value={campaign.customAudience} onChange={(event) => update(campaign.id, { customAudience: event.target.value })} placeholder="Nomes completos separados por vírgula" /></label> : null}<label className="support-campaign-message"><span>Mensagem sugerida · use {"{nome}"} para personalizar</span><textarea value={campaign.message} onChange={(event) => update(campaign.id, { message: event.target.value })} rows={3} /></label><p className="support-campaign-preview">Prévia: {campaign.message.replaceAll("{nome}", "Ana")}</p>
+  return <><header className="campaign-marketing-title"><i><PartyPopper size={22}/></i><div><small>MENSAGENS DE MARKETING</small><h3>Aniversários e campanhas sazonais</h3><p>Escolha quando e para quem enviar cada mensagem.</p></div></header><section className="support-campaigns"><aside>As campanhas usam modelos aprovados e respeitam a autorização do paciente. No modo de teste, os envios são simulados.</aside><div className="support-campaign-grid">{campaigns.filter(campaign=>campaign.id!=="birthday").map((campaign) => <details className="support-campaign-card" key={campaign.id}><summary><span><strong>{campaign.title}</strong><small>{campaign.dateLabel}</small></span><AutomationSwitch title={campaign.title} enabled={campaign.automaticSend===true} onChange={automaticSend=>update(campaign.id,{automaticSend})}/></summary><div className="support-campaign-fields"><label><span>Quando enviar</span><select value={campaign.offset} onChange={(event) => update(campaign.id, { offset: event.target.value })}>{campaignOffsets.map((offset) => <option key={offset}>{offset}</option>)}</select></label><label><span>Enviar para</span><select value={campaign.audience} onChange={(event) => update(campaign.id, { audience: event.target.value })}>{(campaign.id === "birthday" ? ["Aniversariantes", "Todos os clientes ativos", "Lista personalizada"] : ["Todos os clientes ativos", "Clientes com aniversário próximo", "Lista personalizada"]).map((audience) => <option key={audience}>{audience}</option>)}</select></label>{campaign.audience==="Clientes com aniversário próximo" && <small>Na data comemorativa e nos seis dias seguintes.</small>}{campaign.audience === "Lista personalizada" ? <CampaignAudience campaign={campaign} clients={clients} onChange={patientIds=>update(campaign.id,{patientIds,customAudience:""})}/> : null}<label className="support-campaign-message"><span>Mensagem sugerida · use {"{nome}"} para personalizar</span><textarea value={campaign.message} onChange={(event) => update(campaign.id, { message: event.target.value })} rows={3} /></label><p className="support-campaign-preview">Prévia: {campaign.message.replaceAll("{nome}", "Ana")}</p>
       <ClinicReminderActions rule={campaign.id} text={campaign.message} image={campaign.image}
         onImage={image=>update(campaign.id,{image})} seasonal/>
     </div></details>)}<MessageAutomationSettings birthdayOnly/></div></section></>;
