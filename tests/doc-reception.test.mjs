@@ -73,3 +73,40 @@ test('agendas independentes, sobreposição parcial e disputa antes de confirmar
  assert.equal(x.values[K.events][2].responsible,'Marina Costa')
  assert.equal(x.values[K.events][2].startMinutes,600)
 })
+
+test('remarca retorno identificado preservando a tarefa, inclusive após repetição',()=>{
+ const {x,say}=setup()
+ x.values[K.patients]=[{name:'Ana Silva',birthday:'1990-01-01',phone:x.recipient,id:'p'}]
+ const card={id:'r',patientId:'p',source:'DOC IA',stage:'Entrada',comments:['nota'],owner:'Recepção',due:'2026-12-24'}
+ x.values[K.tasks]=[card]
+ const move=()=>{assert.match(say('Quero mudar a data do meu retorno para amanhã').reply,/nome completo/);return say('Ana Silva, 01/01/1990')}
+ assert.ok(move().closed)
+ assert.deepEqual(x.values[K.tasks],[{...card,due:'2026-12-22'}])
+ assert.equal(move().changes[K.tasks],undefined)
+ assert.equal(x.values[K.contacts].filter(c=>c.stage==='Retorno agendado').length,1)
+ assert.equal(x.values[K.events],undefined)
+})
+test('não altera retorno com nascimento errado ou múltiplas tarefas',()=>{
+ const {x,say}=setup()
+ x.values[K.patients]=[{name:'Ana Silva',birthday:'1990-01-01',phone:x.recipient,id:'p'}]
+ const task={patientId:'p',id:'1',due:'2026-12-22',source:'DOC IA',stage:'Entrada'}
+ x.values[K.tasks]=[task]
+ say('me ligue hoje')
+ assert.ok(say('Ana Silva, 02/01/1990').human)
+ x.values[K.tasks].push({...task,id:'2'})
+ assert.ok(say('me ligue amanhã').human)
+ assert.equal(task.due,'2026-12-22')
+})
+test('retorno por telefone pede esclarecimento e preserva tarefas concluídas',()=>{
+ const {x,say}=setup()
+ say('me chame amanhã')
+ const card=x.values[K.tasks][0]
+ say('pode me chamar dia 23/12/2026 ou 24/12/2026?')
+ assert.equal(x.values[K.tasks][0].due,card.due)
+ say('24/12/2026')
+ assert.equal(x.values[K.tasks][0].id,card.id)
+ assert.equal(x.values[K.tasks][0].due,'2026-12-24')
+ x.values[K.tasks][0].stage='Concluída'
+ say('me chame amanhã')
+ assert.equal(x.values[K.tasks].length,2)
+})

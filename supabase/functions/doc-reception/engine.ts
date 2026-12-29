@@ -122,12 +122,37 @@ export function run(input:Row){
   }
   const requested=identification?undefined:s.match(/\b\d\d\/\d\d\/\d{4}\b/)?.[0]
   const day=requested?iso(requested):s.includes('amanha')?add(today,1):s.includes('hoje')?today:''
-  if(!identification&&(t.callback||/me cham|me lig|entre em contato|fale comigo|retorne em/.test(s)||analysis.intent==='callback')){
-   if(!valid(day)||day<today){t.callback=true;return {reply:'Em qual data a equipe deve entrar em contato? Use DD/MM/AAAA.'}}
-   delete t.callback
-   t.due=day
-   write(K.tasks,[{id:crypto.randomUUID(),title:'Retornar contato · '+(client?.name||'WhatsApp '+p.slice(-4)),detail:t.topic+' · +'+p,patientId:client?.id,source:'DOC IA',due:day,priority:'Média',stage:v[K.taskStages]?.[0]||'Entrada',owner:'Recepção',daysInStage:0,comments:[],files:[],createdAt:stamp},...tasks])
-   return {reply:'Anotei seu pedido de contato para '+dateBR(day)+'.',closed:true}
+  const moveReturn=/\b(mud(ar|e)|alter(ar|e)|trocar|remarc(ar|a)|adiar|antecipar|reagendar)\b.*\b(retorno|contato|ligacao)\b/.test(s)
+    && !/consulta|agendamento|exame/.test(s)
+  const contactRequest=/me cham|me lig|entre em contato|entrar em contato comigo|fale comigo|retorne em/.test(s)
+  if(t.callback||!identification&&(moveReturn||contactRequest||analysis.intent==='callback')){
+   if(!identification&&/cancelar|nao (me |quero )/.test(s))return handoff()
+   const options=s.match(/\b(?:hoje|amanha|\d\d\/\d\d\/\d{4})\b/g)||[]
+   const target=options.length===1?options[0]:options.length===2&&/\b(para|pra|pro)\b/.test(s)&&!/\bou\b/.test(s)?options[1]:''
+   const next=identification?t.callbackDay:target==='hoje'?today:target==='amanha'?add(today,1):iso(target)
+   const same=patients.filter(x=>phone(x.phone||x.contact)===p)
+   if(same.length>1)return handoff()
+   const patientId=client?.id||same[0]?.id
+   const matches=tasks.filter(x=>x.source==='DOC IA'&&x.stage!=='Concluída'&&
+     (x.patientId?x.patientId===patientId:x.callbackPhone===p||String(x.detail).endsWith(' · +'+p)))
+   if(matches.length>1)return handoff()
+   const previous=matches[0]
+   if(previous?.patientId&&!client){
+    t.callback=true;t.callbackDay=next;t.identifying=true;t.callbackId=previous.id
+    return {reply:'Para confirmar o retorno, envie seu nome completo e data de nascimento (DD/MM/AAAA) juntos.'}
+   }
+   if(t.callbackId&&previous?.id!==t.callbackId)return handoff()
+   if(!next||!valid(next)||next<today){t.callback=true;return {reply:'Em qual data a equipe deve entrar em contato? Use DD/MM/AAAA.'}}
+   delete t.callback;delete t.callbackDay;delete t.callbackId
+   t.due=next
+   t.callbackTask=previous?.id||crypto.randomUUID()
+   if(previous){
+    if(previous.due!==next)write(K.tasks,tasks.map(x=>x===previous?{...x,due:next}:x))
+    t.previousDue=previous.due
+   }else{
+    write(K.tasks,[{id:t.callbackTask,title:'Retornar contato · '+(client?.name||'WhatsApp '+p.slice(-4)),detail:t.topic+' · +'+p,callbackPhone:p,patientId:client?.id,source:'DOC IA',due:next,priority:'Média',stage:v[K.taskStages]?.[0]||'Entrada',owner:'Recepção',daysInStage:0,comments:[],files:[],createdAt:stamp},...tasks])
+   }
+   return {reply:(previous?'Seu retorno ficou para ':'Anotei seu pedido de contato para ')+dateBR(next)+'.',closed:true}
   }
   const price=match(prices)
   if(!identification&&(/valor|preco|custa|orcamento/.test(s)||analysis.intent==='price')){
@@ -197,7 +222,12 @@ export function run(input:Row){
  t.contactName=name
  if(allow('record')&&(!input.state.closed||!closing)){
   const record={number:t.number,person:name,phone:p,subject:t.topic,channel:'WhatsApp',updated:stamp,owner:'DOC IA',stage:human?'Aguardando equipe':t.due?'Retorno agendado':closed?'Resolvidos':'Em atendimento',priority:human?'Alta':'Média',returnDate:t.due||'',createdAt:t.started,clientId:client?.id}
-  write(K.contacts,[record,...contacts.filter(x=>x.number!==t.number)])
+  const history=contacts.filter(x=>x.number!==t.number).map(x=>{
+   if(!t.callbackTask||x.owner!=='DOC IA'||x.stage!=='Retorno agendado'||x.phone!==p)return x
+   const linked=x.callbackTask?x.callbackTask===t.callbackTask:x.returnDate===t.previousDue&&x.clientId===client?.id
+   return linked?{...x,stage:'Resolvidos',returnDate:''}:x
+  })
+  write(K.contacts,[{...record,callbackTask:t.callbackTask},...history])
   write(K.messages,{...v[K.messages],[t.number]:t.history})
  }
  if(closed&&allow('crm')){
