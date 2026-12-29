@@ -200,7 +200,7 @@ export function indicatorValue(label: string, range = periods.month.range): numb
     const rows = readData<string[][]>(moduleKey("Manutenção"), []).filter(row=>row[3]?.slice(0,10)>=range.start && row[3]?.slice(0,10)<=range.end);
     return /custo/.test(key) ? rows.reduce((total,row) => total+numberValue(row[4]),0) : rows.length;
   }
-  if (/tarefas/.test(key)) return dated(inputs("gest-workflow-tasks"),range.start,range.end).filter(row => !/concluíd/.test(key) || row.stage === "Concluída").length;
+  if (/tarefas/.test(key)) return dated(inputs("gest-workflow-tasks"),range.start,range.end).filter(row => row.stage !== "Cancelada" && (!/concluíd/.test(key) || row.stage === "Concluída")).length;
   if (/compras/.test(key)) {
     const quotes=dated(inputs("gest-purchase-quotes"),range.start,range.end);
     const products=[...new Set(quotes.map(row=>String(row.name)))];

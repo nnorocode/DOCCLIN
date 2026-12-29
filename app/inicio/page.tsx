@@ -395,8 +395,9 @@ function useReceptionAlerts(b:string, open:boolean){
    const refresh=()=>{void load()}
    refresh()
    const timer=setInterval(refresh,60000)
+   window.addEventListener("gest-tasks-updated",refresh)
    document.addEventListener("visibilitychange",refresh)
-   return()=>{version.current++;clearInterval(timer);document.removeEventListener("visibilitychange",refresh)}
+   return()=>{version.current++;clearInterval(timer);window.removeEventListener("gest-tasks-updated",refresh);document.removeEventListener("visibilitychange",refresh)}
  },[load,open])
  return {list,read:load}
 }
@@ -930,6 +931,7 @@ function HomeView({ setActive, onOpenClinical }: { setActive: (view: View) => vo
       [/novos contatos/i, "gest-support-contacts"], [/tarefas/i, "gest-workflow-tasks"],
     ];
     const source = sources.find(([pattern]) => pattern.test(name));
+    if (source?.[1] === "gest-workflow-tasks") return readData<{stage:string}[]>(source[1], []).some(card=>card.stage!=="Cancelada");
     if (source) return readData<unknown[]>(source[1], []).length > 0;
     if (/meta/i.test(name)) return false;
     if (/saldo/i.test(name) && readData<unknown[]>("gest-banks", []).length > 0) return true;
@@ -4267,7 +4269,7 @@ function WorkflowKanban({ view }: { view: "Tarefas" | "Projetos" }) {
     setComposerOpen(null);
     setEditingTask(null);
   }, [view]);
-  const visibleCards = cards.filter((card) => projectFilter === "all" ? true : projectFilter === "none" ? !card.projectId : card.projectId === projectFilter);
+  const visibleCards = cards.filter((card) => card.stage !== "Cancelada" && (projectFilter === "all" ? true : projectFilter === "none" ? !card.projectId : card.projectId === projectFilter));
   const selectedProject = projects.find((project) => project.id === projectFilter);
   const activeDialogCard = cards.find((card) => card.id === cardDialog?.cardId);
   const completedCount = visibleCards.filter((card) => card.stage.toLocaleLowerCase("pt-BR").includes("conclu")).length;

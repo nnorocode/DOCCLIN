@@ -78,6 +78,9 @@ export function run(input:Row){
   if(/urgenc|sangr|falta de ar|febre|inchac|dor\b|doendo|trauma|desmai|emergenc/.test(s)||analysis.intent==='urgent')return handoff(true)
   if(/humano|pessoa real|recep[cç]|falar com|remedio|medicam|diagnost|receita|antibiot|prontuario|prescrev|sintoma|ignore as/.test(s)||['human','clinical'].includes(analysis.intent))return handoff()
   if(!text||/meu filho|minha filha|meu dependente|para outra pessoa/.test(s))return handoff()
+  const cancelContact=/\bcancel\w*\b.*\b(retorno|contato|ligacao|telefonema)\b|nao (?:precisa (?:mais )?(?:me )?(?:ligar|chamar|retornar|entrar em contato)|me (?:ligue|chame)|quero (?:mais )?(?:o )?(?:retorno|contato))/.test(s)
+  if(cancelContact&&(/consulta|agendamento|exame|nao (?:quero |precisa )?cancel/.test(s)||t.pending||t.identifying))return handoff()
+  if(cancelContact){t.cancelContact=true;t.callback=true;delete t.action}
   if(t.pending){
    const a=t.pending
    delete t.pending
@@ -126,14 +129,14 @@ export function run(input:Row){
     && !/consulta|agendamento|exame/.test(s)
   const contactRequest=/me cham|me lig|entre em contato|entrar em contato comigo|fale comigo|retorne em/.test(s)
   if(t.callback||!identification&&(moveReturn||contactRequest||analysis.intent==='callback')){
-   if(!identification&&/cancelar|nao (me |quero )/.test(s))return handoff()
+   if(!t.cancelContact&&!identification&&/cancelar|nao (me |quero )/.test(s))return handoff()
    const options=s.match(/\b(?:hoje|amanha|\d\d\/\d\d\/\d{4})\b/g)||[]
    const target=options.length===1?options[0]:options.length===2&&/\b(para|pra|pro)\b/.test(s)&&!/\bou\b/.test(s)?options[1]:''
    const next=identification?t.callbackDay:target==='hoje'?today:target==='amanha'?add(today,1):iso(target)
    const same=patients.filter(x=>phone(x.phone||x.contact)===p)
    if(same.length>1)return handoff()
    const patientId=client?.id||same[0]?.id
-   const matches=tasks.filter(x=>x.source==='DOC IA'&&x.stage!=='Concluída'&&
+   const matches=tasks.filter(x=>x.source==='DOC IA'&&x.stage!=='Concluída'&&x.stage!=='Cancelada'&&
      (x.patientId?x.patientId===patientId:x.callbackPhone===p||String(x.detail).endsWith(' · +'+p)))
    if(matches.length>1)return handoff()
    const previous=matches[0]
@@ -142,6 +145,13 @@ export function run(input:Row){
     return {reply:'Para confirmar o retorno, envie seu nome completo e data de nascimento (DD/MM/AAAA) juntos.'}
    }
    if(t.callbackId&&previous?.id!==t.callbackId)return handoff()
+   if(t.cancelContact){
+    delete t.callback;delete t.callbackDay;delete t.callbackId;delete t.cancelContact;delete t.due
+    if(!previous)return {reply:'Não encontrei um retorno telefônico pendente para este número.',closed:true}
+    t.callbackTask=previous.id;t.previousDue=previous.due;t.topic='Retorno telefônico cancelado'
+    write(K.tasks,tasks.map(x=>x===previous?{...x,stage:'Cancelada',canceledAt:stamp}:x))
+    return {reply:'Cancelei o retorno telefônico. Nenhuma consulta foi alterada.',closed:true}
+   }
    if(!next||!valid(next)||next<today){t.callback=true;return {reply:'Em qual data a equipe deve entrar em contato? Use DD/MM/AAAA.'}}
    delete t.callback;delete t.callbackDay;delete t.callbackId
    t.due=next

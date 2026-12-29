@@ -84,6 +84,7 @@ export function AccessProvider({ children }: { children: ReactNode }) {
         connectStorage(storage);
         watchLiveData(storage, current.business_id, {
           agenda: canAccess(activeMember, 'Agenda'),
+          tasks: canAccess(activeMember, 'Tarefas'),
           support: canAccess(activeMember, 'Atendimento'),
           crm: canAccess(activeMember, 'CRM'),
         });

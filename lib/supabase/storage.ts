@@ -37,9 +37,10 @@ export function businessStorage(businessId: string) {
   });
 }
 
-export function watchLiveData(storage: RemoteStorage, businessId: string, access: {agenda:boolean; support:boolean; crm:boolean}) {
+export function watchLiveData(storage: RemoteStorage, businessId: string, access: {agenda:boolean; tasks:boolean; support:boolean; crm:boolean}) {
   const db = getSupabase();
   const keys = [
+    ...(access.tasks ? ['state:Tarefas:cards'] : []),
     ...(access.agenda ? ['gest-agenda-events'] : []),
     ...(access.support ? ['state:Atendimento:contacts','state:Atendimento:messages'] : []),
     ...(access.crm ? ['state:CRM:leads','state:CRM:stages'] : []),
@@ -64,6 +65,8 @@ export function watchLiveData(storage: RemoteStorage, businessId: string, access
             row.value = JSON.stringify(await resolveFiles(JSON.parse(row.value), businessId));
           return storage.receive(row);
         }));
+        if (!stopped && data.some((row,i)=>updated[i] && row.state_key==='state:Tarefas:cards'))
+          window.dispatchEvent(new Event('gest-tasks-updated'));
         if (!stopped && updated.some(Boolean)) window.dispatchEvent(new Event('gest-data-changed'));
       } catch {
         retryRead = true;
@@ -77,7 +80,7 @@ export function watchLiveData(storage: RemoteStorage, businessId: string, access
     if (access.agenda) channel.on('postgres_changes',{event:'*',schema:'public',table:'agenda_revisions',filter},event=>{
       if ('version' in event.new && event.new.version > storage.version('gest-agenda-events')) void sync();
     });
-    if (access.support || access.crm) channel.on('postgres_changes',{event:'*',schema:'public',table:'communication_revisions',filter},event=>{
+    if (access.tasks || access.support || access.crm) channel.on('postgres_changes',{event:'*',schema:'public',table:'communication_revisions',filter},event=>{
       const row = event.new;
       if ('state_key' in row && keys.includes(row.state_key) && row.version > storage.version(row.state_key)) void sync();
     });

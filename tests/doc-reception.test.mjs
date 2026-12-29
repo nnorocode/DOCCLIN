@@ -110,3 +110,35 @@ test('retorno por telefone pede esclarecimento e preserva tarefas concluídas',(
  say('me chame amanhã')
  assert.equal(x.values[K.tasks].length,2)
 })
+
+test('cancelar retorno valida identidade e preserva consulta, histórico e tarefa manual',()=>{
+ const {x,say}=setup()
+ x.values[K.patients]=[{name:'Ana Silva',birthday:'1990-01-01',phone:x.recipient,id:'p'}]
+ const card={id:'r',patientId:'p',source:'DOC IA',stage:'Entrada',comments:['nota'],due:'2026-12-21'}
+ x.values[K.tasks]=[card,{...card,id:'outra',source:'Equipe'}]
+ x.values[K.events]=[{patientId:'p',date:'2026-12-22',startMinutes:600,status:'confirmed'}]
+ const request='Quero cancelar o retorno por telefone, não precisa me ligar.'
+ assert.match(say(request).reply,/nome completo/)
+ assert.ok(say('Ana Silva, 01/01/1991').human)
+ assert.equal(x.values[K.tasks][0].stage,'Entrada')
+ say(request)
+ const out=say('Ana Silva, 01/01/1990')
+ assert.ok(out.closed)
+ assert.equal(out.changes[K.events],undefined)
+ assert.deepEqual(x.values[K.tasks][0],{...card,stage:'Cancelada',canceledAt:x.stamp})
+ assert.equal(x.values[K.tasks][1].stage,'Entrada')
+ assert.equal(say('cancelar meu retorno').changes[K.tasks],undefined)
+ assert.ok(say('cancelar consulta de retorno').human)
+})
+test('retorno telefônico cancelado não volta a ficar pendente em novo pedido',()=>{
+ const {x,say}=setup()
+ say('me ligue hoje')
+ assert.ok(say('não quero cancelar meu retorno').human)
+ assert.equal(x.values[K.tasks][0].stage,'Entrada')
+ say('não precisa mais me ligar')
+ assert.equal(x.values[K.tasks][0].stage,'Cancelada')
+ assert.equal(x.values[K.contacts].filter(c=>c.stage==='Retorno agendado').length,0)
+ say('me ligue amanhã')
+ assert.equal(x.values[K.tasks].length,2)
+ assert.equal(x.values[K.tasks][1].stage,'Cancelada')
+})

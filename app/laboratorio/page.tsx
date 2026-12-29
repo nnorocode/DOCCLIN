@@ -882,11 +882,11 @@ export function AgendaPreview({ onOpenClinical }: { onOpenClinical?: (event: { i
   const [selectedDate, setSelectedDate] = useState(() => new Date());
   const agendaMember=useAccess().member;
   const [events, setEvents] = usePersistentState<AgendaEvent[]>('gest-agenda-events', initialAgendaEvents, []);
-  const [tasks] = usePersistentState<Array<{ id: string; title: string; due: string }>>("gest-workflow-tasks", [], []);
+  const [tasks] = usePersistentState<Array<{ id: string; title: string; due: string; stage?: string }>>("gest-workflow-tasks", [], []);
   const [projects] = usePersistentState<Array<{ id: string; name: string; due: string }>>("gest-workflow-projects", [], []);
   const [filters, setFilters] = useState({ event: true, task: true, project: true });
   const datedWork = [
-    ...(filters.task ? tasks.map(item => ({ ...item, kind: "task", label: "Tarefa" })) : []),
+    ...(filters.task ? tasks.filter(item=>item.stage!=="Cancelada").map(item => ({ ...item, kind: "task", label: "Tarefa" })) : []),
     ...(filters.project ? projects.map(item => ({ ...item, title: item.name, kind: "project", label: "Projeto" })) : []),
   ].filter(item => /^\d{4}-\d{2}-\d{2}$/.test(item.due));
   const [savingOutcome, setSavingOutcome] = useState(false);
