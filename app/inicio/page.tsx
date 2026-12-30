@@ -1,4 +1,5 @@
 "use client";
+import { documentLinks, documentMetric, matchesDocument } from "../../lib/document-filters";
 import { appointmentFilters } from "../../lib/appointment-filters";
 import { recordMetric } from "../../lib/record-metrics";
 import { BusinessMetricsProvider, useBusinessMetrics, recentMonths } from "../../lib/business-metrics";
@@ -18,7 +19,7 @@ import { useHorizontalOverflow } from "./useHorizontalOverflow";
 import DataChartContainer from "./DataChartContainer";
 import { chartTooltipStyle } from "./chart-presentation";
 import { appStorage } from "../../lib/local-store";
-import { useStoredData, useDataRevision, moduleKey, moduleColumns, readData, moduleMetric, workOrderMetric, workOrderStatus, maintenanceMetric, maintenanceStatus, moduleAlertKey, readModuleAlertSettings, stockQuantityStatus, stockValidityStatus, numberValue, money, syncClinicalFinance, registerModuleSale, indicatorValue, indicatorBreakdown, indicatorSeries, revenueSources, serviceCounts, monthRanges } from "../../lib/operational-data";
+import { useStoredData, useDataRevision, moduleKey, moduleColumns, readData, pendingProposal, moduleMetric, workOrderMetric, workOrderStatus, maintenanceMetric, maintenanceStatus, moduleAlertKey, readModuleAlertSettings, stockQuantityStatus, stockValidityStatus, numberValue, money, syncClinicalFinance, registerModuleSale, indicatorValue, indicatorBreakdown, indicatorSeries, revenueSources, serviceCounts, monthRanges } from "../../lib/operational-data";
 import { catalogDefaults } from "../../lib/catalog-defaults";
 import GuidedTour from "./GuidedTour";
 import SettingsPlans from "./SettingsPlans";
@@ -1066,7 +1067,7 @@ function HomeView({ setActive, onOpenClinical }: { setActive: (view: View) => vo
             ["Contatos a responder", "Relacionamento", String(indicatorValue("Atendimento · A responder")), "Atendimento"],
             ["Valores vencidos", "Confira os lançamentos", String(readData<import("./finance-model").FinanceTransaction[]>("gest-finance-transactions", []).flatMap(row=>row.installments).filter(part=>!part.settledAt && part.status!=="cancelled" && part.dueDate<new Date().toLocaleDateString("en-CA")).length), "Financeiro"],
             ["Ordens pendentes", "Operação", String(readData<string[][]>(moduleKey("Ordens de Serviço"), []).filter(row=>row[5]!=="Concluída").length), "Ordens de Serviço"],
-            ["Propostas pendentes", "Comercial", String(readData<string[][]>(moduleKey("Propostas"), []).filter(row=>row[5]!=="Aprovada").length), "Propostas"],
+            ["Propostas pendentes", "Comercial", String(readData<string[][]>(moduleKey("Propostas"), []).filter(pendingProposal).length), "Propostas"],
           ].map(([title, detail, count, view], index) => (
             <button key={title} onClick={() => setActive(view as View)} className={index === 2 ? "urgent" : ""}>
               <span><strong>{title}</strong><small>{detail}</small></span><b>{count}</b><i>›</i>
@@ -3989,11 +3990,7 @@ function DocumentCards({
     setDraggedId(null);
   };
 
-  const visibleRows = orderedRows.filter((row) =>
-    (category === "Todos" || row[2] === category) &&
-    (type === "Todos" || row[4] === type) &&
-    (link === "Todos" || row[2] === link),
-  );
+  const visibleRows = orderedRows.filter(row => matchesDocument(row, category, type, link));
   const categories = ["Todos", ...Array.from(new Set(rows.map((row) => row[2]).filter(Boolean)))];
   const types = ["Todos", ...Array.from(new Set(rows.map((row) => row[4]).filter(Boolean)))];
 
@@ -4011,7 +4008,7 @@ function DocumentCards({
         </div>
         <ClientSelect label="Categoria" value={category} onChange={setCategory} options={categories} />
         <ClientSelect label="Tipo" value={type} onChange={setType} options={types} />
-        <ClientSelect label="Vínculo" value={link} onChange={setLink} options={categories} />
+        <ClientSelect label="Vínculo" value={link} onChange={setLink} options={["Todos", "Cliente", "Venda / serviço", "Sem vínculo"]} />
         <ClientSelect label="Ordenar por" value={sort} onChange={onSort} options={["Mais recentes", "Mais antigos", "A–Z", "Z–A"]} />
         <button className="lab-create-activity" onClick={onNew}>
           <Plus size={17} />
@@ -4052,7 +4049,7 @@ function DocumentCards({
             {visibleRows.map((row) => (
               <tr key={row[0]} className={previewRow?.[0] === row[0] ? "selected" : ""} onClick={() => { setPreviewRow(row); setPreviewZoom(1); }}>
                 <td><strong>{row[1].replace(/_/g, " ")}</strong></td>
-                <td><span className="type">{row[2]}</span></td>
+                <td><span className="type">{documentLinks(row).join(" · ")}</span></td>
                 <td>{row[3]}</td>
                 <td>{row[4]}</td>
                 <td><span className="status active"><i />{row[5]}</span></td>
@@ -4901,7 +4898,7 @@ function EnhancedModuleView({ view }: { view: View }) {
             <Metric
               key={metric[0]}
               label={metric[0]}
-              value={moduleMetric(metric[0], readData<string[][]>(moduleKey(view), []), moduleColumns(view))}
+              value={String(documentMetric(metric[0], records))}
               detail="Registros cadastrados"
               tone={metric[3]}
             />
@@ -4931,9 +4928,9 @@ function EnhancedModuleView({ view }: { view: View }) {
               setForm(null);
               setSelected(null);
             }}
-            initialValues={selected ? { Nome: selected[1], Tipo: selected[4], Descrição: selected[6] ?? "", Cliente:selected[7] ?? "", "Venda / serviço":selected[8] ?? "", Arquivo:selected[9] ?? "" } : undefined}
+            initialValues={selected ? { Nome: selected[1], Categoria: selected[2], Tipo: selected[4], Descrição: selected[6] ?? "", Cliente:selected[7] ?? "", "Venda / serviço":selected[8] ?? "", Arquivo:selected[9] ?? "" } : undefined}
             onSave={(values) => {
-              const next = [selected?.[0] ?? crypto.randomUUID(), values.Nome || selected?.[1] || "Novo documento", selected?.[2] ?? "Cliente", new Date().toLocaleDateString("pt-BR"), values.Tipo || selected?.[4] || "Texto", "Ativo", values.Descrição ?? "", values.Cliente ?? "", values["Venda / serviço"] ?? "", values.Arquivo ?? ""];
+              const next = [selected?.[0] ?? crypto.randomUUID(), values.Nome || selected?.[1] || "Novo documento", values.Categoria?.trim() || "Geral", new Date().toLocaleDateString("pt-BR"), values.Tipo || selected?.[4] || "Texto", "Ativo", values.Descrição ?? "", values.Cliente ?? "", values["Venda / serviço"] ?? "", values.Arquivo ?? "", selected?.[10] || selected?.[3] || new Date().toLocaleDateString("pt-BR")];
               const updated = form === "edit" && selected ? records.map((row) => row[0] === selected[0] ? next : row) : [next, ...records];
               setRecords(updated); appStorage.setItem("gest-document-records", JSON.stringify(updated));
               setForm(null);
@@ -4942,6 +4939,7 @@ function EnhancedModuleView({ view }: { view: View }) {
             fields={[
               "Arquivo",
               "Nome",
+              "Categoria",
               "Tipo",
               "Cliente",
               "Venda / serviço",
@@ -4959,7 +4957,7 @@ function EnhancedModuleView({ view }: { view: View }) {
           <Metric
             key={metric[0]}
             label={metric[0]}
-            value={view === "Manutenção" ? maintenanceMetric(metric[0], records) : view === "Ordens de Serviço" ? workOrderMetric(metric[0], records) : moduleMetric(metric[0], visibleRecords, moduleColumns(view))}
+            value={view === "Propostas" && metric[0] === "Em aberto" ? String(visibleRecords.filter(pendingProposal).length) : view === "Manutenção" ? maintenanceMetric(metric[0], records) : view === "Ordens de Serviço" ? workOrderMetric(metric[0], records) : moduleMetric(metric[0], visibleRecords, moduleColumns(view))}
             detail={view === "Manutenção" && metric[0] === "Próximas manutenções" ? "Dentro da antecedência configurada" : "Registros cadastrados"}
             tone={metric[3]}
           />

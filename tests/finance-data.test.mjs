@@ -64,3 +64,7 @@ test("taxas parceladas preservam o total entre meses, inclusive após estorno", 
   assert.equal(model.cashBalance([row]), 4388);
   assert.equal(model.summarize([row], months[0], "accrual").feesCents, 225);
 });
+test('Propostas abertas excluem as já convertidas e encerradas no Início',()=>{
+  const rows=['Ativo','Aguardando resposta','Convertida','Aprovada','Cancelada','Recusada','Inativa'].map(status=>['','','','','',status]);
+  assert.deepEqual(rows.filter(analytics.pendingProposal).map(row=>row[5]),['Ativo','Aguardando resposta']);
+});

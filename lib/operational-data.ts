@@ -261,6 +261,10 @@ export function workOrderMetric(label: string, rows: string[][]) {
   return String(rows.filter(row => workOrderStatus(row) === status).length);
 }
 
+export function pendingProposal(row: string[]) {
+  return !/^(aprovad[ao]|convertid[ao]|recusad[ao]|rejeitad[ao]|cancelad[ao]|perdid[ao]|expirad[ao]|inativ[ao])$/i.test((row[5] ?? "").trim());
+}
+
 export function moduleMetric(label: string, rows: string[][], columns: string[]) {
   const key = label.toLocaleLowerCase("pt-BR");
   const statusIndex = columns.findIndex(column => /status|situação/i.test(column));

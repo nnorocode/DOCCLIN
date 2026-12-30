@@ -29,3 +29,11 @@ test('bounded parser rejects oversized and malformed bodies regardless of conten
 test('secret digest comparison accepts only the same secret', async () => {
   const r = fixture(); assert.equal(await r.secretMatches('x'.repeat(64), 'x'.repeat(64)), true); assert.equal(await r.secretMatches('y'.repeat(64), 'x'.repeat(64)), false);
 });
+test('O domínio do DOCCLIN acompanha a homologação sem liberar outras origens', () => {
+  const runtime=fixture({APP_ORIGINS:'https://docclin-teste.onrender.com'});
+  const request=origin=>new Request('https://edge.invalid',{headers:{origin}});
+  const site='https://docclin.nnorocode.com';
+  assert.equal(runtime.cors(request(site))['Access-Control-Allow-Origin'],site);
+  assert.throws(()=>runtime.cors(request(site+'.invalid')));
+  assert.throws(()=>fixture().cors(request(site)));
+});
