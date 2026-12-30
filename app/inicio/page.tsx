@@ -3596,6 +3596,34 @@ function RecordDialog({
   workOrderStock?: string[][];
   workOrderPayment?: boolean;
 }) {
+  const documentForm = fields.includes("Arquivo");
+  const [reading, setReading] = useState(false);
+  const [fileError, setFileError] = useState("");
+  const fileVersion = useRef(0);
+  async function attachDocument(file?: File) {
+    const version = ++fileVersion.current;
+    setFileError("");
+    setReading(Boolean(file));
+    if (!file) {
+      setValues(current => ({...current, Arquivo: initialValues?.Arquivo ?? "", fileName: initialValues?.fileName ?? ""}));
+      return;
+    }
+    try {
+      await validateAttachment(file);
+      const data = await new Promise<string>((resolve,reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(String(reader.result));
+        reader.onerror = () => reject(new Error("Não foi possível ler o arquivo."));
+        reader.readAsDataURL(file);
+      });
+      if (!safeAttachmentUrl(data)) throw new Error("Formato de arquivo inválido.");
+      if (version === fileVersion.current) setValues(current => ({...current, Arquivo:data, fileName:file.name, Nome:current.Nome || file.name, Tipo:file.name.split(".").pop()?.toUpperCase() || ""}));
+    } catch (error) {
+      if (version === fileVersion.current) setFileError(error instanceof Error ? error.message : "Arquivo inválido.");
+    } finally {
+      if (version === fileVersion.current) setReading(false);
+    }
+  }
   const [values, setValues] = useState<Record<string, string>>(initialValues ?? Object.fromEntries(fields.filter(field=>["Data","Desconto (%)","Taxa (%)","Custo direto","Parcelas","Status"].includes(field)).map(field=>[field,field==="Data"?new Date().toLocaleDateString("en-CA"):field==="Parcelas"?"1":field==="Status"?(statusOptions?.[0]??"Ativo"):"0"])));
   return (
     <aside className="v2-record-drawer">
@@ -3603,7 +3631,7 @@ function RecordDialog({
         className="v2-dialog"
         onSubmit={(e) => {
           e.preventDefault();
-          if (busy) return;
+          if (busy || reading || fileError) return;
           const formData = new FormData(e.currentTarget);
           onSave({ ...values, ...Object.fromEntries(fields.flatMap(field => { const value = formData.get(field); return typeof value === "string" ? [[field, value]] : []; })) });
         }}
@@ -3617,7 +3645,10 @@ function RecordDialog({
           {fields.filter((field) => field !== "Duração estimada do serviço (opcional)" || /servi/i.test(values.Tipo ?? "")).map((field) => (
             <label key={field}>
               {workOrderPayment && field === "Vencimento (opcional)" ? "Primeiro vencimento (opcional)" : field}
-              {field === "Status" && statusOptions ? (
+              {field === "Arquivo" ? <>
+                <input type="file" accept=".pdf,.png,.jpg,.jpeg,.webp" disabled={busy} required={!initialValues?.Arquivo} onChange={event=>void attachDocument(event.target.files?.[0])} />
+                {fileError ? <small role="alert">{fileError}</small> : <small>{reading ? "Lendo arquivo…" : values.fileName || "PDF, PNG, JPG ou WebP de até 10 MB"}</small>}
+              </> : field === "Status" && statusOptions ? (
                 <select name={field} value={values.Status || statusOptions[0]} onChange={event=>setValues(current=>({...current,Status:event.target.value}))}>
                   {[...new Set([...statusOptions, ...(values.Status ? [values.Status] : [])])].map(status=><option key={status}>{status}</option>)}
                 </select>
@@ -3626,9 +3657,9 @@ function RecordDialog({
                   {Array.from({ length: 12 }, (_, index) => <option key={index + 1} value={index + 1}>{index + 1}x</option>)}
                 </select>
               ) : field === "Descrição" ? (
-                <textarea name={field} required placeholder={`Informe ${field.toLowerCase()}`} value={values[field] ?? ""} onChange={(event) => setValues((current) => ({ ...current, [field]: event.target.value }))} />
+                <textarea name={field} required={!documentForm} placeholder={`Informe ${field.toLowerCase()}`} value={values[field] ?? ""} onChange={(event) => setValues((current) => ({ ...current, [field]: event.target.value }))} />
               ) : (
-                <input name={field} type={["Validade", "Data", "Vencimento (opcional)"].includes(field) ? "date" : "text"} required={!field.includes("opcional") && !["Lote", "Validade"].includes(field)} placeholder={field.includes("Duração") ? "Ex.: 60 minutos" : field} value={values[field] ?? ""} onChange={(event) => setValues((current) => ({ ...current, [field]: event.target.value }))} />
+                <input name={field} type={["Validade", "Data", "Vencimento (opcional)"].includes(field) ? "date" : "text"} required={!(documentForm && ["Cliente","Venda / serviço","Categoria"].includes(field)) && !field.includes("opcional") && !["Lote", "Validade"].includes(field)} placeholder={field.includes("Duração") ? "Ex.: 60 minutos" : field} value={values[field] ?? ""} onChange={(event) => setValues((current) => ({ ...current, [field]: event.target.value }))} />
               )}
             </label>
           ))}
@@ -3638,7 +3669,7 @@ function RecordDialog({
           <button type="button" disabled={busy} onClick={onClose}>
             Cancelar
           </button>
-          <button className="v2-primary" type="submit" disabled={busy}>
+          <button className="v2-primary" type="submit" disabled={busy || reading || Boolean(fileError)}>
             {submitLabel}
           </button>
         </footer>
@@ -4063,7 +4094,7 @@ function DocumentCards({
       {previewRow ? <aside className="document-side-preview" aria-label={`Pré-visualização de ${previewRow[1]}`}>
         <div className="document-side-resize" role="separator" tabIndex={0} aria-label="Redimensionar pré-visualização" aria-orientation="vertical" aria-valuemin={28} aria-valuemax={65} aria-valuenow={Math.round(previewWidth)} onPointerDown={(event) => { event.preventDefault(); event.stopPropagation(); const container = event.currentTarget.closest<HTMLElement>(".document-browser"); previewResize.current = { x: event.clientX, width: previewWidth, container: container?.clientWidth || 1 }; event.currentTarget.setPointerCapture(event.pointerId); }} onKeyDown={(event) => { if (event.key === "ArrowLeft") setPreviewWidth((width) => Math.min(65, width + 4)); if (event.key === "ArrowRight") setPreviewWidth((width) => Math.max(28, width - 4)); }} />
         <header><div><FileText size={19} /><span><strong>{previewRow[1].replace(/_/g, " ")}</strong><small>{previewRow[4]} · Atualizado em {previewRow[3]}</small></span></div><div className="document-preview-actions"><button type="button" onClick={() => setPreviewZoom((value) => Math.max(.8, value - .2))} aria-label="Diminuir zoom"><ZoomOut size={17} /></button><b>{Math.round(previewZoom * 100)}%</b><button type="button" onClick={() => setPreviewZoom((value) => Math.min(2, value + .2))} aria-label="Aumentar zoom"><ZoomIn size={17} /></button><button type="button" onClick={() => setPreviewRow(null)} aria-label="Fechar pré-visualização"><X size={18} /></button></div></header>
-        <div className="document-side-canvas"><div className="document-side-sheet" style={{ transform: `scale(${previewZoom})` }}><span>{previewRow[1].replace(/_/g, " ").replace(/\.[^.]+$/, "").toLocaleUpperCase("pt-BR")}</span><p style={{whiteSpace:"pre-wrap"}}>{previewRow[6] || "Sem descrição cadastrada."}</p>{previewRow[7] ? <p>Cliente: {previewRow[7]}</p> : null}{previewRow[8] ? <p>Venda / serviço: {previewRow[8]}</p> : null}{previewRow[9] ? <p>Arquivo: {previewRow[9]}</p> : null}</div></div>
+        <div className="document-side-canvas"><div className="document-side-sheet" style={{ transform: `scale(${previewZoom})` }}><span>{previewRow[1].replace(/_/g, " ").replace(/\.[^.]+$/, "").toLocaleUpperCase("pt-BR")}</span><p style={{whiteSpace:"pre-wrap"}}>{previewRow[6] || "Sem descrição cadastrada."}</p>{previewRow[7] ? <p>Cliente: {previewRow[7]}</p> : null}{previewRow[8] ? <p>Venda / serviço: {previewRow[8]}</p> : null}{safeAttachmentUrl(previewRow[9]) ? <a className="v2-primary" href={previewRow[9]} download={previewRow[11] || previewRow[1]}>Baixar arquivo</a> : previewRow[9] ? <p>Arquivo: {previewRow[9]}</p> : null}</div></div>
         <footer><button type="button" onClick={() => onEdit(previewRow)}><Edit3 size={15} />Editar</button><button type="button" className="primary" onClick={() => window.print()}><Printer size={15} />Imprimir</button></footer>
       </aside> : null}
       </div>
@@ -4928,13 +4959,21 @@ function EnhancedModuleView({ view }: { view: View }) {
               setForm(null);
               setSelected(null);
             }}
-            initialValues={selected ? { Nome: selected[1], Categoria: selected[2], Tipo: selected[4], Descrição: selected[6] ?? "", Cliente:selected[7] ?? "", "Venda / serviço":selected[8] ?? "", Arquivo:selected[9] ?? "" } : undefined}
-            onSave={(values) => {
-              const next = [selected?.[0] ?? crypto.randomUUID(), values.Nome || selected?.[1] || "Novo documento", values.Categoria?.trim() || "Geral", new Date().toLocaleDateString("pt-BR"), values.Tipo || selected?.[4] || "Texto", "Ativo", values.Descrição ?? "", values.Cliente ?? "", values["Venda / serviço"] ?? "", values.Arquivo ?? "", selected?.[10] || selected?.[3] || new Date().toLocaleDateString("pt-BR")];
+            initialValues={selected ? { Nome: selected[1], Categoria: selected[2], Tipo: selected[4], Descrição: selected[6] ?? "", Cliente:selected[7] ?? "", "Venda / serviço":selected[8] ?? "", Arquivo:selected[9] ?? "", fileName:selected[11] ?? "" } : undefined}
+            busy={savingRecord}
+            onSave={async (values) => {
+              const next = [selected?.[0] ?? crypto.randomUUID(), values.Nome || selected?.[1] || "Novo documento", values.Categoria?.trim() || "Geral", new Date().toLocaleDateString("pt-BR"), values.Tipo || selected?.[4] || "Texto", "Ativo", values.Descrição ?? "", values.Cliente ?? "", values["Venda / serviço"] ?? "", values.Arquivo ?? "", selected?.[10] || selected?.[3] || new Date().toLocaleDateString("pt-BR"), values.fileName ?? ""];
               const updated = form === "edit" && selected ? records.map((row) => row[0] === selected[0] ? next : row) : [next, ...records];
-              setRecords(updated); appStorage.setItem("gest-document-records", JSON.stringify(updated));
-              setForm(null);
-              setSelected(null);
+              setSavingRecord(true);
+              try {
+                setRecords(updated);
+                await flushStorage();
+                setForm(null);
+                setSelected(null);
+              } catch (error) {
+                try { await refreshStorage(); } catch { /* Keep the form open for retry. */ }
+                showAppToast(error instanceof Error ? error.message : "Não foi possível salvar o documento.");
+              } finally { setSavingRecord(false); }
             }}
             fields={[
               "Arquivo",
