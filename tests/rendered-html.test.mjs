@@ -28,7 +28,7 @@ test("server renders the real landing page and authentication links", async () =
   assert.match(response.headers.get("content-type") ?? "", /^text\/html\b/i);
   const html = await response.text();
   assert.match(html, /<html lang="pt-BR"/);
-  assert.match(html, /<title>Gest/);
+  assert.match(html, /<title>DOCCLIN/);
   assert.match(html, /href="\/cadastro"/);
   assert.match(html, /href="\/entrar"/);
   assert.doesNotMatch(html, /Your site is taking shape|Codex is working/);

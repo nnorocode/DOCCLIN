@@ -7,7 +7,7 @@ import ts from 'typescript';
 
 // Callback/hook contracts from actual production AST, not UI tests. JSX becomes
 // inert nodes; child components, DOM, browser, network and real cache never run.
-const files = ['app/inicio/page.tsx', 'app/laboratorio/page.tsx', 'lib/operational-data.ts', 'app/inicio/InvestmentSimulator.tsx'];
+const files = ['lib/use-persistent-state.ts', 'app/inicio/page.tsx', 'app/laboratorio/page.tsx', 'lib/operational-data.ts', 'app/inicio/InvestmentSimulator.tsx'];
 const sources = Object.fromEntries(files.map(file => [file, readFileSync(new URL(`../${file}`, import.meta.url), 'utf8')]));
 export const sourceHashes = Object.fromEntries(files.map(file => [file, createHash('sha256').update(sources[file]).digest('hex')]));
 const asts = Object.fromEntries(files.map(file => [file, ts.createSourceFile(file, sources[file], ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX)]));
@@ -37,6 +37,8 @@ function runtime(file, name, props = {}, store = new Map(), extra = {}) {
   const jsx = (type, props, ...children) => ({ type, props: { ...props, children } });
   const context = {
     exports: {}, React: { createElement: jsx, Fragment: 'fragment' }, useState, useEffect,
+    flushStorage: async () => {}, isRemoteStorage: () => false, useCallback: callback => callback,
+    window: { addEventListener() {}, removeEventListener() {} },
     useMemo: callback => { cursor++; return callback(); },
     useRef: initial => { const [ref] = useState(() => ({ current: initial })); return ref; },
     appStorage: { getItem: key => store.get(key) ?? null, setItem: (key, value) => store.set(key, value) },
@@ -59,8 +61,11 @@ function runtime(file, name, props = {}, store = new Map(), extra = {}) {
     ts.forEachChild(node, bindJsx);
   }
   bindJsx(asts[file]);
-  let body = ['readData', 'useStoredData', 'numberValue', 'money'].map(key => declaration(operational, key)).join('\n');
-  if (file.endsWith('InvestmentSimulator.tsx')) body += ['brl', 'project', 'objectives'].map(key => declaration(file, key)).join('\n');
+  let body = ['moduleAlertKey','moduleAlertDefaults','readModuleAlertSettings','alertLimit','calendarDay','localDateKey','maintenanceStatus','readData', 'useStoredData', 'numberValue', 'money'].map(key => declaration(operational, key)).join('\n');
+  body += '\n' + declaration('lib/use-persistent-state.ts', 'usePersistentState');
+  if (file === main) body += '\n' + ['workflowProjectLabel', 'readRecordFields'].map(key => declaration(main, key)).join('\n');
+  if (file === agenda) body += '\n' + declaration(agenda, 'agendaStatusLabels');
+  if (file.endsWith('InvestmentSimulator.tsx')) body += ['nonnegative', 'brl', 'project', 'objectives'].map(key => declaration(file, key)).join('\n');
   body += '\n' + declaration(file, name) + `\nglobalThis.subject = ${name};`;
   // Remove only default export modifier: extracted declarations have no imports.
   body = body.replace('export default function', 'function');
@@ -124,27 +129,29 @@ test('PricingView saves every field and reopens the same pricing snapshot', () =
   click(runner, button(runner, 'Salvar precificação'));
   assert.deepEqual(json(store, 'gest-pricing-draft'), { ...pricing, monthlyRent: 140 });
 });
-test('PricingView adds original catalog details and deduplicates repeated saves', () => {
+test('PricingView adds original catalog details and deduplicates repeated saves', async () => {
   const store = new Map([['gest-pricing-draft', JSON.stringify(pricing)]]);
   const runner = runtime(main, 'PricingView', {}, store);
   click(runner, button(runner, 'Adicionar à lista de serviços'));
+  await new Promise(resolve => setImmediate(resolve));
   const row = json(store, 'gest-priced-catalog')[0];
-  const fields = json(store, `gest-record-inputs-Catálogo-${row[0]}`);
+  const fields = json(store, `state:Catálogo:inputs:${row[0]}`);
   assert.equal(fields['Nome / título'], pricing.name);
   // Catalog duration uses minutes (RecordDialog example: "60 minutos").
   assert.equal(fields['Duração estimada do serviço (opcional)'], '150');
   assert.equal(fields['Quantidade / unidade'], 'Sessão');
   assert.equal(fields['Custo total'], find(runner, node => node.props.label === 'Custo base').props.value);
   assert.equal(fields['Preço de venda'], row[4]);
-  assert.equal(json(store, 'gest-service-commercial-terms')[row[0]].commissionRate, 5);
+  assert.equal(json(store, 'state:Catálogo:commercial-terms')[row[0]].commissionRate, 5);
   change(runner, input(runner, 'Nome do serviço'), '  SERVIÇO FICTÍCIO  ');
   click(runner, button(runner, 'Adicionar à lista de serviços'));
+  await new Promise(resolve => setImmediate(resolve));
   const rows = json(store, 'gest-priced-catalog');
   assert.equal(rows.length, 1); assert.equal(rows[0][0], row[0]);
 });
 test('FullDetailView Cancel discards a draft; Save persists only the edited record', () => {
-  const key = 'gest-record-details-Manutenção-fict-1';
-  const store = new Map([[key, '{}'], ['gest-record-details-Manutenção-other', '{"keep":true}']]);
+  const key = 'state:Manutenção:detail:fict-1';
+  const store = new Map([[key, '{}'], ['state:Manutenção:detail:other', '{"keep":true}']]);
   const props = { view: 'Manutenção', record: ['fict-1', 'Equipamento fictício', 'Categoria', '18/10/2026', 'R$ 10,00', 'Ativo'], onBack() {} };
   let runner = runtime(main, 'FullDetailView', props, store);
   click(runner, button(runner, 'Editar equipamento'));
@@ -158,7 +165,7 @@ test('FullDetailView Cancel discards a draft; Save persists only the edited reco
   assert.deepEqual(json(store, key), { 'Equipamento:Equipamento': 'Equipamento salvo' });
   runner = runtime(main, 'FullDetailView', props, store);
   assert.ok(text(runner.tree).includes('Equipamento salvo'));
-  assert.deepEqual(json(store, 'gest-record-details-Manutenção-other'), { keep: true });
+  assert.deepEqual(json(store, 'state:Manutenção:detail:other'), { keep: true });
 });
 test('StageSettingsDialog returns rename mapping and persisted task options', () => {
   let result;
@@ -205,4 +212,35 @@ test('Férias uses a total budget: travelers change per-person breakdown, not th
   change(runner, input(runner, 'Quantidade de pessoas'), 4);
   assert.equal(text(treeNodes(metrics()).find(node => node.type === 'strong')), 'R$ 1.200');
   assert.ok(text(metrics()).includes('4 pessoa(s) · R$ 300 por pessoa'));
+});
+test('Filtros operacionais combinam campos, limpam seleção e não misturam registros', () => {
+  const body = [
+    ...['moduleAlertKey','moduleAlertDefaults','readModuleAlertSettings','alertLimit','calendarDay','localDateKey','maintenanceStatus','workOrderStatus','stockQuantityStatus','stockValidityStatus','readData','numberValue'].map(key => declaration(operational,key)),
+    ...['moduleFilterValue','matchesModuleFilters'].map(key => declaration(main,key)),
+    'globalThis.check = matchesModuleFilters;'
+  ].join('\n');
+  const context = { exports:{}, appStorage:{getItem:()=>null} };
+  vm.runInNewContext(ts.transpileModule(body,{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText,context);
+  const row=['A','Item','Tipo A','2026-10-01','100','Concluída','','','','','','Ana'];
+  for(const [view,fields] of Object.entries({
+    'Vendas':{Pagamento:'Tipo A',Status:'Concluída',Período:row[3]},
+    'Catálogo':{Tipo:'Tipo A',Status:'Concluída'},
+    'Manutenção':{Categoria:'Tipo A',Status:'Concluída',Responsável:'Ana'},
+    'Ordens de Serviço':{Prazo:row[3],Status:'Concluída',Responsável:'Ana'},
+    'Propostas':{Validade:row[3],Status:'Concluída',Responsável:'Ana'},
+    'Compras':{Entrega:row[3],Fornecedor:'Tipo A',Status:'Concluída'},
+    'Fornecedores':{Categoria:'Tipo A',Status:'Concluída'},
+    'Financeiro':{Vencimento:row[3],Tipo:'Tipo A',Status:'Concluída'},
+    'Estoque':{Categoria:'Tipo A',Status:'Sem estoque',Responsável:'Não informado'}
+  })){
+    const record=view==='Estoque'?['A','Item','Tipo A','0','2026-01-01','100','Ativo','L','2099-12-31']:row;
+    const matches=values=>context.check(record,Object.keys(fields),values,view);
+    assert.ok(matches(fields),view);
+    for(const [field,value] of Object.entries(fields)){
+      assert.ok(matches({[field]:value}),view+field);
+      assert.equal(matches({...fields,[field]:'inexistente'}),false,view+field);
+      assert.ok(matches({...fields,[field]:'Todos'}),view+field);
+    }
+    assert.ok(matches({}),view);
+  }
 });

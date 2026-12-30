@@ -6,9 +6,9 @@ import vm from 'node:vm';
 import ts from 'typescript';
 
 // Production callbacks/hooks, not browser/UI tests. Child components are opaque
-// JSX nodes. AST instrumentation exposes only reviewOpen's setter, since the
+// JSX nodes. AST instrumentation exposes only the event review action, since the
 // existing UI does not reopen a previously completed review after remount.
-const files = ['app/laboratorio/page.tsx', 'app/inicio/SettingsPlans.tsx', 'lib/operational-data.ts'];
+const files = ['app/laboratorio/page.tsx', 'app/inicio/SettingsPlans.tsx', 'lib/operational-data.ts', 'lib/use-persistent-state.ts'];
 const sources = Object.fromEntries(files.map(file => [file, readFileSync(new URL(`../${file}`, import.meta.url), 'utf8')]));
 export const sourceHashes = Object.fromEntries(files.map(file => [file, createHash('sha256').update(sources[file]).digest('hex')]));
 const asts = Object.fromEntries(files.map(file => [file, ts.createSourceFile(file, sources[file], ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX)]));
@@ -28,6 +28,8 @@ function runtime(name = 'AgendaPreview', store = new Map(), props = {}) {
   const writes = [], messages = [];
   const context = {
     exports: {}, React: { Fragment: 'fragment', createElement: (type, props, ...children) => ({ type, props: { ...props, children } }) },
+    flushStorage: async () => {}, isRemoteStorage: () => false, useCallback: fn => fn, window: { addEventListener() {}, removeEventListener() {} },
+    useAccess: () => ({ allowed: () => true, manage: true }),
     useState(initial) {
       const index = cursor++;
       if (!(index in slots)) slots[index] = typeof initial === 'function' ? initial() : initial;
@@ -50,20 +52,23 @@ function runtime(name = 'AgendaPreview', store = new Map(), props = {}) {
     // Insert instrumentation before the component's own return only. No
     // production condition, effect, validation or callback is replaced.
     const statements = component.body.statements.flatMap(item => ts.isReturnStatement(item) ? [
-      ts.factory.createExpressionStatement(ts.factory.createBinaryExpression(ts.factory.createPropertyAccessExpression(ts.factory.createIdentifier('globalThis'), '__openReview'), ts.SyntaxKind.EqualsToken, ts.factory.createIdentifier('setReviewOpen'))), item,
+      ts.factory.createExpressionStatement(ts.factory.createBinaryExpression(ts.factory.createPropertyAccessExpression(ts.factory.createIdentifier('globalThis'), '__openReview'), ts.SyntaxKind.EqualsToken, ts.factory.createIdentifier('openAttendanceReview'))), item,
     ] : [item]);
     component = ts.factory.updateFunctionDeclaration(component, component.modifiers, component.asteriskToken, component.name, component.typeParameters, component.parameters, component.type, ts.factory.updateBlock(component.body, statements));
   }
   let body = ts.createPrinter().printNode(ts.EmitHint.Unspecified, component, asts[file]);
-  if (name === 'AgendaPreview') body = ['initialAgendaEvents', 'agendaMonthNames', 'agendaDayNames', 'agendaTime'].map(key => declaration(file, key).getText(asts[file])).join('\n') + '\n' + declaration(files[2], 'agendaRecordDate').getText(asts[files[2]]) + '\n' + body;
+  if (name === 'AgendaPreview') body = ['occursOnAgendaDate','displayedAgendaStatus','agendaStatusLabels', 'initialAgendaEvents', 'agendaMonthNames', 'agendaDayNames', 'agendaTime'].map(key => declaration(file, key).getText(asts[file])).join('\n') + '\n' + declaration(files[2], 'agendaRecordDate').getText(asts[files[2]]) + '\n' + body;
+  body = declaration(files[3], 'usePersistentState').getText(asts[files[3]]) + '\n' + body;
   body = body.replace('export default function', 'function') + `\nglobalThis.subject=${name};`;
   vm.createContext(context); new vm.Script(ts.transpileModule(body, { compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.React } }).outputText).runInContext(context);
   const render = () => {
     let passes = 0;
     do { dirty = false; cursor = 0; effects = []; tree = context.subject(props); for (const callback of effects) callback(); assert.ok(++passes < 15, 'hooks settle'); } while (dirty);
   };
+  if (name === 'AgendaPreview' && !store.has(key)) store.set(key, JSON.stringify([{id:91,title:'QA',client:'Teste',responsible:'',startMinutes:540,endMinutes:570,date:'2026-01-12',status:'pending'}]));
   render();
-  return { store, writes, messages, render, get tree() { return tree; }, all: () => nodes(tree), openReview() { context.__openReview(true); render(); } };
+  if (name === 'AgendaPreview') { context.__openReview(JSON.parse(store.get(key))[0]); render(); }
+  return { store, writes, messages, render, get tree() { return tree; }, all: () => nodes(tree), openReview() { context.__openReview(JSON.parse(store.get(key))[0]); render(); } };
 }
 function find(r, predicate) { const node = r.all().find(predicate); assert.ok(node, 'expected production node exists'); return node; }
 const button = (r, label) => find(r, node => node.type === 'button' && text(node).trim() === label);
@@ -75,13 +80,13 @@ function field(r, label) {
 function fill(r, label, value) { field(r, label).props.onChange({ target: { value, checked: value } }); r.render(); }
 function select(r, label, value) { find(r, node => node.props.label === label).props.onChange(value); r.render(); }
 function submit(r) { find(r, node => node.type === 'form' && node.props.className === 'agenda-confirm-card').props.onSubmit({ preventDefault() {} }); r.render(); }
-const key = 'gest-agenda-event-review';
-const payload = r => JSON.parse(r.store.get(key));
+const key = 'gest-agenda-events';
+const payload = r => JSON.parse(r.store.get(key))[0].attendanceReview;
 function completed() { const r = runtime(); click(r, button(r, 'Sim, aconteceu')); return r; }
 function responsible(r, name = 'Responsável fictício') { fill(r, 'Responsável pelo atendimento', name); fill(r, 'Confirmo o responsável pelo atendimento', true); }
 
 test('pending review cannot persist before selecting outcome', () => {
-  const r = runtime(); submit(r); assert.equal(r.store.has(key), false);
+  const r = runtime(); submit(r); assert.equal(payload(r), undefined);
 });
 for (const scenario of ['empty responsible', 'whitespace responsible', 'unconfirmed responsible', 'blank insurer', 'empty third-party name', 'whitespace third-party role']) test(`completed review rejects ${scenario}`, () => {
   const r = completed(); responsible(r);
@@ -92,11 +97,11 @@ for (const scenario of ['empty responsible', 'whitespace responsible', 'unconfir
   if (scenario.startsWith('empty third') || scenario.startsWith('whitespace third')) {
     select(r, 'Participação de terceiros', 'Sim'); fill(r, 'Nome do terceiro', scenario.startsWith('empty') ? '' : 'Terceiro fictício'); fill(r, 'Participação / função', scenario.startsWith('empty') ? 'Auxiliar' : '  ');
   }
-  submit(r); assert.equal(r.store.has(key), false); assert.ok(r.messages.some(value => value.includes('Preencha e confirme')));
+  submit(r); assert.equal(payload(r), undefined); assert.ok(r.messages.some(value => value.includes('Preencha e confirme')));
 });
 test('changing responsible invalidates the earlier confirmation', () => {
   const r = completed(); responsible(r); fill(r, 'Responsável pelo atendimento', 'Outra pessoa');
-  assert.equal(field(r, 'Confirmo o responsável pelo atendimento').props.checked, false); submit(r); assert.equal(r.store.has(key), false);
+  assert.equal(field(r, 'Confirmo o responsável pelo atendimento').props.checked, false); submit(r); assert.equal(payload(r), undefined);
 });
 test('hidden plan and third-party fields are excluded after Particular/Não selection', () => {
   const r = completed(); responsible(r, '  Responsável fictício  ');

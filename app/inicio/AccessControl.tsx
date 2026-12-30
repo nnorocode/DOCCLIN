@@ -50,8 +50,17 @@ export function AccessProvider({ children }: { children: ReactNode }) {
           : "Sua conta ainda não está vinculada a uma clínica. Solicite acesso ao administrador.");
         return;
       }
-      if (current.businesses?.status !== 'approved') throw new Error('Sua empresa aguarda aprovação ou está suspensa. Entre em contato com a administração.');
-      if (current.businesses?.trial_ends_at && Date.parse(current.businesses.trial_ends_at) <= Date.now()) throw new Error('O período de acesso da empresa terminou. Entre em contato com a administração.');
+      const business = current.businesses;
+      if (business?.status !== 'approved' || (business.trial_ends_at && Date.parse(business.trial_ends_at) <= Date.now())) {
+        if (request !== requestId.current) return;
+        clearAccess();
+        setError(business?.status === 'pending'
+          ? "Seu cadastro foi recebido. A clínica aguarda aprovação da equipe DOCCLIN."
+          : business?.status === 'approved'
+            ? "O período de acesso da clínica terminou. Fale com a administração."
+            : "O acesso à clínica está indisponível. Fale com a administração.");
+        return;
+      }
       const { data: grants, error: grantsError } = await db.from("module_permissions").select("*").eq("business_id", current.business_id);
       if (grantsError) throw grantsError;
       const normalize = (row: typeof current): BusinessMember => ({ id: row.id, userId: row.user_id, businessId: row.business_id, name: row.display_name, email: row.email, role: row.role, active: row.active, permissions: (row.role === "owner" || row.role === "admin") ? defaultPermissions(row.role) : Object.fromEntries((grants ?? []).filter((grant) => grant.member_id === row.id).map((grant) => [grant.module, grant.allowed === true])) });

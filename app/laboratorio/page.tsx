@@ -824,7 +824,12 @@ type AgendaEvent = {
   calendar?: AgendaCalendar;
   status?: TimelineStatus;
   attendanceOutcome?: "completed" | "missed";
-  attendanceReview?: object;
+  attendanceReview?: {
+    outcome?: "completed" | "missed"; missedReason?: string | null; services?: string[]; products?: string;
+    coverage?: {kind: string; insurer: string; category: string; authorization: string};
+    responsible?: {name: string; confirmed: boolean}; thirdParty?: {name: string; role: string} | null;
+    total?: string; installments?: string; paymentMethod?: string; cardBrand?: string; returnAmount?: string; returnUnit?: string;
+  };
   id: number;
   column: number;
   date?: string;
@@ -967,6 +972,33 @@ export function AgendaPreview({ onOpenClinical }: { onOpenClinical?: (event: { i
 
   function openAttendanceReview(event: AgendaEvent) {
     setReviewEvent(event);
+    const saved = event.attendanceReview;
+    if (saved?.outcome) {
+      setReviewOutcome(saved.outcome);
+      setReviewMissReason(saved.missedReason ?? "");
+      setReviewServices(saved.services ?? []);
+      setReviewProducts(saved.products ?? "");
+      setReviewCustomService("");
+      setReviewAddingService(false);
+      setReviewCoverage(saved.coverage?.kind ?? "Particular");
+      setReviewInsurer(saved.coverage?.insurer ?? "");
+      setReviewCategory(saved.coverage?.category ?? "");
+      setReviewAuthorization(saved.coverage?.authorization ?? "");
+      setReviewResponsible(saved.responsible?.name ?? "");
+      setReviewResponsibleConfirmed(saved.responsible?.confirmed === true);
+      setReviewHasThirdParty(saved.thirdParty ? "Sim" : "Não");
+      setReviewThirdParty(saved.thirdParty?.name ?? "");
+      setReviewThirdPartyRole(saved.thirdParty?.role ?? "");
+      setReviewTotal(saved.total ?? "");
+      const count = parseInt(saved.installments ?? "1", 10);
+      setReviewInstallments(count > 12 ? "+ Personalizar" : saved.installments ?? "1x");
+      setReviewCustomInstallments(count > 12 ? String(count) : "");
+      setReviewPaymentMethod(saved.paymentMethod ?? "Pix");
+      setReviewCardBrand(saved.cardBrand ?? "");
+      setReviewReturnAmount(saved.returnAmount ?? "");
+      setReviewReturnUnit(saved.returnUnit ?? "dias");
+      return;
+    }
     setReviewOutcome("pending");
     setReviewMissReason("");
     setReviewServices(event.service ? [event.service] : []);
@@ -991,7 +1023,7 @@ export function AgendaPreview({ onOpenClinical }: { onOpenClinical?: (event: { i
     setReviewReturnUnit("dias");
   }
 
-  async function saveAttendanceOutcome(id: number, outcome?: "completed" | "missed", review?: object) {
+  async function saveAttendanceOutcome(id: number, outcome?: "completed" | "missed", review?: AgendaEvent["attendanceReview"] & {savedAt: string}) {
     if (savingOutcome) return;
     setSavingOutcome(true);
     try {
