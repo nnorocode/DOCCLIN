@@ -45,6 +45,7 @@ import AssistantExperience from "./AssistantExperience";
 import ClientsExperience, { ClientForm, type Client, ClientSelect, StandardModuleTop } from "./ClientsExperience";
 import FinanceExperience from "./FinanceExperience";
 import TimeClockExperience, { readClockState, countLateDays, type ClockState } from "./TimeClockExperience";
+import { supplierHistory, type PurchaseQuote } from "../../lib/supplier-quotes";
 import PurchaseMarketWatch from "./PurchaseMarketWatch";
 import InvestmentSimulator from "./InvestmentSimulator";
 import { legacyReadyMessageIndex, readyMessageTemplatesKey } from "../../lib/message-automations";
@@ -2641,6 +2642,20 @@ function DetailPanel({ title, actions, children }: { title: string; actions?: Re
 }
 
 /** Página de detalhe compartilhada: mantém o fluxo de página inteira usado em Clientes. */
+function SupplierQuotes({record}:{record:string[]}) {
+  const [quotes] = useStoredData<PurchaseQuote[]>("gest-purchase-quotes", []);
+  const [suppliers] = useStoredData<string[][]>(moduleKey("Fornecedores"), []);
+  const history = supplierHistory(quotes,suppliers,record);
+  return <DetailPanel title="Histórico de cotações">
+    {history.length ? <dl className="client-record-fields">
+      {history.map(quote => <div key={quote.id}>
+        <dt>{quote.name}</dt>
+        <dd>{money(quote.price)} · {new Date(quote.date).toLocaleString("pt-BR")}</dd>
+      </div>)}
+    </dl> : <p>Nenhuma cotação vinculada a este fornecedor.</p>}
+  </DetailPanel>;
+}
+
 function FullDetailView({
   view,
   record,
@@ -3108,6 +3123,8 @@ function FullDetailView({
       {/* Clientes possui uma ficha própria: cada aba usa o formato mais útil para sua informação. */}
       {view === "Clientes" ? (
         <ClientDetailContent tab={tab} record={record} />
+      ) : view === "Fornecedores" && tab === "Compras" ? (
+        access.allowed("Compras") ? <SupplierQuotes record={record}/> : <DetailPanel title="Compras"><p>Sem acesso às cotações.</p></DetailPanel>
       ) : ["Documentos", "Documento", "Comprovantes", "Recibo / PDF"].includes(tab) ? (
         <ClientDetailContent key={`${view}-${record[0]}-${tab}`} tab="Documentos" record={record} documentStorageKey={`gest-record-documents-${view}-${record[0]}-${tab}`} initialDocuments={content.items.filter(([, value]) => /\.(pdf|png|jpe?g|docx?|xlsx?)$/i.test(value)).map(([type, name]) => ({ name, type, date: record[3] }))} />
       ) : (
@@ -4856,7 +4873,7 @@ function EnhancedModuleView({ view }: { view: View }) {
     <section className="v2-metrics client-metrics client-overview-metrics" aria-label="Indicadores de compras">
       {purchaseMetrics.map((metric) => <Metric key={metric[0]} label={metric[0]} value={metric[1]} detail={metric[2]} tone={metric[3]} />)}
     </section>
-    <PurchaseMarketWatch onMetricsChange={setPurchaseMetrics} />
+    <PurchaseMarketWatch onMetricsChange={setPurchaseMetrics} suppliers={access.allowed("Fornecedores") ? readData<string[][]>(moduleKey("Fornecedores"),[]) : []} />
   </>;
   if (selected && !form)
     return (

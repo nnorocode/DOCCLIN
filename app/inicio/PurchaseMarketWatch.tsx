@@ -6,13 +6,15 @@ import { ClientSelect } from "./ClientsExperience";
 import DataChartContainer from "./DataChartContainer";
 import { chartTooltipStyle } from "./chart-presentation";
 import { money, useStoredData } from "../../lib/operational-data";
-type Quote = { id:string; name:string; supplier:string; price:number; date:string };
+import { matchingSuppliers, type PurchaseQuote as Quote } from "../../lib/supplier-quotes";
 type PurchaseMetric = [string,string,string,string];
-export default function PurchaseMarketWatch({onMetricsChange}:{onMetricsChange?:(metrics:PurchaseMetric[])=>void}) {
+export default function PurchaseMarketWatch({onMetricsChange,suppliers=[]}:{suppliers?:string[][];onMetricsChange?:(metrics:PurchaseMetric[])=>void}) {
   const [quotes,setQuotes] = useStoredData<Quote[]>("gest-purchase-quotes", []);
   const [watching,setWatching] = useStoredData<string[]>("gest-purchase-watchlist", []);
   const [search,setSearch] = useState(""); const [selected,setSelected] = useState(""); const [period,setPeriod] = useState("2 meses");
   const [form,setForm] = useState(false); const [name,setName] = useState(""); const [supplier,setSupplier] = useState(""); const [price,setPrice] = useState("");
+  const [supplierId,setSupplierId] = useState("");
+  const matches = matchingSuppliers(suppliers,supplier);
   const names = [...new Set(quotes.map(quote=>quote.name))];
   const currentName = selected || search.trim() || names[0] || "";
   const limit=new Date(); limit.setMonth(limit.getMonth()-Number(period.split(" ")[0]));
@@ -52,6 +54,11 @@ export default function PurchaseMarketWatch({onMetricsChange}:{onMetricsChange?:
     </a>)}</div></section>}
 
     </article></div>
-    {form && <div className="v2-record-drawer finance-modal-backdrop"><form className="finance-dialog" onSubmit={event=>{event.preventDefault();if(!name.trim() || !supplier.trim())return;setQuotes(current=>[...current,{id:crypto.randomUUID(),name:name.trim(),supplier:supplier.trim(),price:Number(price),date:new Date().toISOString()}]);setSelected(name.trim());setForm(false);}}><header><h2>Registrar cotação</h2></header><section className="finance-form-grid"><label>Produto<input required pattern=".*\S.*" value={name} onChange={event=>setName(event.target.value)}/></label><label>Fornecedor<input required pattern=".*\S.*" value={supplier} onChange={event=>setSupplier(event.target.value)}/></label><label>Preço (R$)<input required type="number" min="0.01" step="0.01" value={price} onChange={event=>setPrice(event.target.value)}/></label></section><footer><button type="button" onClick={()=>setForm(false)}>Cancelar</button><button type="submit" className="lab-create-activity">Salvar cotação</button></footer></form></div>}
+    {form && <div className="v2-record-drawer finance-modal-backdrop"><form className="finance-dialog" onSubmit={event=>{event.preventDefault();if(!name.trim() || !supplier.trim())return;const linked = matches.length === 1 ? matches[0] : matches.find(row=>row[0]===supplierId);if(matches.length>1 && !linked)return;setQuotes(current=>[...current,{id:crypto.randomUUID(),name:name.trim(),supplier:supplier.trim(),supplierId:linked?.[0],price:Number(price),date:new Date().toISOString()}]);setSelected(name.trim());setForm(false);}}><header><h2>Registrar cotação</h2></header><section className="finance-form-grid"><label>Produto<input required pattern=".*\S.*" value={name} onChange={event=>setName(event.target.value)}/></label><label>Fornecedor<input list="purchase-suppliers" required pattern=".*\S.*" value={supplier} onChange={event=>{setSupplier(event.target.value);setSupplierId("");}}/></label>
+      <datalist id="purchase-suppliers">{suppliers.map(row=><option key={row[0]} value={row[1]}/>)}</datalist>
+      {matches.length>1 && <label>Escolha o cadastro<select required value={supplierId} onChange={event=>setSupplierId(event.target.value)}>
+        <option value="">Selecione</option>
+        {matches.map(row=><option key={row[0]} value={row[0]}>{row[2]} · {row[11]} · {row[0].slice(0,8)}</option>)}
+      </select></label>}<label>Preço (R$)<input required type="number" min="0.01" step="0.01" value={price} onChange={event=>setPrice(event.target.value)}/></label></section><footer><button type="button" onClick={()=>setForm(false)}>Cancelar</button><button type="submit" className="lab-create-activity">Salvar cotação</button></footer></form></div>}
   </section>;
 }
