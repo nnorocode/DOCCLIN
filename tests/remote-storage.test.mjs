@@ -171,3 +171,23 @@ test('revisões de Mensagens e CRM isolam clínica e módulo e não publicam con
     assert.ok(rows.every(r=>r.business_id.endsWith('1') && !('value' in r)));
   } finally { await db.close(); }
 });
+test('upload com falha descarta a linha provisória e permite nova tentativa sem recarregar', async () => {
+  const key='gest-document-records', errors=[];
+  let first=true;
+  const store=new RemoteStorage({
+    load:async()=>[{state_key:key,value:'[["original"]]',version:2}],
+    write:async(k,module,value,version)=>{
+      assert.equal(version,2);
+      if(first){first=false;throw new Error('Não foi possível salvar o arquivo');}
+      return {state_key:k,value,version:3};
+    }
+  },e=>errors.push(e));
+  await store.hydrate();
+  store.setItem(key,'[["novo"]]');
+  await assert.rejects(store.flush(),/arquivo/);
+  assert.equal(store.getItem(key),'[["original"]]');
+  assert.equal(errors.length,1);
+  store.setItem(key,'[["novo"]]');
+  await store.flush();
+  assert.equal(store.version(key),3);
+});

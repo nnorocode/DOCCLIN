@@ -4839,22 +4839,6 @@ function EnhancedModuleView({ view }: { view: View }) {
   useDataRevision();
   const [purchaseMetrics, setPurchaseMetrics] = useState<Array<[string,string,string,string]>>([]);
   useEffect(() => {
-    let savedStock: string[][] = [];
-    if (view === "Estoque") {
-      try { const saved = JSON.parse(appStorage.getItem("gest-stock-records") || "[]"); if (Array.isArray(saved)) savedStock = saved.filter((row): row is string[] => Array.isArray(row) && row.every((cell) => typeof cell === "string")); } catch { /* Mantém os produtos demonstrativos. */ }
-    }
-    let savedDocuments: string[][] | null = null;
-    if (view === "Documentos") { try { savedDocuments = JSON.parse(appStorage.getItem("gest-document-records") ?? "null"); } catch { /* Mantém demonstração. */ } }
-    if (view !== "Manutenção" && view !== "Catálogo") {
-      setRecords(view === "Documentos" ? savedDocuments ?? [] : view === "Estoque" ? savedStock : readData<string[][]>(moduleKey(view), []));
-    }
-    setSelected(null);
-    setForm(null);
-    setFilterValues({});
-    setViewMode("list");
-    setCurrentPage(1);
-  }, [view, config.rows]);
-  useEffect(() => {
     setCurrentPage(1);
   }, [query, sort, filterValues, pageSize]);
   const reorderRecord = (row: string[]) => setRecords((current) => {
@@ -5427,7 +5411,7 @@ function Placeholder({ view }: { view: View }) {
   return view === "Relatórios" ? (
     <ReportsView />
   ) : (
-    <EnhancedModuleView view={view} />
+    <EnhancedModuleView key={view} view={view} />
   );
 }
 
