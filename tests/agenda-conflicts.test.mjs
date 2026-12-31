@@ -28,3 +28,9 @@ test('repetições: encontra o conflito na data em que ele acontece', () => {
   assert.equal(hit({ date: '2098-12-29', repeat: 'Semanalmente' }), '2099-01-05');
   assert.equal(hit({ date: '2099-01-20' }, { repeat: 'Semanalmente' }), undefined);
 });
+test('evento da DOC IA e formulário manual: acento e espaços não escondem o conflito', () => {
+  const reception = { responsible: 'Dra. Lívia', startMinutes: 540, durationSlots: 2, eventType: 'consulta', service: 'Consulta' };
+  for (const responsible of ['Dra. Livia', 'DRA.  LÍVIA ', 'Dra. Li\u0301via']) assert.equal(hit({ responsible, durationSlots: 2 }, reception), '2099-01-05', responsible);
+  assert.equal(hit({ responsible: 'Dra. Lúcia', durationSlots: 2 }, reception), undefined);
+  assert.equal(hit({ responsible: 'Sem responsavel' }, { responsible: 'Sem responsável' }), undefined);
+});

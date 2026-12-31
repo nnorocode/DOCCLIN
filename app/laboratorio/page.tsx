@@ -1047,13 +1047,22 @@ export function AgendaPreview({ onOpenClinical }: { onOpenClinical?: (event: { i
   }, [currentTop, view, todayColumn, visibleDeadlines.length]);
 
   const beginResize = (eventId: number, originalSlots: number, startY: number) => {
+    let durationSlots = originalSlots;
     const resize = (event: PointerEvent) => {
       const nextSlots = Math.max(1, Math.min(32, originalSlots + Math.round((event.clientY - startY) / slotHeight)));
+      durationSlots = nextSlots;
       setEvents((current) => current.map((item) => item.id === eventId ? { ...item, durationSlots: nextSlots } : item));
     };
     const finish = () => {
       document.removeEventListener("pointermove", resize);
       document.removeEventListener("pointerup", finish);
+      const slots = events.map(item => ({ ...item, date: agendaRecordDate(item) }));
+      const original = slots.find(item => item.id === eventId);
+      if (!original || durationSlots <= originalSlots || agendaConflict(slots, original, eventId)) return;
+      const busy = agendaConflict(slots, { ...original, durationSlots }, eventId);
+      if (!busy) return;
+      setEvents((current) => current.map((item) => item.id === eventId ? { ...item, durationSlots: originalSlots } : item));
+      announceAppAction(`A duração não mudou: ${original.responsible.trim()} já tem horário às ${agendaTime(busy.event.startMinutes)}, com ${busy.event.client}. Para encaixar, abra a atividade e altere a duração.`);
     };
     document.addEventListener("pointermove", resize);
     document.addEventListener("pointerup", finish);
