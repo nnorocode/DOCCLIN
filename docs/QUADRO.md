@@ -10,9 +10,9 @@ Estados: `livre`, `fazendo`, `em revisão`, `pronto`. Atualize a sua linha no me
 | 1 | Dentista com permissões padrão não finaliza consulta com data de retorno ou material: "Seu perfil não permite esta alteração." | Provado | Claude | Codex | em revisão | `supabase/migrations/20261231010000_*`, `tests/cross-screen-clinical.test.mjs` |
 | 2 | Recepcionista com Financeiro liberado não dá baixa em parcela de consulta | Provado | Claude | Codex | em revisão | os mesmos do 1 |
 | 3 | Agenda aceita dois atendimentos do mesmo dentista no mesmo horário, sem aviso. Regra confirmada pela Carol em 30/12/2026: avisar e permitir encaixe. Vale sobre o manual, que pede um único atendimento | Provado no PR 2 | Claude | Codex | em revisão (PR 2) | `app/laboratorio/page.tsx`, `lib/agenda-conflicts.ts` |
-| 4 | Paciente homônimo não é vinculado pela Agenda, e o atendimento não abre: o formulário guarda só o nome | Leitura (`saveEvent`, `patientIdForName`) | Claude | Codex | fazendo (PR 4) | `app/laboratorio/page.tsx`, `lib/patient-identity.ts` |
-| 5 | Formulário da Agenda oferece nomes de exemplo em clínica real: pacientes Ana Carolina, Bruno Lima e Camila Souza; responsáveis Marina Costa, Lucas Ferreira e Paulo Lima | Leitura (`EventCardPreview`) | Claude | Codex | fazendo (PR 4) | `app/laboratorio/page.tsx` |
-| 6 | Visão semanal da Agenda mostra só segunda a sexta. Sábado aparece em Dia e Mês | Leitura (`agendaWeek`) | Claude | Codex | fazendo (PR 4) | `app/laboratorio/page.tsx` |
+| 4 | Paciente homônimo não é vinculado pela Agenda, e o atendimento não abre: o formulário guarda só o nome | Provado no PR 4; leitura (`saveEvent`, `patientIdForName`) | Claude | Codex | em revisão (PR 4) | `app/laboratorio/page.tsx`, `lib/patient-identity.ts` |
+| 5 | Formulário da Agenda oferece nomes de exemplo em clínica real: pacientes Ana Carolina, Bruno Lima e Camila Souza; responsáveis Marina Costa, Lucas Ferreira e Paulo Lima | Provado no PR 4; leitura (`EventCardPreview`) | Claude | Codex | em revisão (PR 4) | `app/laboratorio/page.tsx` |
+| 6 | Visão semanal da Agenda mostra só segunda a sexta. Sábado aparece em Dia e Mês | Provado no PR 4; leitura (`agendaWeek`) | Claude | Codex | em revisão (PR 4) | `app/laboratorio/page.tsx` |
 | 7 | Quem tem Tarefas, mas não Mensagens ou CRM, não consegue concluir a tarefa de retorno da DOC IA: "Seu perfil não permite esta alteração." | Provado | Claude | Codex | em revisão | `supabase/migrations/20261231020000_*`, `tests/cross-screen-manual.test.mjs` |
 | 8 | O banco não bloqueia horário ocupado. Com o encaixe permitido, não deve bloquear. A gravação sobre uma Agenda desatualizada continua recusada | Testado no banco | Claude | Codex | pronto, sem mudança | nenhum |
 
@@ -40,7 +40,7 @@ Cada um segue a sua lista de cima para baixo. O outro revisa. Revisão pendente 
 
 | Ordem | Fluxo | Estado |
 |---|---|---|
-| 0 | Revisar os PRs 1, 3 e 2, nessa ordem | livre |
+| 0 | Revisar os PRs 1, 3, 2 e 4, nessa ordem | livre |
 | 1 | Solicitação de acesso, convite Pro de dois meses, cadastro, confirmação e expiração | livre |
 | 2 | Painel interno da Noro Code | livre |
 | 3 | Equipe, Ponto, Configurações e notificações | livre |
@@ -52,7 +52,7 @@ Cada um segue a sua lista de cima para baixo. O outro revisa. Revisão pendente 
 
 | Ordem | Fluxo | Estado |
 |---|---|---|
-| 1 | Agenda: achados 4, 5 e 6 | fazendo (PR 4) |
+| 1 | Agenda: achados 4, 5 e 6 | em revisão (PR 4) |
 | 2 | Agenda, Consulta, Prontuário, Estoque, Financeiro e Tarefas | banco coberto; falta a interface |
 | 3 | Permissões personalizadas dos quatro perfis | padrão, revogação e separação entre clínicas cobertos no banco |
 | 4 | Proposta, Venda, Ordem de Serviço, Estoque, Financeiro e Relatórios | banco coberto; falta a interface |
