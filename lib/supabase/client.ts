@@ -36,3 +36,17 @@ export function authEmailRedirect() {
   const origin = window.location.origin;
   return (origin === "https://docclin-teste.onrender.com" ? "https://docclin.nnorocode.com" : origin) + "/entrar";
 }
+
+export type AccountProvider = "Google" | "Microsoft" | "Apple";
+const providerIds = { Google: "google", Microsoft: "azure", Apple: "apple" } as const;
+/** Abre o provedor. Retorna false quando ele ainda não está ligado no Supabase, para não sair do sistema em uma página de erro. */
+export async function signInWithProvider(provider: AccountProvider) {
+  const id = providerIds[provider], db = getSupabase()!;
+  const response = await fetch(`${url}/auth/v1/settings`, { headers: { apikey: publicKey } });
+  if (!response.ok) throw new Error("Configuração indisponível");
+  const { external } = await response.json() as { external?: Record<string, boolean> };
+  if (external?.[id] !== true) return false;
+  const { error } = await db.auth.signInWithOAuth({ provider: id, options: { redirectTo: authEmailRedirect(), scopes: id === "azure" ? "email" : undefined } });
+  if (error) throw error;
+  return true;
+}

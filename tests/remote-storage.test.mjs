@@ -191,3 +191,41 @@ test('upload com falha descarta a linha provisória e permite nova tentativa sem
   await store.flush();
   assert.equal(store.version(key),3);
 });
+
+test('conflito com outra pessoa mostra a versão do banco e não bloqueia as próximas gravações', async () => {
+  const errors = [], server = new Map([['gest-agenda-events', { value: '[]', version: 1 }]]);
+  const store = new RemoteStorage({
+    load: async () => [...server].map(([state_key, row]) => ({ state_key, ...row })),
+    write: async (state_key, module, value, version) => {
+      const current = server.get(state_key) ?? { version: 0 };
+      if (current.version !== version) throw new Error('Registro alterado por outra pessoa. A tela foi atualizada.');
+      server.set(state_key, { value, version: version + 1 });
+      return { state_key, value, version: version + 1 };
+    },
+  }, error => errors.push(error));
+  await store.hydrate();
+  server.set('gest-agenda-events', { value: '["colega"]', version: 2 });
+  store.setItem('gest-agenda-events', '["minha"]');
+  await assert.rejects(store.flush(), /outra pessoa/);
+  await new Promise(resolve => setTimeout(resolve));
+  assert.equal(store.getItem('gest-agenda-events'), '["colega"]');
+  store.setItem('gest-agenda-events', '["colega","minha"]');
+  store.setItem('gest-clients', '[1]');
+  await store.flush();
+  assert.equal(server.get('gest-agenda-events').value, '["colega","minha"]');
+  assert.equal(server.get('gest-clients').value, '[1]');
+  assert.equal(errors.length, 1);
+});
+
+test('depois de uma falha sem recuperação, cada nova gravação perdida é avisada', async () => {
+  const errors = [];
+  const store = new RemoteStorage({ load: async () => [], write: async () => { throw new Error('Sem conexão'); } }, error => errors.push(error.message));
+  await store.hydrate();
+  store.setItem('gest-clients', '[1]');
+  await assert.rejects(store.flush());
+  store.setItem('gest-stock-records', '[]');
+  store.setItem('gest-stock-records', '[["a"]]');
+  await assert.rejects(store.flush());
+  assert.ok(errors.length > 1);
+  assert.match(errors.at(-1), /não estão sendo salvas/);
+});

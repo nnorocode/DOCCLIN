@@ -66,8 +66,11 @@ export class RemoteStorage {
     });
     this.queues.set(key, pending);
     void pending.catch(cause => {
-      if (this.closed || this.failure) return;
-      if (cause instanceof Error && (key === "gest-document-records" || cause.message.startsWith("Limite de ") || cause.message.includes("Seu perfil não permite"))) {
+      if (this.closed) return;
+      // Nothing is saved after an unrecoverable failure, so never lose an edit silently.
+      if (this.failure) { this.onError(new Error("As alterações não estão sendo salvas. Copie o que digitou e recarregue a página.")); return; }
+      const conflict = cause instanceof Error && cause.message.includes("alterado por outra pessoa");
+      if (cause instanceof Error && (conflict || key === "gest-document-records" || cause.message.startsWith("Limite de ") || cause.message.includes("Seu perfil não permite"))) {
         // Discard this optimistic write and any dependent writes on this key.
         if (this.queues.get(key) !== pending) return;
         this.queues.delete(key);
@@ -75,11 +78,19 @@ export class RemoteStorage {
         else this.values.set(key,this.committed.get(key) ?? null);
         if (typeof window !== "undefined") window.dispatchEvent(new Event("gest-data-refreshed"));
         this.onError(cause);
+        if (conflict) void this.pull(key);
         return;
       }
       this.failure = cause instanceof Error ? cause : new Error('Não foi possível salvar no banco.');
       this.onError(this.failure);
     });
+  }
+  // After a conflict, show what the other person saved so the edit can be redone on top of it.
+  private async pull(key: string) {
+    try {
+      const row = (await this.transport.load()).find(item => item.state_key === key);
+      if (row && await this.receive(row) && typeof window !== "undefined") window.dispatchEvent(new Event("gest-data-changed"));
+    } catch { /* The live reader or the next conflict tries again. */ }
   }
   async flush() { await Promise.all([...this.queues.values()]); if (this.failure) throw this.failure; }
   async refresh() { await this.flush(); await this.hydrate(); }

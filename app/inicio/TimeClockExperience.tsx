@@ -1,4 +1,5 @@
 "use client";
+import { appScaleOf } from "../../lib/app-scale";
 import {clockPosition} from "../../lib/clock-position";
 import { appStorage, isRemoteStorage, flushStorage } from "../../lib/local-store";
 import { usePersistentState } from '../../lib/use-persistent-state';
@@ -11,6 +12,7 @@ import ScrollableTabBar from "./ScrollableTabBar";
 import { InformativeMetricCardPreview } from "../laboratorio/page";
 import TutorialStoryboard from "./TutorialStoryboard";
 import { useAccess } from "./AccessControl";
+import { canWrite } from "../../lib/access-control";
 
 export type ClockWorker = { id: string; name: string; phone: string; start: string; end: string; device?: string };
 export type ClockRecord = { id: string; workerId: string; type: "entrada" | "saída"; at: string; distance: number };
@@ -61,8 +63,9 @@ function ClockLocationMap({ latitude, longitude, radius, onPick }: { latitude: n
   const tiles = Array.from({ length: 25 }, (_, index) => ({ x: baseX + (index % 5) - 2, y: baseY + Math.floor(index / 5) - 2 }));
   const selectOnMap = (event: React.MouseEvent<HTMLButtonElement>) => {
     const bounds = event.currentTarget.getBoundingClientRect();
-    const x = centerX + (event.clientX - bounds.left - bounds.width / 2) / 256;
-    const y = centerY + (event.clientY - bounds.top - bounds.height / 2) / 256;
+    const tile = 256 * appScaleOf(event.currentTarget);
+    const x = centerX + (event.clientX - bounds.left - bounds.width / 2) / tile;
+    const y = centerY + (event.clientY - bounds.top - bounds.height / 2) / tile;
     const selectedLon = x / scale * 360 - 180;
     const selectedLat = Math.atan(Math.sinh(Math.PI * (1 - 2 * y / scale))) * 180 / Math.PI;
     onPick(selectedLat, selectedLon);
@@ -81,6 +84,8 @@ export default function TimeClockExperience() {
   const [savedState, setState] = usePersistentState<ClockState>(clockStorageKey, readClockState);
   const [serverState, setServerState] = useState<ClockState | null>(null);
   const state = isRemoteStorage() ? { ...savedState, workers: (serverState?.workers ?? []).map(worker => { const schedule=savedState.workers.find(row => row.id===worker.id); return schedule ? {...worker,start:schedule.start,end:schedule.end,phone:schedule.phone} : worker; }), records: serverState?.records ?? [], place: access.manage ? savedState.place : serverState?.place ?? savedState.place } : savedState;
+  // "Registrar ponto" pode ser desligado sem tirar a visualização.
+  const canMark = canWrite(access.member, "time_clock", "create");
   const markRequest = useRef<string | null>(null);
   const loadClock = async () => { if (!isRemoteStorage() || !access.member) return; const {data,error}=await getSupabase()!.rpc("clock_state",{business:access.member.businessId}); if(error)throw new Error(error.message); setServerState(data); };
   useEffect(() => { void loadClock().catch(cause => setFeedback(cause.message)); },[access.member?.businessId]);
@@ -247,7 +252,7 @@ export default function TimeClockExperience() {
     <ScrollableTabBar className="clock-tabs settings-modern-tabs" label="Áreas do controle de ponto">{(access.manage ? ["Visão geral", "Pessoas", "Marcação de pontos", "Configuração"] : ["Visão geral", "Marcação de pontos"]).map((item) => <button type="button" key={item} className={tab === item ? "active" : ""} onClick={() => { setTab(item); setFeedback(""); }}>{item === "Visão geral" ? <CalendarDays size={15} /> : item === "Marcação de pontos" ? <Clock3 size={15} /> : item === "Pessoas" ? <UsersRound size={15} /> : <MapPin size={15} />}{item}</button>)}</ScrollableTabBar>
     {feedback ? <p role="status" className="clock-feedback">{feedback}</p> : null}
     {tab === "Visão geral" ? <div className="clock-layout"><article className="v2-card clock-panel"><h2>Jornada da equipe</h2><div className="clock-worker-list">{state.workers.map((worker, index) => <div key={worker.id}><span className="clock-worker-number"><i>{index + 1}</i><span><strong>{worker.name}</strong><small>{worker.start}–{worker.end} · {workedDays(worker.id)} dias trabalhados · {lateDays(worker)} com atraso</small></span></span><b className={inside.some((record) => record.workerId === worker.id) ? "clock-present" : ""}>{inside.some((record) => record.workerId === worker.id) ? "Presente" : "Fora"}</b></div>)}</div></article><article className="v2-card clock-panel"><h2>Registros recentes</h2><div className="clock-worker-list">{state.records.length ? [...state.records].reverse().slice(0, 12).map((record) => <div key={record.id}><span><strong>{state.workers.find((worker) => worker.id === record.workerId)?.name || "Pessoa removida"}</strong><small>{dateLabel(record.at)} · {timeLabel(record.at)} · {record.distance} m</small></span><b className={record.type === "entrada" ? "clock-present" : ""}>{record.type}</b></div>) : <p>Nenhum ponto registrado ainda.</p>}</div></article></div> : null}
-    {tab === "Marcação de pontos" ? <article className="v2-card clock-panel clock-mobile-card"><i className="clock-large-icon"><Smartphone size={28} /></i><h2>Marcar ponto neste aparelho</h2><p>Vincule o aparelho e permita a localização quando o navegador pedir. Você pode testar a localização sem registrar o ponto.</p><ClientSelect compact label="Funcionário" value={selected?.name || "Selecione"} onChange={(value) => setWorkerId(state.workers.find((worker) => worker.name === value)?.id || "")} options={state.workers.map((worker) => worker.name)} /><div className="clock-actions"><button type="button" className="clock-secondary" onClick={registerDevice} disabled={!selected}><Smartphone size={16} />Vincular este aparelho</button><button type="button" className="clock-secondary" disabled={busy} onClick={testPosition}><MapPin size={16}/>Permitir e testar localização</button><button type="button" className="lab-create-activity" onClick={mark} disabled={busy || !selected}><Clock3 size={16} />{state.records.filter((record) => record.workerId === workerId).at(-1)?.type === "entrada" ? "Registrar saída" : "Registrar entrada"}</button></div><small>Localização configurada: {state.place.latitude === null ? "pendente" : `${state.place.name} · raio de ${state.place.radius} m`}</small></article> : null}
+    {tab === "Marcação de pontos" ? <article className="v2-card clock-panel clock-mobile-card"><i className="clock-large-icon"><Smartphone size={28} /></i><h2>Marcar ponto neste aparelho</h2><p>Vincule o aparelho e permita a localização quando o navegador pedir. Você pode testar a localização sem registrar o ponto.</p><ClientSelect compact label="Funcionário" value={selected?.name || "Selecione"} onChange={(value) => setWorkerId(state.workers.find((worker) => worker.name === value)?.id || "")} options={state.workers.map((worker) => worker.name)} /><div className="clock-actions"><button type="button" className="clock-secondary" onClick={registerDevice} disabled={!selected}><Smartphone size={16} />Vincular este aparelho</button><button type="button" className="clock-secondary" disabled={busy} onClick={testPosition}><MapPin size={16}/>Permitir e testar localização</button><button type="button" className="lab-create-activity" onClick={mark} disabled={busy || !selected || !canMark}><Clock3 size={16} />{state.records.filter((record) => record.workerId === workerId).at(-1)?.type === "entrada" ? "Registrar saída" : "Registrar entrada"}</button></div>{!canMark && <small>Seu acesso permite só consultar o ponto. Para registrar, fale com o administrador.</small>}<small>Localização configurada: {state.place.latitude === null ? "pendente" : `${state.place.name} · raio de ${state.place.radius} m`}</small></article> : null}
     {tab === "Pessoas" ? <div className="clock-layout"><form className="v2-card clock-panel clock-form" onSubmit={saveSchedule}>
       <h2>Cadastrar horário</h2>
       <ClientSelect compact label="Funcionário" value={chosen?.label ?? "Selecione um funcionário"}

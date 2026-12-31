@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Check, ChevronDown } from "lucide-react";
+import { appScaleOf } from "../../lib/app-scale";
 export function ClientSelect({ label, value, onChange, options, showDot = false, compact = false, hideLabel = false, labelTrigger = false }: {
   label: string;
   value: string;
@@ -23,10 +24,11 @@ export function ClientSelect({ label, value, onChange, options, showDot = false,
     menu.showPopover?.();
     const viewport = window.visualViewport;
     const position = () => {
-      const rect = trigger.getBoundingClientRect();
-      const top = viewport?.offsetTop ?? 0, left = viewport?.offsetLeft ?? 0;
-      const width = viewport?.width ?? window.innerWidth;
-      const height = viewport?.height ?? window.innerHeight;
+      const scale = appScaleOf(menu), box = trigger.getBoundingClientRect();
+      const rect = { left: box.left / scale, top: box.top / scale, bottom: box.bottom / scale, width: box.width / scale };
+      const top = (viewport?.offsetTop ?? 0) / scale, left = (viewport?.offsetLeft ?? 0) / scale;
+      const width = (viewport?.width ?? window.innerWidth) / scale;
+      const height = (viewport?.height ?? window.innerHeight) / scale;
       const below = top + height - rect.bottom - 16, above = rect.top - top - 16;
       const size = Math.min(rect.width, width - 16);
       Object.assign(menu.style, {

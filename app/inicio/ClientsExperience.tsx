@@ -1,5 +1,6 @@
 "use client";
-import { canWrite } from "../../lib/access-control";
+import { canAccess, canWrite } from "../../lib/access-control";
+import { nextAppointment, patientReceived } from "../../lib/patient-summary";
 import { useAccess } from "./AccessControl";
 import { checkCapacity } from "../../lib/supabase/capacity";
 import { usePersistentState } from '../../lib/use-persistent-state';
@@ -9,7 +10,7 @@ import { useInactivity } from "./InactivityFilter";
 import { ClientSelect } from "./ClientSelect";
 import EmptyTableBody from "./EmptyTableBody";
 import { validateImage } from "../../lib/file-security";
-import { indicatorValue, money, financeRows, useDataRevision } from "../../lib/operational-data";
+import { indicatorValue, money, financeRows, readData, useDataRevision } from "../../lib/operational-data";
 
 import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import InfoHint from "./InfoHint";
@@ -222,11 +223,23 @@ export default function ClientsExperience({
     return () => window.removeEventListener("gest:create-client", openNewClient);
   }, [business,canCreate]);
 
+  const seesFinance=canAccess(member,"Financeiro");
+  const withTotals = useMemo(() => {
+    const received = patientReceived(rows, seesFinance ? financeRows() : []);
+    return rows.map(client => ({ ...client, total: seesFinance ? money((received.get(client.id) ?? 0) / 100) : "—" }));
+  }, [rows, revision, seesFinance]);
+  const returns = useMemo(() => {
+    const events = readData<Parameters<typeof nextAppointment>[2]>("gest-agenda-events", []);
+    return new Map(rows.map(client => {
+      const next = nextAppointment(rows, client, events);
+      return [client.id, next ? `${next.date.split("-").reverse().join("/")}, ${String(Math.floor(next.startMinutes / 60)).padStart(2, "0")}:${String(next.startMinutes % 60).padStart(2, "0")}` : "A definir"];
+    }));
+  }, [rows, revision]);
   const inactivity=useInactivity();
   useEffect(()=>setCurrentPage(1),[inactivity.filterKey]);
   const filtered = useMemo(
     () =>
-      rows.map(client=>({...client,total:money(financeRows().filter(row=>row.kind==="income" && !row.cancelled && row.customer===client.name).reduce((sum,row)=>sum+row.installments.filter(part=>part.status==="paid").reduce((value,part)=>value+part.amountCents/100,0),0))}))
+      withTotals
         .filter((client) =>
           `${client.name} ${client.email}`
             .toLowerCase()
@@ -246,7 +259,7 @@ export default function ClientsExperience({
                   ? currencyToNumber(a.total) - currencyToNumber(b.total)
                   : 0,
         ),
-    [rows, query, sort, statusFilter, typeFilter, revision, inactivity],
+    [withTotals, query, sort, statusFilter, typeFilter, revision, inactivity],
   );
   const totalPages = Math.max(1, Math.ceil(filtered.length / pageSize));
   const pageStart = (currentPage - 1) * pageSize;
@@ -348,7 +361,7 @@ export default function ClientsExperience({
           </thead>
           <EmptyTableBody>
             {visibleClients.map((client, index) => {
-              const rank = clientRanking(rows, client.id);
+              const rank = clientRanking(withTotals, client.id);
 
               return (
                 <tr key={client.id}>
@@ -428,7 +441,8 @@ export default function ClientsExperience({
               <ClientGridCard
                 key={client.id}
                 client={client}
-                rank={clientRanking(rows, client.id)}
+                nextReturn={returns.get(client.id) ?? "A definir"}
+                rank={clientRanking(withTotals, client.id)}
                 tone={(["peach", "gray", "blue"] as const)[index % 3]}
                 onDetails={() => onDetails([
                   String(pageStart + index + 1),
@@ -503,8 +517,9 @@ function Metric({
 
 export { ClientSelect } from "./ClientSelect";
 
-function ClientGridCard({ client, rank, tone, onDetails, onEdit, onAnamnesis }: {
+function ClientGridCard({ client, nextReturn, rank, tone, onDetails, onEdit, onAnamnesis }: {
   client: Client;
+  nextReturn: string;
   rank: ReturnType<typeof clientRanking>;
   tone: "peach" | "gray" | "blue";
   onDetails: () => void;
@@ -527,7 +542,7 @@ function ClientGridCard({ client, rank, tone, onDetails, onEdit, onAnamnesis }: 
         <div><small>Total vendido</small><strong>{client.total}</strong></div>
         <div><small>Status</small><strong className="client-grid-status"><i /> {client.status}</strong></div>
         <div><small>Ranking</small><strong>{rank.label} · {rank.position}º</strong></div>
-        <div><small>Retorno</small><strong>{client.status === "Ativo" ? "18 set, 10:00" : "A definir"}</strong></div>
+        <div><small>Retorno</small><strong>{nextReturn}</strong></div>
       </div>
       <footer>
 

@@ -6,13 +6,13 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ClientSelect } from "../../inicio/ClientSelect";
 import AccountProviders from "./AccountProviders";
-import { authEmailRedirect, clearLocalAuthSession, getSupabase, setSessionPersistence, supabaseConfigured } from "../../../lib/supabase/client";
+import { authEmailRedirect, clearLocalAuthSession, getSupabase, setSessionPersistence, signInWithProvider, supabaseConfigured, type AccountProvider } from "../../../lib/supabase/client";
+import type { User } from "@supabase/supabase-js";
 import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 
 const loginPath = "/entrar";
 const signupPath = "/cadastro";
 const recoveryPath = "/recuperar-senha";
-const unavailableProvider = "O acesso por este provedor ainda está indisponível. Use e-mail e senha.";
 
 function useAuthRequest() {
   const [busy, setBusy] = useState(false);
@@ -163,9 +163,54 @@ function Result({ title, children, mail = false }: { title: string; children: Re
   );
 }
 
-function Login() {
+/** Código do convite Pro, presente no link recebido por e-mail. */
+function pilotInvitation(value: unknown = new URLSearchParams(window.location.search).get("convite")) {
+  return typeof value === "string" && /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(value) ? value : undefined;
+}
+
+/** Acesso iniciado por Google, Microsoft ou Apple. Vale só nesta aba, até a pessoa voltar do provedor. */
+const providerAccess = {
+  key: "docclin-provider-access",
+  read(): { provider: AccountProvider; invitation?: string } | null {
+    try { return JSON.parse(window.sessionStorage.getItem(this.key) ?? "null"); } catch { return null; }
+  },
+  start(provider: AccountProvider) { window.sessionStorage.setItem(this.key, JSON.stringify({ provider, invitation: pilotInvitation() })); },
+  clear() { try { window.sessionStorage.removeItem(this.key); } catch { /* Armazenamento indisponível. */ } },
+};
+
+function useProviderAccess({ run, setMessage }: ReturnType<typeof useAuthRequest>) {
+  return (provider: AccountProvider) => void run(async () => {
+    providerAccess.start(provider);
+    if (await signInWithProvider(provider)) return;
+    providerAccess.clear();
+    setMessage(`O acesso com ${provider} ainda está indisponível. Use e-mail e senha.`);
+  }, `Não foi possível abrir o acesso com ${provider} agora. Tente novamente ou use e-mail e senha.`);
+}
+
+/** Depois do login: ativa o convite Pro ou cria a clínica do cadastro. "cadastro" indica que faltam os dados da clínica. */
+async function openAccount(user: User, linked?: string): Promise<"inicio" | "cadastro" | "convite"> {
+  const db = getSupabase()!;
+  const { data: members, error: memberError } = await db.from("business_members").select("id").eq("user_id", user.id).limit(1);
+  if (memberError) throw memberError;
+  const metadata = user.user_metadata;
+  if (!members?.length && !metadata.business_name) return "cadastro";
+  const invitation = linked ?? (members?.length ? undefined : pilotInvitation(metadata.pilot_invitation ?? null));
+  const { error: pilotError } = invitation && metadata.business_name ? await db.rpc("accept_pilot", { invitation }) : { error: null };
+  if (pilotError && linked) return "convite";
+  if (!members?.length && (!invitation || pilotError)) {
+    const { error: onboardingError } = await db.rpc("create_owned_business", { business_name: metadata.business_name, owner_name: metadata.full_name || "Responsável" });
+    if (onboardingError) throw onboardingError;
+  }
+  return "inicio";
+}
+const refusedInvitation = "Este convite expirou, já foi usado ou foi enviado para outro e-mail. Entre pelo endereço normal ou peça um novo convite à equipe DOCCLIN.";
+
+function Login({ notice }: { notice: string }) {
   const router = useRouter();
-  const { busy, message, setMessage, run } = useAuthRequest();
+  const request = useAuthRequest();
+  const { busy, setMessage, run } = request, message = request.message || notice;
+  const form = useRef<HTMLFormElement>(null);
+  const choose = useProviderAccess(request);
   async function signIn(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const fields = valuesOf(event.currentTarget);
@@ -179,13 +224,7 @@ function Login() {
           : "Não foi possível entrar agora. Tente novamente.");
         return;
       }
-      const { data: members, error: memberError } = await db.from("business_members").select("id").eq("user_id", data.user.id).limit(1);
-      if (memberError) throw memberError;
-      const metadata = data.user.user_metadata;
-      if (!members?.length && metadata.business_name) {
-        const { error: onboardingError } = await db.rpc("create_owned_business", { business_name: metadata.business_name, owner_name: metadata.full_name || "Responsável" });
-        if (onboardingError) throw onboardingError;
-      }
+      if (await openAccount(data.user, pilotInvitation()) === "convite") { setMessage(refusedInvitation); return; }
       router.replace("/inicio");
     }, "Não foi possível concluir o acesso agora. Tente novamente.");
   }
@@ -195,7 +234,7 @@ function Login() {
       <header className="access-lab-heading">
         <h1>Entre na sua conta</h1>
       </header>
-      <form className="access-lab-form" onSubmit={signIn}>
+      <form ref={form} className="access-lab-form" onSubmit={signIn}>
         <EmailField focusOnMount />
         <PasswordField id="login-password" />
         <label className="access-lab-remember"><input type="checkbox" name="remember" defaultChecked /> Manter conectado</label>
@@ -203,7 +242,7 @@ function Login() {
         <FieldMessage message={message} />
         <button className="access-lab-primary" type="submit" disabled={busy}>Entrar <ArrowRight size={17} aria-hidden /></button>
       </form>
-      <AccountProviders onChoose={() => setMessage(unavailableProvider)} />
+      <AccountProviders disabled={busy} onChoose={provider => { setSessionPersistence(new FormData(form.current!).has("remember")); choose(provider); }} />
       <p className="access-lab-footer">Primeiro acesso? <Link href={signupPath}>Criar conta</Link></p>
     </>
   );
@@ -243,9 +282,38 @@ function Signup({ clinic, setClinic }: { clinic: boolean; setClinic: (value: boo
   const [error, setError] = useState(false);
   const identity = useRef<{ name: string; email: string; phone: string; password: string } | null>(null);
   const signupHeading = useRef<HTMLHeadingElement>(null);
-  const { busy, message, setMessage, run } = useAuthRequest();
+  const router = useRouter();
+  const request = useAuthRequest();
+  const { busy, message, setMessage, run } = request;
+  const choose = useProviderAccess(request);
+  const [pilot, setPilot] = useState<string>();
+  // Conta aberta pelo provedor: nome e e-mail já vieram de lá e não há senha para criar.
+  const [providerUser, setProviderUser] = useState<User>();
 
   useEffect(() => { signupHeading.current?.focus({ preventScroll: true }); }, [clinic]);
+  useEffect(() => {
+    const access = providerAccess.read();
+    setPilot(pilotInvitation() ?? access?.invitation);
+    if (!access || !supabaseConfigured) return;
+    let active = true;
+    void getSupabase()!.auth.getUser().then(({ data: { user } }) => {
+      if (!active || !user) return;
+      setProviderUser(user);
+      setClinic(true);
+    });
+    return () => { active = false; };
+  }, [setClinic]);
+
+  async function leaveClinic() {
+    setMessage("");
+    if (providerUser) {
+      providerAccess.clear();
+      const { error } = await getSupabase()!.auth.signOut();
+      if (error) clearLocalAuthSession();
+      setProviderUser(undefined);
+    }
+    setClinic(false);
+  }
 
   function next(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -271,25 +339,35 @@ function Signup({ clinic, setClinic }: { clinic: boolean; setClinic: (value: boo
   async function finish(hours?: { days: FormDataEntryValue[]; start: string; end: string }) {
     const account = identity.current;
     const fields = profile.current;
-    if (!account || !fields) return;
+    if (!(account || providerUser) || !fields) return;
     const company = valueOf(fields, "company");
+    const details = {
+      business_name: company, phone: account?.phone ?? valueOf(fields, "phone"),
+      business_type: valueOf(fields, "Tipo de negócio") || "Clínica",
+      document: valueOf(fields, "document"), company_phone: valueOf(fields, "company_phone"),
+      company_email: valueOf(fields, "company_email"), city: valueOf(fields, "city"),
+      state: valueOf(fields, "Estado"), requested_plan: "pro",
+      pilot_invitation: pilot,
+      onboarding_priorities: fields.getAll("priority"),
+      onboarding_schedule: hours,
+      onboarding_profile: Object.fromEntries(profileLabels.map(label => [label, valueOf(fields, label)])),
+    };
     await run(async () => {
       const db = getSupabase()!;
+      if (!account) {
+        const { data, error: updateError } = await db.auth.updateUser({ data: { ...details, full_name: valueOf(fields, "name") } });
+        if (updateError) throw updateError;
+        if (await openAccount(data.user, pilot) === "convite") { setMessage(refusedInvitation); return; }
+        providerAccess.clear();
+        router.replace("/inicio");
+        return;
+      }
       const { data, error: signupError } = await db.auth.signUp({
         email: account.email,
         password: account.password,
         options: {
           emailRedirectTo: authEmailRedirect(),
-          data: {
-            full_name: account.name, business_name: company, phone: account.phone,
-            business_type: valueOf(fields, "Tipo de negócio") || "Clínica",
-            document: valueOf(fields, "document"), company_phone: valueOf(fields, "company_phone"),
-            company_email: valueOf(fields, "company_email"), city: valueOf(fields, "city"),
-            state: valueOf(fields, "Estado"), requested_plan: "pro",
-            onboarding_priorities: fields.getAll("priority"),
-            onboarding_schedule: hours,
-            onboarding_profile: Object.fromEntries(profileLabels.map(label => [label, valueOf(fields, label)])),
-          },
+          data: { full_name: account.name, ...details },
         },
       });
       if (signupError || !data.user) throw signupError ?? new Error("Cadastro indisponível");
@@ -303,7 +381,7 @@ function Signup({ clinic, setClinic }: { clinic: boolean; setClinic: (value: boo
         }
       }
       identity.current = null;
-      setMessage(data.session ? "Conta criada. Entre para acompanhar a aprovação do acesso."
+      setMessage(data.session ? "Conta criada. Entre para continuar."
         : "Confira seu e-mail para confirmar o cadastro antes de entrar.");
       setComplete(true);
     }, "Não foi possível concluir o cadastro. Confira os dados e tente novamente.");
@@ -312,7 +390,7 @@ function Signup({ clinic, setClinic }: { clinic: boolean; setClinic: (value: boo
   const branding = (
     <div className="access-lab-signup-brand">
       {clinic && !complete && step === "profile" && (
-        <button className="access-lab-text-button access-lab-signup-back" type="button" onClick={() => { setMessage(""); setClinic(false); }}>
+        <button className="access-lab-text-button access-lab-signup-back" type="button" onClick={() => void leaveClinic()}>
           <ArrowLeft size={15} aria-hidden /> Voltar
         </button>
       )}
@@ -346,6 +424,8 @@ function Signup({ clinic, setClinic }: { clinic: boolean; setClinic: (value: boo
       {branding}
       <header className="access-lab-heading access-lab-signup-header">
         <h1 ref={signupHeading} tabIndex={-1}>{clinic ? "Sobre sua clínica" : "Crie sua conta"}</h1>
+        {providerUser && <p>Você entrou como {providerUser.email}. Faltam só os dados da clínica.</p>}
+        {pilot && !clinic && <p>Convite do plano Pro por 2 meses. Use o mesmo e-mail em que você recebeu o convite.</p>}
       </header>
       <form className="access-lab-form access-lab-signup-form" hidden={clinic} onSubmit={next} onChange={() => setError(false)}>
         <label className="access-lab-field">
@@ -360,12 +440,19 @@ function Signup({ clinic, setClinic }: { clinic: boolean; setClinic: (value: boo
         </div>
         <label className="access-lab-remember"><input type="checkbox" name="terms" required /> Aceito os termos de uso e a política de privacidade</label>
         <div className="access-lab-signup-actions access-lab-step-actions">
-          <p className="access-lab-signup-login">Já tem uma conta? <Link href={loginPath}>Entrar</Link></p>
+          <p className="access-lab-signup-login">Já tem uma conta? <Link href={pilot ? `${loginPath}?convite=${pilot}` : loginPath}>Entrar</Link></p>
           <button className="access-lab-primary" type="submit">Continuar <ArrowRight size={17} aria-hidden /></button>
         </div>
       </form>
-      {!clinic && <AccountProviders onChoose={() => setMessage(unavailableProvider)} />}
+      {!clinic && <AccountProviders disabled={busy} onChoose={choose} />}
       <form className="access-lab-form access-lab-signup-form access-lab-clinic-form" hidden={!clinic} onSubmit={reviewProfile}>
+        {providerUser && <>
+          <label className="access-lab-field">
+            <span>Nome do profissional</span>
+            <input name="name" pattern={String.raw`.*\S.*`} autoComplete="name" defaultValue={providerUser.user_metadata.full_name ?? providerUser.user_metadata.name ?? ""} maxLength={120} required />
+          </label>
+          <label className="access-lab-field"><span>Telefone</span><input name="phone" type="tel" autoComplete="tel" maxLength={25} required /></label>
+        </>}
         <label className="access-lab-field">
           <span>Nome da clínica</span>
           <input name="company" autoComplete="organization" placeholder="Nome da clínica" maxLength={120} required pattern={String.raw`.*\S.*`} title="Informe o nome da clínica." />
@@ -406,8 +493,9 @@ function Signup({ clinic, setClinic }: { clinic: boolean; setClinic: (value: boo
             <SelectField label="Pacientes por semana" options={["Ainda não comecei", "Até 10", "11 a 25", "26 a 50", "Mais de 50", "Prefiro informar depois"]} />
           </div>
         </details>
+        {providerUser && <label className="access-lab-remember"><input type="checkbox" name="terms" required /> Aceito os termos de uso e a política de privacidade</label>}
         <div className="access-lab-signup-actions access-lab-step-actions">
-          <p className="access-lab-signup-login">Já tem uma conta? <Link href={loginPath}>Entrar</Link></p>
+          <p className="access-lab-signup-login">Já tem uma conta? <Link href={pilot ? `${loginPath}?convite=${pilot}` : loginPath}>Entrar</Link></p>
           <button className="access-lab-primary" type="submit" disabled={busy}>Concluir cadastro <ArrowRight size={17} aria-hidden /></button>
         </div>
       </form>
@@ -486,7 +574,7 @@ function SignupSchedule({ onBack, onSave, busy }: { onBack: () => void; onSave: 
 const profileLabels = ["Tempo de clínica", "Tamanho da equipe", "Já usa um sistema de gestão?", "Faturamento mensal aproximado", "Atendimento mais frequente", "Pacientes por semana"];
 
 type Invitation = {id:string;clinic:string;role:AccessRole;user:string;hasPassword?:boolean};
-function Recovery({ reset, invite }: { reset: boolean; invite?:Invitation }) {
+function Recovery({ reset, invite, onReset }: { reset: boolean; invite?:Invitation; onReset: () => void }) {
   const [step, setStep] = useState<"request" | "mail" | "complete">("request");
   const [error, setError] = useState(false);
   const resetHeading = useRef<HTMLHeadingElement>(null);
@@ -528,6 +616,8 @@ function Recovery({ reset, invite }: { reset: boolean; invite?:Invitation }) {
         window.location.replace("/inicio");
         return;
       }
+      // A saída encerra a sessão do link; a tela precisa continuar aqui para mostrar o resultado.
+      onReset();
       const { error: signOutError } = await auth.signOut();
       if (signOutError) clearLocalAuthSession();
       setStep("complete");
@@ -584,7 +674,7 @@ function Recovery({ reset, invite }: { reset: boolean; invite?:Invitation }) {
       {!reset && (
         <details className="access-lab-recovery-method">
           <summary>Uso Google, Microsoft ou Apple</summary>
-          <p>Para recuperar a senha da sua conta Google, Microsoft ou Apple, acesse o próprio provedor. O acesso com esses provedores ainda está indisponível no DOCCLIN.</p>
+          <p>Para recuperar a senha da sua conta Google, Microsoft ou Apple, acesse o próprio provedor. Depois, volte ao login e escolha o mesmo botão.</p>
         </details>
       )}
     </>
@@ -597,6 +687,9 @@ export default function AccessLab({ screen }: { screen: Screen }) {
   const [checking,setChecking]=useState(screen==="entrar" && supabaseConfigured);
   const [invalid,setInvalid]=useState(false);
   const [reset, setReset] = useState(false);
+  const passwordChanged = useRef(false);
+  const [notice, setNotice] = useState("");
+  const router = useRouter();
   const isSignup = screen === "cadastro";
   const isRecovery = screen === "recuperar-senha" || reset || !!invite;
 
@@ -606,30 +699,49 @@ export default function AccessLab({ screen }: { screen: Screen }) {
     const fromInvite = params.get("type")==="invite";
     const fromRecovery = params.get("type")==="recovery";
     const expired = params.has("error") || new URLSearchParams(window.location.search).has("error");
-    let active=true;
+    // Os links de e-mail trazem o tipo; a volta do provedor, não.
+    const access = !params.has("type") && (expired || params.has("access_token")) ? providerAccess.read() : null;
+    let active=true,leaving=false;
     const db=getSupabase()!;
     const {data}=db.auth.onAuthStateChange(event=>{
       if(event==="PASSWORD_RECOVERY") setReset(true);
-      if(event==="SIGNED_OUT") {setInvite(undefined);setReset(false);}
+      if(event==="SIGNED_OUT" && !passwordChanged.current) {setInvite(undefined);setReset(false);}
     });
     async function inspect(){
       try {
         const {data:{session},error}=await db.auth.getSession();
         if(!active) return;
+        if(access && (expired || error || !session)){
+          providerAccess.clear();
+          setNotice(`O acesso com ${access.provider} não foi concluído. Tente novamente ou use e-mail e senha.`);
+          return;
+        }
         if(expired || error || ((fromInvite||fromRecovery) && (!session || session.access_token!==params.get("access_token")))){
           setInvalid(true);return;
         }
         if(!session) return;
         const {data:pending,error:failed}=await db.rpc("clinic_invitation",{accept_id:null});
         if(!active) return;
-        if(pending && !fromRecovery) setInvite({...pending,hasPassword:!fromInvite && pending.hasPassword,user:session.user.id});
+        if(pending && !fromRecovery) setInvite({...pending,hasPassword:!!access || !fromInvite && pending.hasPassword,user:session.user.id});
         else if(fromInvite || failed && fromRecovery) setInvalid(true);
         else if(fromRecovery) setReset(true);
-      } finally { if(active) setChecking(false); }
+        else if(access) {
+          if(failed) throw failed;
+          const next=await openAccount(session.user,access.invitation);
+          if(!active) return;
+          if(next!=="cadastro") providerAccess.clear();
+          if(next==="convite") {setNotice(refusedInvitation);return;}
+          leaving=true;
+          router.replace(`/${next}`);
+        }
+      } catch(error) {
+        if(!access) throw error;
+        if(active) setNotice("Não foi possível concluir o acesso agora. Tente novamente.");
+      } finally { if(active && !leaving) setChecking(false); }
     }
     void inspect().catch(()=>{if(active)setInvalid(true);});
     return ()=>{active=false;data.subscription.unsubscribe();};
-  }, [isSignup]);
+  }, [isSignup, router]);
 
   return (
     <main className="gest-redesign access-lab">
@@ -677,7 +789,7 @@ export default function AccessLab({ screen }: { screen: Screen }) {
                 <img className="access-lab-logo" src="/brand/doclin-transparent.png" width="2170" height="725" alt="DOCCLIN" />
                 {checking ? <p role="status">Verificando seu acesso…</p> : invalid ? (
                   <Result title="Link indisponível"><p>O link expirou ou já foi usado. Solicite um novo link para definir sua senha.</p><Link href={recoveryPath} className="access-lab-text-button">Solicitar novo link</Link></Result>
-                ) : isRecovery ? <Recovery reset={reset || !!invite} invite={invite}/> : <Login />}
+                ) : isRecovery ? <Recovery reset={reset || !!invite} invite={invite} onReset={() => { passwordChanged.current = true; }}/> : <Login notice={notice} />}
               </div>
             </section>
           </div>

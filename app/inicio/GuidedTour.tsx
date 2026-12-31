@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { BookOpen, ChevronLeft, ChevronRight, X } from "lucide-react";
+import { appScaleOf } from "../../lib/app-scale";
 import { appStorage } from "../../lib/local-store";
 
 type TourStep = { title: string; detail: string; selectors: string[]; openSelector?: string };
@@ -61,6 +62,7 @@ export default function GuidedTour({ view, onClose }: { view: string; onClose: (
   const [step, setStep] = useState(0);
   const [hideNextTime, setHideNextTime] = useState(false);
   const [rect, setRect] = useState<DOMRect | null>(null);
+  const [viewport, setViewport] = useState({ width: 1440, height: 900 });
   const steps = specific[view] ?? generic;
   useEffect(() => {
     const findTarget = () => steps[step].selectors.map((selector) => document.querySelector<HTMLElement>(selector) ?? document.querySelector<HTMLElement>(`.v2-page ${selector}`)).find(Boolean);
@@ -68,7 +70,9 @@ export default function GuidedTour({ view, onClose }: { view: string; onClose: (
     if (!findTarget() && steps[step].openSelector) document.querySelector<HTMLElement>(`.v2-page ${steps[step].openSelector}`)?.click();
     const scrollTimer = window.setTimeout(() => findTarget()?.scrollIntoView({ behavior: "smooth", block: "nearest" }), 40);
     const update = () => {
-      setRect(findTarget()?.getBoundingClientRect() ?? null);
+      const box = findTarget()?.getBoundingClientRect(), scale = appScaleOf(document.querySelector(".gest-tour-layer"));
+      setRect(box ? new DOMRect(box.x / scale, box.y / scale, box.width / scale, box.height / scale) : null);
+      setViewport({ width: window.innerWidth / scale, height: window.innerHeight / scale });
     };
     const timer = window.setTimeout(update, 80);
     window.addEventListener("resize", update);
@@ -78,7 +82,7 @@ export default function GuidedTour({ view, onClose }: { view: string; onClose: (
   const finish = () => { document.querySelector<HTMLElement>(".v2-record-drawer .close")?.click(); if (hideNextTime) appStorage.setItem(`gest-guide-hidden-${view}`, "true"); onClose(); };
   return <div className="gest-tour-layer" role="dialog" aria-modal="true" aria-label={`Tutorial de ${view}`}>
     {rect ? <div className="gest-tour-highlight" style={{ top: rect.top - 5, left: rect.left - 5, width: rect.width + 10, height: rect.height + 10 }} /> : <div className="gest-tour-shade" />}
-    <article className="gest-tour-card" style={rect && typeof window !== "undefined" ? { top: Math.max(84, Math.min(window.innerHeight - 330, rect.top)), bottom: "auto", ...(rect.left > window.innerWidth * .55 ? { left: 24, right: "auto" } : { right: 24 }) } : undefined}>
+    <article className="gest-tour-card" style={rect ? { top: Math.max(84, Math.min(viewport.height - 330, rect.top)), bottom: "auto", ...(rect.left > viewport.width * .55 ? { left: 24, right: "auto" } : { right: 24 }) } : undefined}>
       <header><span><BookOpen size={18} /></span><div><small>{view.toUpperCase()} · {step + 1} DE {steps.length}</small><h2>{steps[step].title}</h2></div><button type="button" aria-label="Fechar tutorial" onClick={finish}><X size={17} /></button></header>
       <p>{steps[step].detail}</p>
       <div className="gest-tour-dots" aria-hidden="true">{steps.map((_, index) => <i key={index} className={index === step ? "active" : ""} />)}</div>

@@ -1,6 +1,6 @@
-const providers = ["Google", "Microsoft", "Apple"] as const;
+import type { AccountProvider } from "../../../lib/supabase/client";
 
-export type AccountProvider = (typeof providers)[number];
+const providers: AccountProvider[] = ["Google", "Microsoft", "Apple"];
 
 function ProviderMark({ provider }: { provider: AccountProvider }) {
   if (provider === "Google") {
@@ -32,7 +32,7 @@ function ProviderMark({ provider }: { provider: AccountProvider }) {
   );
 }
 
-export default function AccountProviders({ onChoose }: { onChoose: (provider: AccountProvider) => void }) {
+export default function AccountProviders({ onChoose, disabled }: { onChoose: (provider: AccountProvider) => void; disabled?: boolean }) {
   return (
     <section className="access-lab-providers" aria-label="Acesso com outra conta">
       <p>Ou continue com</p>
@@ -43,6 +43,7 @@ export default function AccountProviders({ onChoose }: { onChoose: (provider: Ac
             type="button"
             aria-label={`Continuar com ${provider}${provider === "Microsoft" ? " (Outlook ou Hotmail)" : ""}`}
             title={provider === "Microsoft" ? "Microsoft · Outlook ou Hotmail" : undefined}
+            disabled={disabled}
             onClick={() => onChoose(provider)}
           >
             <ProviderMark provider={provider} />

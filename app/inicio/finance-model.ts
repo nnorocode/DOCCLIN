@@ -89,7 +89,7 @@ export function splitInstallments(
   count: number,
   firstDueDate: string,
 ): FinanceInstallment[] {
-  if (!validIsoDate(firstDueDate)) throw new Error("Informe uma data de vencimento vÃ¡lida.");
+  if (!validIsoDate(firstDueDate)) throw new Error("Informe uma data de vencimento válida.");
   const safeCount = Math.max(1, Math.min(24, Math.trunc(Number.isFinite(count) ? count : 1)));
   const base = Math.floor(totalCents / safeCount);
   const remainder = totalCents - base * safeCount;
@@ -265,13 +265,13 @@ export function cashFlowBalance(summary: Pick<ReturnType<typeof summarize>, "rec
 export const defaultSettings: FinanceSettings = {
   taxBps: 600,
   monthlyGoalCents: 3_500_000,
-  categories: ["Vendas", "ServiÃ§os", "Materiais e insumos", "ServiÃ§os terceirizados", "Operacional", "Marketing"],
+  categories: ["Vendas", "Serviços", "Materiais e insumos", "Serviços terceirizados", "Operacional", "Marketing"],
   feeRules: [
     { id: "fee-1", method: "Pix", processor: "", brand: "", installmentsFrom: 1, installmentsTo: 1, rateBps: 0 },
-    { id: "fee-2", method: "CartÃ£o de dÃ©bito", processor: "GetPay", brand: "", installmentsFrom: 1, installmentsTo: 1, rateBps: 149 },
-    { id: "fee-3", method: "CartÃ£o de crÃ©dito", processor: "GetPay", brand: "Visa", installmentsFrom: 1, installmentsTo: 1, rateBps: 299 },
-    { id: "fee-4", method: "CartÃ£o de crÃ©dito", processor: "GetPay", brand: "", installmentsFrom: 2, installmentsTo: 6, rateBps: 449 },
-    { id: "fee-5", method: "CartÃ£o de crÃ©dito", processor: "", brand: "", installmentsFrom: 1, installmentsTo: 12, rateBps: 520 },
+    { id: "fee-2", method: "Cartão de débito", processor: "GetPay", brand: "", installmentsFrom: 1, installmentsTo: 1, rateBps: 149 },
+    { id: "fee-3", method: "Cartão de crédito", processor: "GetPay", brand: "Visa", installmentsFrom: 1, installmentsTo: 1, rateBps: 299 },
+    { id: "fee-4", method: "Cartão de crédito", processor: "GetPay", brand: "", installmentsFrom: 2, installmentsTo: 6, rateBps: 449 },
+    { id: "fee-5", method: "Cartão de crédito", processor: "", brand: "", installmentsFrom: 1, installmentsTo: 12, rateBps: 520 },
   ],
 };
 
@@ -302,7 +302,7 @@ export const periods = {
     range: { start: dateKey(currentYear, currentMonth, 1), end: dateKey(currentYear, currentMonth + 1, 0) },
   },
   quarter: {
-    label: `${Math.floor(currentMonth / 3) + 1}Âº trimestre de ${currentYear}`,
+    label: `${Math.floor(currentMonth / 3) + 1}º trimestre de ${currentYear}`,
     range: { start: dateKey(currentYear, quarterStart, 1), end: dateKey(currentYear, quarterStart + 3, 0) },
   },
   year: {

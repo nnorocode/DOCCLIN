@@ -3,7 +3,8 @@ import { CalendarDays, FileText } from "lucide-react";
 import type { ReactNode } from "react";
 import { ClinicalPaymentSummary } from "./ClinicalPayment";
 import type { ClinicalRecord } from "../../lib/clinical-records";
-import { financeRows, money } from "../../lib/operational-data";
+import { financeRows, money, readData } from "../../lib/operational-data";
+import { patientMatcher } from "../../lib/patient-summary";
 
 type Entry = { id: string; date: string; title: string; detail: ReactNode };
 const displayDate = (value: string) => new Date(value.includes("T") ? value : `${value}T12:00:00`).toLocaleString("pt-BR", value.includes("T") ? {} : { dateStyle: "short" });
@@ -13,6 +14,7 @@ const localDay = (value: string) => {
 };
 
 export default function PatientHistory({ record }: { record: ClinicalRecord }) {
+  const belongs = patientMatcher(readData<Array<{ id: string; name: string }>>("gest-clients", []));
   const entries: Entry[] = [
     ...record.encounters.map(item => ({
       id: `encounter:${item.id}`, date: item.registeredAt ?? item.date, title: item.service,
@@ -27,7 +29,7 @@ export default function PatientHistory({ record }: { record: ClinicalRecord }) {
     ...record.documents.map(doc => ({ id:`document:${doc.id}`, date:doc.updatedAt, title:doc.title, detail:<><p><FileText size={14}/> {doc.kind} · {doc.status}{doc.signedAt ? ` · Assinado em ${displayDate(doc.signedAt)}` : ""}</p>{doc.service && <p>Procedimento: {doc.service}</p>}<details><summary>Conteúdo do documento</summary><p className="patient-document-content">{doc.content || "Sem conteúdo registrado."}</p></details></> })),
     ...(record.documentEmissions ?? []).map(doc => ({ id:`emission:${doc.id}`, date:doc.at, title:`Emissão · ${doc.title}`, detail:<details><summary>Documento emitido</summary><p className="patient-document-content">{doc.content}</p></details> })),
     ...(record.images ?? []).map(image => ({ id:`image:${image.id}`, date:image.createdAt, title:`${image.mode==="face"?"ROC":image.mode==="dental"?"Odontograma":"RX"} · ${image.kind}`, detail:<details><summary>Visualizar imagem</summary><figure className="patient-history-image"><img src={image.url} alt={image.note || image.kind}/><figcaption>{image.note}</figcaption></figure></details> })),
-    ...financeRows().filter(row=>row.customer===record.patientName && row.source!=="clinical").map(row=>({ id:`finance:${row.id}`, date:row.competenceDate, title:row.description, detail:<p>{money(row.grossCents/100)} · {row.paymentMethod} · {row.cancelled?"Cancelado":"Lançamento financeiro"}</p> })),
+    ...financeRows().filter(row=>belongs({ id: record.patientId, name: record.patientName }, row.clinicalPatientId, row.customer) && row.source!=="clinical").map(row=>({ id:`finance:${row.id}`, date:row.competenceDate, title:row.description, detail:<p>{money(row.grossCents/100)} · {row.paymentMethod} · {row.cancelled?"Cancelado":"Lançamento financeiro"}</p> })),
   ].filter(entry=>entry.date && Number.isFinite(Date.parse(entry.date))).sort((a,b)=>b.date.localeCompare(a.date));
   const days = [...new Set(entries.map(entry=>localDay(entry.date)))];
   return <section className="client-record-panel patient-history"><header><h2><CalendarDays size={18}/>Histórico do paciente</h2></header>
