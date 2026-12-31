@@ -1,11 +1,15 @@
 import http from 'node:http';
 import { randomUUID } from 'node:crypto';
+import { readFileSync } from 'node:fs';
 import { fullDatabaseFixture } from '../full-database-fixture.mjs';
+import { edgeFunction } from './funcoes.mjs';
 
 // Imita, só nesta máquina, a parte do Supabase que as telas usam: login, tabelas e funções.
-// Os dados passam pelas migrações, permissões e gatilhos reais. Não há arquivos, tempo real
-// por WebSocket nem funções de borda; as telas caem na releitura periódica.
+// Os dados passam pelas migrações, permissões e gatilhos reais. Não há arquivos nem
+// tempo real por WebSocket; as telas caem na releitura periódica. Os e-mails usam os modelos reais e
+// ficam em `sent`, sem sair desta máquina.
 export const password = 'senha-ficticia';
+const serviceKey = 'chave-de-servico-ficticia', publicKey = 'sb_publishable_teste';
 const quote = name => `"${name.replaceAll('"', '""')}"`;
 const operators = { eq: '=', neq: '<>', gt: '>', gte: '>=', lt: '<', lte: '<=' };
 
@@ -103,13 +107,111 @@ export async function startBackend({ port = 0, plan } = {}) {
     return result[0];
   };
 
-  const session = (id, email, sessionId) => {
+  const session = (row, sessionId) => {
     const now = Math.floor(Date.now() / 1000);
     const part = value => Buffer.from(JSON.stringify(value)).toString('base64url');
-    const token = `${part({ alg: 'HS256', typ: 'JWT' })}.${part({ sub: id, email, role: 'authenticated', aud: 'authenticated', session_id: sessionId, iat: now, exp: now + 36000 })}.${part('teste')}`;
-    return { access_token: token, token_type: 'bearer', expires_in: 36000, expires_at: now + 36000, refresh_token: sessionId, user: user(id, email) };
+    const token = `${part({ alg: 'HS256', typ: 'JWT' })}.${part({ sub: row.id, email: row.email, role: 'authenticated', aud: 'authenticated', session_id: sessionId, iat: now, exp: now + 36000 })}.${part('teste')}`;
+    return { access_token: token, token_type: 'bearer', expires_in: 36000, expires_at: now + 36000, refresh_token: sessionId, user: user(row) };
   };
-  const user = (id, email) => ({ id, aud: 'authenticated', role: 'authenticated', email, email_confirmed_at: '2026-01-01T00:00:00Z', app_metadata: {}, user_metadata: {}, identities: [], created_at: '2026-01-01T00:00:00Z' });
+  const user = row => ({ id: row.id, aud: 'authenticated', role: 'authenticated', email: row.email, new_email: row.new_email, email_confirmed_at: row.email_confirmed_at, app_metadata: {}, user_metadata: row.raw_user_meta_data ?? {}, identities: [{ id: row.id, provider: 'email' }], created_at: '2026-01-01T00:00:00Z' });
+  const find = async (column, value) => (await f.db.query(`select id,email,raw_user_meta_data,email_confirmed_at from auth.users where ${column}::text=lower($1)`, [value ?? ''])).rows[0];
+  const passwords = new Map(), links = new Map(), sent = [];
+  const newSession = async (row, id = randomUUID()) => {
+    await f.db.query("insert into auth.sessions(id,user_id,updated_at,user_agent) values($1,$2,now(),'teste')", [id, row.id]);
+    return session(row, id);
+  };
+  const templates = { invite: 'invite', signup: 'confirmation', recovery: 'recovery', email_change: 'email_change', magiclink: 'magic_link' };
+  const mail = (type, row, redirect, to = row.email, change) => {
+    const token = randomUUID();
+    links.set(token, { type, id: row.id, change, to });
+    const link = `${endpoint()}/auth/v1/verify?token=${token}&type=${type}&redirect_to=${encodeURIComponent(redirect ?? '')}`;
+    const html = readFileSync(new URL(`../../supabase/templates/${templates[type]}.html`, import.meta.url), 'utf8').replaceAll('{{ .ConfirmationURL }}', link);
+    if (html.includes('{{')) throw new Error('Campo sem valor no modelo de e-mail');
+    sent.push({ type, to, link, html });
+  };
+  // Mesma ordem do serviço real: o link vale uma vez, confirma o e-mail e abre uma sessão.
+  const auth = async (request, url, path, body, claims, service) => {
+    const redirect = url.searchParams.get('redirect_to');
+    const fail = (status, code) => { throw Object.assign(new Error(code), { status, code }); };
+    if (path === 'token') {
+      const { rows: [open] } = await f.db.query('select id,user_id from auth.sessions where id::text=$1', [body.refresh_token ?? '']);
+      const row = body.refresh_token ? open && await find('id', open.user_id) : await find('email', body.email);
+      if (!row || !body.refresh_token && body.password !== (passwords.get(row.id) ?? password)) fail(400, 'invalid_credentials');
+      if (!row.email_confirmed_at) fail(400, 'email_not_confirmed');
+      return open ? session(row, open.id) : newSession(row);
+    }
+    if (path === 'user' && !claims.sub) fail(401, 'no_authorization');
+    if (path === 'user' && request.method === 'PUT') {
+      const row = await find('id', claims.sub), current = passwords.get(row.id) ?? password;
+      if (body.password) {
+        if (body.current_password !== undefined && body.current_password !== current) fail(400, 'current_password_mismatch');
+        if (passwords.has(row.id) && body.password === current) fail(422, 'same_password');
+        passwords.set(row.id, body.password);
+        await f.db.query("update auth.users set encrypted_password='teste' where id=$1", [row.id]);
+      }
+      if (body.email) {
+        if (await find('email', body.email)) fail(422, 'email_exists');
+        const change = { email: body.email, pending: new Set([row.email, body.email]) };
+        for (const to of change.pending) mail('email_change', row, redirect, to, change);
+        return user({ ...row, new_email: body.email });
+      }
+      if (body.data) {
+        await f.db.query("update auth.users set raw_user_meta_data=coalesce(raw_user_meta_data,'{}')||$2::jsonb where id=$1", [row.id, body.data]);
+        return user(await find('id', row.id));
+      }
+      return user(row);
+    }
+    if (path === 'user') return user(await find('id', claims.sub));
+    if (path === 'signup') {
+      const existing = await find('email', body.email);
+      if (existing?.email_confirmed_at) return { ...user(existing), id: randomUUID(), identities: [] };
+      const row = existing ?? { id: randomUUID(), email: body.email.toLowerCase(), raw_user_meta_data: body.data };
+      if (!existing) await f.db.query("insert into auth.users(id,email,encrypted_password,raw_user_meta_data) values($1,$2,'teste',$3)", [row.id, row.email, body.data ?? {}]);
+      passwords.set(row.id, body.password);
+      mail('signup', row, redirect);
+      return user(row);
+    }
+    if (path === 'recover') { const row = await find('email', body.email); if (row) mail('recovery', row, redirect); return {}; }
+    if (path === 'otp') { const row = await find('email', body.email); if (!row) fail(422, 'otp_disabled'); mail('magiclink', row, redirect); return {}; }
+    if (path === 'invite') {
+      if (!service) fail(403, 'not_admin');
+      const existing = await find('email', body.email);
+      if (existing?.email_confirmed_at) fail(422, 'email_exists');
+      const row = existing ?? { id: randomUUID(), email: body.email, raw_user_meta_data: body.data };
+      if (!existing) await f.db.query("insert into auth.users(id,email,encrypted_password,raw_user_meta_data,invited_at) values($1,$2,'',$3,now())", [row.id, row.email, body.data ?? {}]);
+      mail('invite', row, redirect);
+      return user(row);
+    }
+    if (path === 'logout') { if (claims.session_id) await f.db.query('delete from auth.sessions where id=$1', [claims.session_id]); return {}; }
+    fail(503, 'servico_ausente');
+  };
+  // Google, Microsoft e Apple: `providers` diz quais estão ligados e com qual conta a pessoa volta (null = cancelou).
+  const providers = {};
+  const authorize = async url => {
+    const id = url.searchParams.get('provider'), target = url.searchParams.get('redirect_to'), account = providers[id];
+    if (account === undefined) throw Object.assign(new Error('Unsupported provider: provider is not enabled'), { status: 400, code: 'validation_failed' });
+    if (!account) return `${target}?error=access_denied&error_description=cancelado#error=access_denied&error_description=cancelado`;
+    const data = { full_name: account.name, email: account.email };
+    await f.db.query(`insert into auth.users(id,email,encrypted_password,raw_user_meta_data) select $1,$2,'',$3 where not exists(select from auth.users where email=$2)`, [randomUUID(), account.email, data]);
+    await f.db.query('update auth.users set email_confirmed_at=coalesce(email_confirmed_at,now()),raw_user_meta_data=coalesce(raw_user_meta_data,\'{}\')||$2::jsonb where email=$1', [account.email, data]);
+    const row = await find('email', account.email);
+    await f.db.query('insert into auth.identities values($1,$2) on conflict do nothing', [row.id, id]);
+    const opened = await newSession(row);
+    return `${target}#access_token=${opened.access_token}&expires_at=${opened.expires_at}&expires_in=36000&provider_token=ficticio&refresh_token=${opened.refresh_token}&token_type=bearer`;
+  };
+  const verify = async url => {
+    const target = url.searchParams.get('redirect_to'), link = links.get(url.searchParams.get('token'));
+    links.delete(url.searchParams.get('token'));
+    if (!link) return `${target}#error=access_denied&error_code=otp_expired&error_description=Email+link+is+invalid+or+has+expired`;
+    if (link.change) {
+      link.change.pending.delete(link.to);
+      if (link.change.pending.size) return `${target}#message=Confirmation+link+accepted.+Please+proceed+to+confirm+link+sent+to+the+other+email`;
+      await f.db.query('update auth.users set email=$2 where id=$1', [link.id, link.change.email]);
+    }
+    await f.db.query('update auth.users set email_confirmed_at=coalesce(email_confirmed_at,now()) where id=$1', [link.id]);
+    const opened = await newSession(await find('id', link.id));
+    return `${target}#access_token=${opened.access_token}&expires_at=${opened.expires_at}&expires_in=36000&refresh_token=${opened.refresh_token}&token_type=bearer&type=${link.type}`;
+  };
 
   const server = http.createServer(async (request, response) => {
     const send = (status, body) => {
@@ -122,37 +224,46 @@ export async function startBackend({ port = 0, plan } = {}) {
     try {
       const chunks = []; for await (const chunk of request) chunks.push(chunk);
       body = chunks.length ? JSON.parse(Buffer.concat(chunks).toString()) : undefined;
-      const claims = JSON.parse(Buffer.from((request.headers.authorization ?? '').split('.')[1] ?? '', 'base64url').toString() || '{}');
-      if (url.pathname === '/auth/v1/token') {
-        const { rows: [found] } = body.refresh_token
-          ? await f.db.query('select u.id,u.email,s.id as session from auth.sessions s join auth.users u on u.id=s.user_id where s.id::text=$1', [body.refresh_token])
-          : await f.db.query('select id,email from auth.users where email=$1', [body.email]);
-        if (!found || !body.refresh_token && body.password !== password) return send(400, { code: 'invalid_credentials', message: 'Invalid login credentials' });
-        if (!found.session) {
-          found.session = randomUUID();
-          await f.db.query("insert into auth.sessions(id,user_id,updated_at,user_agent) values($1,$2,now(),'teste')", [found.session, found.id]);
-        }
-        return send(200, session(found.id, found.email, found.session));
+      const bearer = (request.headers.authorization ?? '').replace('Bearer ', ''), service = bearer === serviceKey;
+      const claims = service ? {} : JSON.parse(Buffer.from(bearer.split('.')[1] ?? '', 'base64url').toString() || '{}');
+      if (url.pathname === '/auth/v1/verify') { response.writeHead(303, { location: await verify(url) }); return response.end(); }
+      if (url.pathname === '/auth/v1/authorize') { response.writeHead(302, { location: await authorize(url) }); return response.end(); }
+      if (url.pathname === '/auth/v1/settings') return send(200, { external: { email: true, ...Object.fromEntries(['google', 'azure', 'apple'].map(id => [id, id in providers])) } });
+      if (url.pathname.startsWith('/auth/v1/')) {
+        const result = await auth(request, url, url.pathname.slice(9), body, claims, service);
+        return send(200, result);
       }
-      if (url.pathname === '/auth/v1/user') return claims.sub ? send(200, user(claims.sub, claims.email)) : send(401, { code: 'no_authorization', message: 'Sem sessão' });
-      if (url.pathname === '/auth/v1/logout') return send(204);
+      if (url.pathname === '/functions/v1/invite-member') {
+        const reply = await functions.invite(new Request(url, { method: 'POST', headers: { authorization: request.headers.authorization ?? '', origin: request.headers.origin ?? '', 'content-type': 'application/json' }, body: JSON.stringify(body) }));
+        return send(reply.status, await reply.json());
+      }
       const [, kind, name] = url.pathname.match(/^\/rest\/v1\/(rpc\/)?(\w+)$/) ?? [];
       if (!name) return send(503, { message: 'Serviço ausente no ambiente de teste' });
       const result = await f.db.transaction(async tx => {
         await tx.query("select set_config('request.jwt.claim.sub',$1,true),set_config('request.jwt.claims',$2,true)", [claims.sub ?? '', JSON.stringify(claims)]);
-        await tx.exec(`set local role ${claims.sub ? 'authenticated' : 'anon'}`);
+        await tx.exec(`set local role ${service ? 'service_role' : claims.sub ? 'authenticated' : 'anon'}`);
         return kind ? callRoutine(tx, name, body ?? {}) : table(tx, request.method, name, url.searchParams, body, /vnd\.pgrst\.object/.test(request.headers.accept ?? ''));
       });
       if (request.method !== 'GET') calls.push({ name, user: claims.email, ok: true });
       send(200, result);
     } catch (error) {
       calls.push({ name: url.pathname, user: request.headers.authorization ? 'autenticado' : 'anônimo', ok: false, message: error.message, code: error.code });
-      send(error.status ?? (error.code === '42501' ? 403 : 400), { code: error.code ?? 'TESTE', message: error.message, details: null, hint: null });
+      send(error.status ?? (error.code === '42501' ? 403 : 400), { code: error.code ?? 'TESTE', error_code: error.code, message: error.message, details: null, hint: null });
     }
   });
   // Sem tempo real: recusar o WebSocket ativa a releitura periódica das telas.
   server.on('upgrade', (_, socket) => socket.destroy());
   await new Promise(resolve => server.listen(port, '127.0.0.1', resolve));
+
+  const endpoint = () => `http://127.0.0.1:${server.address().port}`;
+  const env = { SUPABASE_URL: endpoint(), SUPABASE_ANON_KEY: publicKey, SUPABASE_SERVICE_ROLE_KEY: serviceKey, RESEND_API_KEY: 'chave-ficticia' };
+  const service = (name, args) => f.db.transaction(async tx => { await tx.exec('set local role service_role'); return callRoutine(tx, name, args); });
+  const functions = { env, service, invite: await edgeFunction('invite-member', env), ...Object.fromEntries(await Promise.all([['digest', 'weekly-digest'], ['pilot', 'pilot-invite']].map(async ([type, name]) => [type, await edgeFunction(name, env, async (url, options) => {
+    if (url !== 'https://api.resend.com/emails') throw new Error('Destino inesperado');
+    const message = JSON.parse(options.body);
+    sent.push({ type, to: message.to[0], subject: message.subject, html: message.html, key: options.headers['Idempotency-Key'] });
+    return Response.json({ id: 'ficticio' }, { status: functions.resendStatus ?? 200 });
+  })]))) };
 
   // O teste e as telas dividem a mesma conexão; cada consulta administrativa roda isolada.
   const admin = (sql, params) => f.db.query(sql, params).then(result => result.rows);
@@ -163,8 +274,8 @@ export async function startBackend({ port = 0, plan } = {}) {
     return (await tx.query(sql, params)).rows;
   });
   const seed = async values => { for (const [key, value] of Object.entries(values)) await as(f.users.owner, 'select public.write_business_state($1,$2,$3,coalesce((select version from public.business_state where business_id=$1 and state_key=$2),0))', [f.business, key, JSON.stringify(value)]); };
-  return {
-    url: `http://127.0.0.1:${server.address().port}`, business: f.business, users: f.users, calls, admin, stored, as, seed,
+  return { providers,
+    url: endpoint(), sent, functions, business: f.business, users: f.users, calls, admin, stored, as, seed,
     emails: { owner: 'clinica@example.invalid', admin: 'admin@example.invalid', dentist: 'employee@example.invalid', reception: 'reception@example.invalid' },
     close: async () => { server.closeAllConnections(); await new Promise(resolve => server.close(resolve)); await f.db.close(); },
   };

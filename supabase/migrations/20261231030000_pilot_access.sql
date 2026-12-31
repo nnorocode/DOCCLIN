@@ -44,6 +44,15 @@ end $$;
 revoke all on function public.request_pilot(text,text,text,text,text,text),public.invite_pilot(uuid) from public,anon,authenticated;
 grant execute on function public.request_pilot(text,text,text,text,text,text),public.invite_pilot(uuid) to service_role;
 
+-- Só o que o e-mail do convite precisa, e só para o servidor.
+create function public.pilot_message(invitation uuid) returns jsonb
+language sql stable security definer set search_path='' as $$
+  select jsonb_build_object('email',email,'person',person,'clinic',clinic,'expires_at',expires_at)
+  from private.pilot_requests where token=invitation and activated_at is null and expires_at>now()
+$$;
+revoke all on function public.pilot_message(uuid) from public,anon,authenticated;
+grant execute on function public.pilot_message(uuid) to service_role;
+
 create function public.accept_pilot(invitation uuid)
 returns uuid language plpgsql security definer set search_path='' as $$
 declare
@@ -62,23 +71,26 @@ begin
   if not found then raise exception 'Convite indisponível. Confirme o e-mail convidado.'; end if;
   if target.activated_at is not null and target.beneficiary=actor then return target.business_id; end if;
   if target.activated_at is not null or target.expires_at is null or target.expires_at<=now()
-    or exists(select 1 from public.business_members where user_id=actor and role='owner')
     or exists(select 1 from private.pilot_requests where beneficiary=actor)
   then raise exception 'Convite indisponível.'; end if;
   if not coalesce(length(trim(meta->>'business_name')) between 1 and 160
     and length(trim(meta->>'full_name')) between 1 and 160
-    and length(trim(meta->>'city')) between 1 and 120 and trim(meta->>'state') ~ '^[a-zA-Z]{2}$'
     and jsonb_typeof(meta->'onboarding_profile')='object'
     and jsonb_typeof(meta->'onboarding_priorities')='array'
     and (meta->'onboarding_schedule' is null or jsonb_typeof(meta->'onboarding_schedule')='object'),false)
   then raise exception 'Conclua o cadastro da clínica.'; end if;
 
-  -- O cadastro legado cria um negócio pendente. A concessão ocorre só aqui.
+  -- Reaproveita a clínica que o login já criou, se ainda estiver pendente. Clínica aprovada ou bloqueada
+  -- não muda. A concessão ocorre só aqui.
   business:=public.create_owned_business(meta->>'business_name',meta->>'full_name');
   update public.businesses set status='approved',plan='pro',trial_ends_at=now()+interval '2 months',
-    details=details-'requested_plan'
+    details=details-'requested_plan'||jsonb_build_object(
+      'city',coalesce(nullif(trim(details->>'city'),''),target.city),'state',coalesce(nullif(trim(details->>'state'),''),target.region))
     where id=business and status='pending';
   if not found then raise exception 'Convite indisponível.'; end if;
+  update public.business_state s set value=(s.value::jsonb||jsonb_build_object('city',b.details->>'city','state',b.details->>'state'))::text
+    from public.businesses b where b.id=business and s.business_id=business and s.state_key='gest-business-settings'
+      and coalesce(trim(s.value::jsonb->>'city'),'')='';
   update private.pilot_requests set beneficiary=actor,business_id=business,activated_at=now(),
     onboarding=jsonb_build_object('profile',meta->'onboarding_profile','priorities',meta->'onboarding_priorities',
       'schedule',meta->'onboarding_schedule') where id=target.id;

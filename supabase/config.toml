@@ -28,6 +28,11 @@ verify_jwt = false
 subject = "Você recebeu um convite para o DOCCLIN"
 content_path = "./supabase/templates/invite.html"
 
+# Usado só no reenvio de convite para quem já confirmou o e-mail (invite-member).
+[auth.email.template.magic_link]
+subject = "Seu convite para o DOCCLIN"
+content_path = "./supabase/templates/magic_link.html"
+
 [auth.email.template.confirmation]
 subject = "Confirme seu cadastro no DOCCLIN"
 content_path = "./supabase/templates/confirmation.html"
@@ -44,4 +49,9 @@ content_path = "./supabase/templates/email_change.html"
 verify_jwt = false
 
 [functions.doc-reception]
+verify_jwt = false
+
+
+[functions.pilot-invite]
+# Uso interno: confere a chave de serviço na própria função.
 verify_jwt = false

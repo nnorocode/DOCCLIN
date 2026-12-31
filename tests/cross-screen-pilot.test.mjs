@@ -56,7 +56,7 @@ test('Solicitação → convite → cadastro confirmado → Negócio e piloto se
   } finally {await db.close()}
 });
 
-test('Metadados sozinhos não liberam Pro, convite não altera empresa preexistente', async () => {
+test('Metadados sozinhos não liberam Pro, convite não altera clínica já aprovada', async () => {
   const f=await fullDatabaseFixture();
   const {db,one,asUser}=f;
   try {
@@ -69,9 +69,22 @@ test('Metadados sozinhos não liberam Pro, convite não altera empresa preexiste
     await asUser(uid);
     await assert.rejects(one('select public.accept_pilot($1)',[token]),/Conclua/);
     const {id}=await one("select public.create_owned_business('Anterior','Pessoa') id");
-    await assert.rejects(one('select public.accept_pilot($1)',[token]),/Convite/);
+    await assert.rejects(one('select public.accept_pilot($1)',[token]),/Conclua/);
     await db.exec('reset role');
     assert.equal((await one('select status from public.businesses where id=$1',[id])).status,'pending');
     assert.equal((await one('select activated_at from private.pilot_requests where email=$1',[email])).activated_at,null);
+    await db.query('update auth.users set raw_user_meta_data=$2 where id=$1',[uid,{business_name:'Anterior',full_name:'Pessoa',onboarding_priorities:[],onboarding_profile:{}}]);
+    await db.query("update public.businesses set status='approved',plan='plus' where id=$1",[id]);
+    await asUser(uid);
+    await assert.rejects(one('select public.accept_pilot($1)',[token]),/Convite/);
+    await db.exec('reset role');
+    assert.equal((await one('select plan from public.businesses where id=$1',[id])).plan,'plus');
+    // Entrar antes de aceitar cria a clínica pendente. O convite ativa essa mesma clínica.
+    await db.query("update public.businesses set status='pending',plan='pro' where id=$1",[id]);
+    await asUser(uid);
+    assert.equal((await one('select public.accept_pilot($1) id',[token])).id,id);
+    await db.exec('reset role');
+    const active=await one("select status,plan,details->>'city' city,details->>'state' state,trial_ends_at>now()+interval '58 days' as trial from public.businesses where id=$1",[id]);
+    assert.deepEqual(active,{status:'approved',plan:'pro',city:'Manaus',state:'AM',trial:true});
   } finally {await db.close()}
 });

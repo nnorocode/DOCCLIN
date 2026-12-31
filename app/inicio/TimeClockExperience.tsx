@@ -1,4 +1,5 @@
 "use client";
+import { appScaleOf } from "../../lib/app-scale";
 import {clockPosition} from "../../lib/clock-position";
 import { appStorage, isRemoteStorage, flushStorage } from "../../lib/local-store";
 import { usePersistentState } from '../../lib/use-persistent-state';
@@ -61,8 +62,9 @@ function ClockLocationMap({ latitude, longitude, radius, onPick }: { latitude: n
   const tiles = Array.from({ length: 25 }, (_, index) => ({ x: baseX + (index % 5) - 2, y: baseY + Math.floor(index / 5) - 2 }));
   const selectOnMap = (event: React.MouseEvent<HTMLButtonElement>) => {
     const bounds = event.currentTarget.getBoundingClientRect();
-    const x = centerX + (event.clientX - bounds.left - bounds.width / 2) / 256;
-    const y = centerY + (event.clientY - bounds.top - bounds.height / 2) / 256;
+    const tile = 256 * appScaleOf(event.currentTarget);
+    const x = centerX + (event.clientX - bounds.left - bounds.width / 2) / tile;
+    const y = centerY + (event.clientY - bounds.top - bounds.height / 2) / tile;
     const selectedLon = x / scale * 360 - 180;
     const selectedLat = Math.atan(Math.sinh(Math.PI * (1 - 2 * y / scale))) * 180 / Math.PI;
     onPick(selectedLat, selectedLon);

@@ -1,5 +1,6 @@
 "use client";
 import { useBusinessMetrics } from "../../lib/business-metrics";
+import { appScaleOf } from "../../lib/app-scale";
 import { statusOf,brl } from "../inicio/finance-model";
 import { patientIdForName } from "../../lib/patient-identity";
 import { patientChoices } from "../../lib/patient-choices";
@@ -1047,9 +1048,10 @@ export function AgendaPreview({ onOpenClinical }: { onOpenClinical?: (event: { i
   }, [currentTop, view, todayColumn, visibleDeadlines.length]);
 
   const beginResize = (eventId: number, originalSlots: number, startY: number) => {
+    const slotPixels = slotHeight * appScaleOf(boardRef.current);
     let durationSlots = originalSlots;
     const resize = (event: PointerEvent) => {
-      const nextSlots = Math.max(1, Math.min(32, originalSlots + Math.round((event.clientY - startY) / slotHeight)));
+      const nextSlots = Math.max(1, Math.min(32, originalSlots + Math.round((event.clientY - startY) / slotPixels)));
       durationSlots = nextSlots;
       setEvents((current) => current.map((item) => item.id === eventId ? { ...item, durationSlots: nextSlots } : item));
     };
@@ -1069,7 +1071,7 @@ export function AgendaPreview({ onOpenClinical }: { onOpenClinical?: (event: { i
   };
 
   const beginDayResize = (eventId: number, originalDaySpan: number, startX: number, gridWidth: number, startColumn: number) => {
-    const columnWidth = (gridWidth - 58) / visibleDays.length;
+    const columnWidth = (gridWidth - 58 * appScaleOf(boardRef.current)) / visibleDays.length;
     const resize = (event: PointerEvent) => {
       const maxSpan = Math.max(1, visibleDays.length + 2 - startColumn);
       const nextSpan = Math.max(1, Math.min(maxSpan, originalDaySpan + Math.round((event.clientX - startX) / columnWidth)));

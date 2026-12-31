@@ -10,6 +10,7 @@ create role anon;create role authenticated;create role service_role bypassrls;
 create schema auth;
 create table auth.users(id uuid primary key,email text,raw_user_meta_data jsonb default '{}',encrypted_password text,
  email_confirmed_at timestamptz,invited_at timestamptz,deleted_at timestamptz,banned_until timestamptz);
+create table auth.identities(user_id uuid,provider text,primary key(user_id,provider));
 create table auth.sessions(id uuid primary key,user_id uuid,created_at timestamptz default now(),updated_at timestamptz,
  refreshed_at timestamp,user_agent text,ip inet,not_after timestamptz);
 create function auth.uid() returns uuid language sql stable as $$select nullif(current_setting('request.jwt.claim.sub',true),'')::uuid$$;
