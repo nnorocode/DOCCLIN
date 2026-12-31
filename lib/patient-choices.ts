@@ -1,20 +1,24 @@
 export type PatientChoice = { id: string; name: string; label: string };
 
-/** Opções de paciente. Nomes repetidos recebem telefone, nascimento ou e-mail para diferenciar. */
+const text = (value: unknown) => typeof value === "string" ? value.trim() : "";
+const fold = (value: string) => value.toLocaleLowerCase("pt-BR");
+
+/**
+ * Opções de paciente. Nomes repetidos recebem o primeiro dado que só aquela pessoa tem: telefone, nascimento ou e-mail.
+ * Sem um dado exclusivo, entra o que houver e o código do cadastro. O rótulo não depende da ordem da lista.
+ */
 export function patientChoices(rows: unknown): PatientChoice[] {
   if (!Array.isArray(rows)) return [];
   const patients = (rows as Array<{ id?: unknown; name?: unknown; phone?: unknown; birthday?: unknown; email?: unknown } | null>)
-    .flatMap(row => typeof row?.id === "string" && typeof row.name === "string" && row.name.trim() ? [{ ...row, id: row.id, name: row.name.trim() }] : []);
-  const same = (name: string) => name.toLocaleLowerCase("pt-BR");
-  const totals = new Map<string, number>();
-  for (const row of patients) totals.set(same(row.name), (totals.get(same(row.name)) ?? 0) + 1);
-  const used = new Set<string>();
-  return patients.map(({ id, name, phone, birthday, email }) => {
-    const detail = [phone, birthday, email].find((value): value is string => typeof value === "string" && Boolean(value.trim()));
-    const base = totals.get(same(name)) === 1 ? name : `${name} · ${detail?.trim() ?? "sem contato"}`;
-    let label = base;
-    for (let copy = 2; used.has(label); copy++) label = `${base} (${copy})`;
-    used.add(label);
-    return { id, name, label };
+    .flatMap(row => typeof row?.id === "string" && text(row.name) ? [{ id: row.id, name: text(row.name), details: [text(row.phone), text(row.birthday), text(row.email)] }] : []);
+  const groups = new Map<string, typeof patients>();
+  for (const row of patients) groups.set(fold(row.name), [...(groups.get(fold(row.name)) ?? []), row]);
+  const key = (value: string, field: number) => field === 0 ? value.replace(/\D/g, "") || value : fold(value);
+  return patients.map(({ id, name, details }) => {
+    const others = groups.get(fold(name))!.filter(row => row.id !== id);
+    if (!others.length) return { id, name, label: name };
+    const own = details.find((value, field) => value && others.every(row => key(row.details[field], field) !== key(value, field)));
+    const label = own ? [name, own] : [name, ...details.filter(Boolean).slice(0, 1), `cadastro ${id}`];
+    return { id, name, label: label.join(" · ") };
   });
 }
