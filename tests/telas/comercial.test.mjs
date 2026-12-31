@@ -70,3 +70,38 @@ test('ordem de serviço concluída na tela baixa o material e entra no Financeir
   await page.locator('tbody tr').filter({ hasText: 'Resina' }).filter({ hasText: '18' }).waitFor();
   assert.deepEqual(page.problems, []);
 });
+
+test('parcela recebida e estornada na tela muda os totais e volta a ficar em aberto', async () => {
+  await open(page, 'Gestão', 'Financeiro');
+  await page.getByRole('button', { name: 'A receber', exact: true }).click();
+  const rows = page.locator('.finance-table tbody tr').filter({ hasText: 'Clareamento' });
+  await rows.first().waitFor();
+  assert.equal(await rows.count(), 3);
+  assert.match(await text(), /Em aberto\s+R\$ 364,50/);
+  const first = rows.filter({ hasText: '1/3' });
+  await first.getByRole('button', { name: 'Receber' }).click();
+  await page.getByRole('dialog', { name: 'Confirmar baixa da parcela' }).getByRole('button', { name: 'Confirmar baixa' }).click();
+  await page.getByText('Parcela liquidada com sucesso.').waitFor();
+  await first.getByTitle('Estornar').waitFor();
+  assert.match(await text(), /Em aberto\s+R\$ 264,50/);
+  assert.match(await text(), /Liquidado\s+R\$ 100,00/);
+  const statuses = async () => (await ledger()).find(row => row.source === 'sale').data.installments.map(item => item.status);
+  assert.deepEqual(await statuses(), ['paid', 'pending', 'pending']);
+  await first.getByTitle('Estornar').click();
+  await page.getByRole('dialog', { name: 'Estornar pagamento?' }).getByRole('button', { name: 'Confirmar estorno' }).click();
+  await first.getByRole('button', { name: 'Receber' }).waitFor();
+  assert.deepEqual(await statuses(), ['pending', 'pending', 'pending']);
+  assert.match(await text(), /Em aberto\s+R\$ 364,50/);
+  await rows.filter({ hasText: '3/3' }).getByTitle('Cancelar parcela').click();
+  const dialog = page.getByRole('dialog', { name: 'Cancelar parcela?' });
+  await dialog.getByText(/parcela 3\/3, R\$\s100,00.*Não é possível reativá-la/).waitFor();
+  if (process.env.TELAS_FOTOS) await page.screenshot({ path: `${process.env.TELAS_FOTOS}/cancelar.png` });
+  await dialog.getByRole('button', { name: 'Voltar' }).click();
+  assert.deepEqual(await statuses(), ['pending', 'pending', 'pending']);
+  await rows.filter({ hasText: '3/3' }).getByTitle('Cancelar parcela').click();
+  await dialog.getByRole('button', { name: 'Confirmar cancelamento' }).click();
+  await dialog.waitFor({ state: 'detached' });
+  assert.deepEqual(await statuses(), ['pending', 'pending', 'cancelled']);
+  assert.match(await text(), /Em aberto\s+R\$ 264,50/);
+  assert.deepEqual(page.problems, []);
+});

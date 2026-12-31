@@ -392,6 +392,27 @@ function SettlementDialog({ onClose, onConfirm }: { onClose: () => void; onConfi
   </div>;
 }
 
+function CancelInstallmentDialog({ transaction, installment, onClose, onConfirm }: { transaction: FinanceTransaction; installment: FinanceTransaction["installments"][number]; onClose: () => void; onConfirm: () => Promise<void> }) {
+  const paid = installment.status === "paid" || Boolean(installment.settledAt);
+  const [saving, setSaving] = useState(false);
+  const title = paid ? "Estornar pagamento?" : "Cancelar parcela?";
+  return <div className="v2-record-drawer finance-modal-backdrop">
+    <form className="finance-dialog" role="dialog" aria-modal="true" aria-label={title} onSubmit={async event => {
+      event.preventDefault();
+      if (saving) return;
+      setSaving(true);
+      try { await onConfirm(); } finally { setSaving(false); }
+    }}>
+      <header><h2>{title}</h2></header>
+      <p>{transaction.description}, parcela {installment.number}/{installment.total}, {brl(installment.amountCents)}. {paid ? "O pagamento será desfeito e a parcela voltará a ficar em aberto." : "A parcela sairá dos valores em aberto. Não é possível reativá-la por esta tela."}</p>
+      <footer>
+        <button type="button" autoFocus disabled={saving} onClick={onClose}>Voltar</button>
+        <button type="submit" className="v2-primary" disabled={saving}>{saving ? "Salvando…" : paid ? "Confirmar estorno" : "Confirmar cancelamento"}</button>
+      </footer>
+    </form>
+  </div>;
+}
+
 export default function FinanceExperience() {
   const access = useAccess();
   const [section, setSection] = useState<FinanceSection>("overview");
@@ -422,6 +443,8 @@ export default function FinanceExperience() {
   const [dialog, setDialog] = useState<FinanceTransaction | "new" | null>(null);
   const [settlement, setSettlement] = useState<{ transactionId: string; installmentId: string } | null>(null);
   const openSettlement = (transactionId: string, installmentId: string) => setSettlement({ transactionId, installmentId });
+  const [cancellation, setCancellation] = useState<{ transactionId: string; installmentId: string } | null>(null);
+  const openCancellation = (transactionId: string, installmentId: string) => setCancellation({ transactionId, installmentId });
   const [selectedMetrics, setSelectedMetrics] = useState(defaultOverviewMetrics);
   useEffect(() => { try { const saved = JSON.parse(appStorage.getItem("gest-finance-metrics") || "null"); if (Array.isArray(saved)) setSelectedMetrics(saved.filter((name): name is string => typeof name === "string")); } catch { /* Keep defaults. */ } }, []);
   const saveMetrics = (value: string[]) => { setSelectedMetrics(value); appStorage.setItem("gest-finance-metrics", JSON.stringify(value)); };
@@ -457,5 +480,8 @@ export default function FinanceExperience() {
     if (paymentDate) setSettlement(null);
     flash(action === "settle" ? "Parcela liquidada com sucesso." : "Parcela atualizada.");
   };
-  return <div className="finance-experience"><FinanceHeader section={section} setSection={setSection} period={period} setPeriod={setPeriod} basis={basis} setBasis={setBasis} selectedMetrics={selectedMetrics} onAddMetric={(name) => saveMetrics([...selectedMetrics, name])} costCategory={costCategory} setCostCategory={setCostCategory} costCategories={costCategories} />{section === "overview" && <Overview costCategory={costCategory} transactions={transactions} period={period} basis={basis} selectedMetrics={selectedMetrics} onSetMetrics={saveMetrics} goalCents={settings.monthlyGoalCents * (period === "quarter" ? 3 : period === "year" ? 12 : 1)} onOpenTransactions={() => setSection("entries")} onOpenClosings={() => setSection("closing")} />}{section === "entries" && <Entries transactions={transactions} onNew={() => setDialog("new")} onEdit={(row)=>{if(row.clinicalCommissionId||row.commissionOriginId){flash("A comissão é um registro vinculado. Use a área de comissões para pagar ou reabrir.");return;}setDialog(row);}} onSettle={openSettlement} onCancel={(t, i) => updateInstallment(t, i, "cancel")} />}{section === "receivable" && <Accounts transactions={transactions} kind="income" onSettle={openSettlement} onCancel={(t, i) => updateInstallment(t, i, "cancel")} />}{section === "payable" && <Accounts transactions={transactions} kind="expense" onSettle={openSettlement} onCancel={(t, i) => updateInstallment(t, i, "cancel")} />}{(["cashflow", "dre", "collections"] as FinanceSection[]).includes(section) && <FinanceAreaPanel area={section as keyof typeof financeAreaContent} transactions={transactions} />}{(section === "banks" || section === "commissions") && <FinanceRegisters mode={section} transactions={transactions} onSettle={(transactionId, installmentId, action) => action === "settle" ? openSettlement(transactionId, installmentId) : updateInstallment(transactionId, installmentId, action)} onRegisterCommission={ledger.registerCommission}/>} {section === "closing" && <Closings transactions={transactions} basis={basis} goalCents={settings.monthlyGoalCents} />}{section === "settings" && <SettingsPanel settings={settings} setSettings={setSettings} />}{settlement && <SettlementDialog onClose={() => setSettlement(null)} onConfirm={date => updateInstallment(settlement.transactionId, settlement.installmentId, "settle", date)} />}{dialog && <TransactionDialog settings={settings} initial={dialog === "new" ? undefined : dialog} onClose={() => setDialog(null)} onSave={save} />}</div>;
+  const cancelTransaction = transactions.find(row => row.id === cancellation?.transactionId);
+  const cancelInstallment = cancelTransaction?.installments.find(row => row.id === cancellation?.installmentId);
+  const cancelling = cancelTransaction && cancelInstallment ? { transaction: cancelTransaction, installment: cancelInstallment } : null;
+  return <div className="finance-experience"><FinanceHeader section={section} setSection={setSection} period={period} setPeriod={setPeriod} basis={basis} setBasis={setBasis} selectedMetrics={selectedMetrics} onAddMetric={(name) => saveMetrics([...selectedMetrics, name])} costCategory={costCategory} setCostCategory={setCostCategory} costCategories={costCategories} />{section === "overview" && <Overview costCategory={costCategory} transactions={transactions} period={period} basis={basis} selectedMetrics={selectedMetrics} onSetMetrics={saveMetrics} goalCents={settings.monthlyGoalCents * (period === "quarter" ? 3 : period === "year" ? 12 : 1)} onOpenTransactions={() => setSection("entries")} onOpenClosings={() => setSection("closing")} />}{section === "entries" && <Entries transactions={transactions} onNew={() => setDialog("new")} onEdit={(row)=>{if(row.clinicalCommissionId||row.commissionOriginId){flash("A comissão é um registro vinculado. Use a área de comissões para pagar ou reabrir.");return;}setDialog(row);}} onSettle={openSettlement} onCancel={openCancellation} />}{section === "receivable" && <Accounts transactions={transactions} kind="income" onSettle={openSettlement} onCancel={openCancellation} />}{section === "payable" && <Accounts transactions={transactions} kind="expense" onSettle={openSettlement} onCancel={openCancellation} />}{(["cashflow", "dre", "collections"] as FinanceSection[]).includes(section) && <FinanceAreaPanel area={section as keyof typeof financeAreaContent} transactions={transactions} />}{(section === "banks" || section === "commissions") && <FinanceRegisters mode={section} transactions={transactions} onSettle={(transactionId, installmentId, action) => action === "settle" ? openSettlement(transactionId, installmentId) : updateInstallment(transactionId, installmentId, action)} onRegisterCommission={ledger.registerCommission}/>} {section === "closing" && <Closings transactions={transactions} basis={basis} goalCents={settings.monthlyGoalCents} />}{section === "settings" && <SettingsPanel settings={settings} setSettings={setSettings} />}{cancelling && <CancelInstallmentDialog transaction={cancelling.transaction} installment={cancelling.installment} onClose={() => setCancellation(null)} onConfirm={async () => { await updateInstallment(cancelling.transaction.id, cancelling.installment.id, "cancel"); setCancellation(null); }} />}{settlement && <SettlementDialog onClose={() => setSettlement(null)} onConfirm={date => updateInstallment(settlement.transactionId, settlement.installmentId, "settle", date)} />}{dialog && <TransactionDialog settings={settings} initial={dialog === "new" ? undefined : dialog} onClose={() => setDialog(null)} onSave={save} />}</div>;
 }

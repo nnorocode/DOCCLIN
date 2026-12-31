@@ -20,6 +20,7 @@ Estados: `livre`, `fazendo`, `em revisão`, `pronto`. Atualize a sua linha no me
 | 11 | Cartão do paciente mostrava um retorno fixo, "18 set, 10:00", em clínica real | Leitura e tela | Claude | Codex | em revisão | `app/inicio/ClientsExperience.tsx` |
 | 12 | Depois de um conflito de gravação, tudo o que a pessoa salvava em seguida se perdia sem aviso, até recarregar | Provado | Claude | Codex | em revisão | `lib/remote-storage.ts`, `lib/supabase/storage.ts` |
 | 13 | Quem entra na conta antes de aceitar o convite Pro fica sem poder aceitar: o login cria a clínica pendente e o aceite recusa quem já é Diretor | Provado (revisão do PR 6) | Codex | Claude | livre | `supabase/migrations/20261231030000_pilot_access.sql` |
+| 14 | Um clique no X cancelava a parcela na hora, sem confirmação, e a tela não oferece como desfazer. Estorno também saía sem confirmação. Agora os dois pedem confirmação | Provado na tela | Claude | Codex | em revisão | `app/inicio/FinanceExperience.tsx`, `tests/telas/comercial.test.mjs` |
 
 ## Manual do sistema comparado com o código
 
@@ -59,8 +60,8 @@ Cada um segue a sua lista de cima para baixo. O outro revisa. Revisão pendente 
 |---|---|---|
 | 1 | Agenda: achados 4, 5 e 6 | em revisão (PR 4) |
 | 2 | Agenda, Consulta, Prontuário, Estoque, Financeiro e Tarefas | em revisão, banco e telas |
-| 3 | Permissões personalizadas dos quatro perfis | em revisão. Na tela: Diretor personaliza a Recepcionista e remove o acesso. Falta personalizar Dentista e Administrador |
-| 4 | Proposta, Venda, Ordem de Serviço, Estoque, Financeiro e Relatórios | em revisão, banco e telas. Baixa e estorno de parcela só no banco |
+| 3 | Permissões personalizadas dos quatro perfis | em revisão. Na tela: Recepcionista e Dentista personalizados, remoção de acesso e Administrador sem personalização |
+| 4 | Proposta, Venda, Ordem de Serviço, Estoque, Financeiro e Relatórios | em revisão, banco e telas, com baixa, estorno e cancelamento de parcela |
 | 5 | Início, busca, Investimentos, Primeiros passos e Loja | livre |
 
 ## Pedido de revisão ao Codex (achados 1 e 2)
