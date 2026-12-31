@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import vm from 'node:vm';
 import ts from 'typescript';
+import { patientChoices } from '../lib/patient-choices.ts';
 import { agendaConflict, occursOn } from '../lib/agenda-conflicts.ts';
 
 // Production callbacks/hooks, not browser/UI tests. Child components are opaque
@@ -39,7 +40,7 @@ function runtime(name = 'AgendaPreview', store = new Map(), props = {}) {
     useRef(initial) { const [ref] = context.useState(() => ({ current: initial })); return ref; },
     useEffect(callback, deps) { const index = cursor++, old = slots[index]; if (!old || deps.some((value, i) => !Object.is(value, old[i]))) { slots[index] = deps; effects.push(callback); } },
     appStorage: { getItem: key => store.get(key) ?? null, setItem: (key, value) => { writes.push([key, value]); store.set(key, value); } },
-    agendaConflict, occursOn, canWrite: () => true, patientIdForName: () => undefined,
+    agendaConflict, occursOn, canWrite: () => true, patientChoices, patientIdForName: () => undefined,
     announceAppAction: message => messages.push(message), setInterval: () => 1, clearInterval() {},
     document: { addEventListener() {}, removeEventListener() {} },
   };
@@ -168,4 +169,41 @@ test('Agenda avisa sobre horário ocupado, só grava após confirmação e reava
   assert.equal(form().conflict, undefined);
   save({ ...draft, startMinutes: 600 });
   assert.equal(saved().length, 4);
+});
+
+test('Agenda grava o homônimo escolhido e avisa quando só o nome não basta', () => {
+  const people = [{ id: 'p1', name: 'Pessoa Um', phone: '1' }, { id: 'p2', name: 'Pessoa Um', phone: '2' }];
+  const r = runtime('AgendaPreview', new Map([['gest-clients', JSON.stringify(people)]]));
+  const save = extra => {
+    click(r, find(r, node => node.type === 'button' && node.props.className === 'lab-create-activity'));
+    find(r, node => node.type === 'EventCardPreview').props.onSave({ title: 'Consulta', client: 'Pessoa Um', responsible: '', startMinutes: 540, durationSlots: 4, date: '2099-01-05', status: 'pending', repeat: 'Não se repete', service: '', ...extra });
+    r.render();
+    return JSON.parse(r.store.get(key)).at(-1);
+  };
+  assert.equal(save({ patientId: 'p2' }).patientId, 'p2');
+  assert.doesNotMatch(r.messages.at(-1), /mais de um paciente/);
+  assert.equal(save({}).patientId, undefined);
+  assert.match(r.messages.at(-1), /mais de um paciente/);
+});
+
+test('semana mostra sábado e domingo só quando há atividade neles', () => {
+  const now = new Date();
+  // Semana futura, para que o dia de hoje não interfira.
+  const monday = new Date(now.getFullYear(), now.getMonth(), now.getDate() - ((now.getDay() + 6) % 7) + 7);
+  const iso = offset => new Date(monday.getFullYear(), monday.getMonth(), monday.getDate() + offset).toLocaleDateString('en-CA');
+  const columns = (offset, extra = {}) => {
+    const event = { id: 91, title: 'QA', client: 'Teste', responsible: 'Dra. Teste', startMinutes: 540, durationSlots: 4, daySpan: 1, column: 2, tone: 'blue', date: iso(offset), status: 'pending', ...extra };
+    const r = runtime('AgendaPreview', new Map([[key, JSON.stringify([event])]]));
+    click(r, find(r, node => node.props['aria-label'] === 'Próxima semana'));
+    if (now.getDay() % 6 === 0) return null;
+    return { days: r.all().filter(node => node.props.className === 'lab-agenda-column-line').length, shown: r.all().filter(node => node.type === 'article' && String(node.props.className).startsWith('tone-')).length };
+  };
+  const cases = [columns(1), columns(5), columns(6)];
+  if (cases[0]) assert.deepEqual(cases, [{ days: 5, shown: 1 }, { days: 6, shown: 1 }, { days: 7, shown: 1 }]);
+});
+
+test('formulário da Agenda sugere só a equipe e quem já atende na clínica', () => {
+  const r = runtime('AgendaPreview', new Map([[key, JSON.stringify([{ id: 91, title: 'QA', client: 'Teste', responsible: 'Dra. Teste', startMinutes: 540, durationSlots: 4, date: '2099-01-05', status: 'pending' }])]]));
+  click(r, find(r, node => node.type === 'button' && node.props.className === 'lab-create-activity'));
+  assert.equal(JSON.stringify(find(r, node => node.type === 'EventCardPreview').props.responsibleOptions), '["Dra. Teste"]');
 });

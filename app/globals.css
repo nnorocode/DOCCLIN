@@ -4264,7 +4264,7 @@ button {
 .lab-agenda-views button.active { color: #3f454d; background: #fff; box-shadow: 0 3px 9px rgba(31,39,50,.08); font-weight: 600; }
 .lab-create-activity { justify-self: end; min-height: 39px; padding: 0 14px; display: inline-flex; align-items: center; gap: 7px; border: 1px solid rgba(158,190,228,.5); border-radius: 20px; color: #315d91; background: linear-gradient(145deg, rgba(235,244,254,.96), rgba(215,231,249,.82)); box-shadow: 0 8px 18px -12px rgba(64,105,155,.28); font-size: 11px; font-weight: 600; }
 .lab-agenda-board { position: relative; min-width: 0; max-height: 710px; overflow: auto; }
-.lab-agenda-days-head { position: sticky; z-index: 20; top: 0; min-width: 780px; display: grid; grid-template-columns: 58px repeat(5,minmax(125px,1fr)); border-bottom: 1px solid #eceef1; background: rgba(255,255,255,.97); backdrop-filter: blur(14px); }
+.lab-agenda-days-head { position: sticky; z-index: 20; top: 0; min-width: max(780px, calc(58px + var(--agenda-days, 5) * 125px)); display: grid; grid-template-columns: 58px repeat(var(--agenda-days, 5),minmax(125px,1fr)); border-bottom: 1px solid #eceef1; background: rgba(255,255,255,.97); backdrop-filter: blur(14px); }
 .lab-agenda-days-head.is-day { grid-template-columns: 58px minmax(680px,1fr); }
 .lab-agenda-days-head > span { padding: 12px 7px; color: #a0a5ad; font-size: 8px; }
 .lab-agenda-days-head > div { min-height: 68px; display: grid; place-items: center; align-content: center; gap: 3px; border-left: 1px solid #f0f1f3; }
@@ -4272,7 +4272,7 @@ button {
 .lab-agenda-days-head small { color: #858b93; font-size: 9px; }
 .lab-agenda-days-head strong { font-size: 19px; font-weight: 540; }
 .lab-agenda-days-head .today strong { color: #3f887b; }
-.lab-agenda-time-grid { position: relative; min-width: 780px; height: 1536px; display: grid; grid-template-columns: 58px repeat(5,minmax(125px,1fr)); grid-template-rows: repeat(96,16px); }
+.lab-agenda-time-grid { position: relative; min-width: max(780px, calc(58px + var(--agenda-days, 5) * 125px)); height: 1536px; display: grid; grid-template-columns: 58px repeat(var(--agenda-days, 5),minmax(125px,1fr)); grid-template-rows: repeat(96,16px); }
 .lab-agenda-time-grid.is-day { grid-template-columns: 58px minmax(680px,1fr); }
 .lab-agenda-time-grid::before { content: ""; position: absolute; z-index: 0; top: 0; right: 0; bottom: 0; left: 58px; pointer-events: none; background-image: repeating-linear-gradient(to bottom, #eceef1 0, #eceef1 1px, transparent 1px, transparent 64px); }
 .lab-agenda-time-grid.is-day::before { background-image: repeating-linear-gradient(to bottom, #eceef1 0, #eceef1 1px, transparent 1px, transparent 64px); }
