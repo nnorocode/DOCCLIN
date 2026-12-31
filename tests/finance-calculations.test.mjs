@@ -21,3 +21,7 @@ test('cash reports use settled amounts and exclude cancelled transactions',()=>{
  assert.equal(exports.summarize([entry],range,'accrual').grossCents,10000);
  assert.equal(exports.summarize([{...entry,cancelled:true}],range,'cash').receivableCents,0);
 });
+
+test("textos padrão do Financeiro não têm acentos quebrados", () => {
+  assert.doesNotMatch(JSON.stringify([exports.defaultSettings,exports.periods]), /[ÂÃ][\u0080-\u00bf]/);
+});
