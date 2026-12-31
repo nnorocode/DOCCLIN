@@ -16,7 +16,7 @@ test('homônimos aparecem separados e cada opção leva ao paciente certo', () =
 
 test('telefone compartilhado: o nascimento diferencia, em qualquer ordem da lista', () => {
   const rows = [
-    { id: 'a', name: 'Paciente A', phone: '0000', birthday: '01/01/2000' }, { id: 'b', name: 'Paciente A', phone: '00-00', birthday: '02/02/2002' },
+    { id: 'a', name: 'Paciente A', phone: '0000', birthday: '01/01/2000' }, { id: 'b', name: 'Paciente A', phone: '00-00', birthday: '2002-02-02' },
     { id: 'c', name: 'Paciente B', phone: '1111', birthday: '03/03/2003' }, { id: 'd', name: 'Paciente B', phone: '1111', birthday: '03/03/2003' }, { id: 'e', name: 'Paciente B' },
   ];
   const labels = list => Object.fromEntries(patientChoices(list).map(item => [item.id, item.label]));
