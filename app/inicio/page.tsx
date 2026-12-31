@@ -41,6 +41,7 @@ import ScrollableTabBar from "./ScrollableTabBar";
 import PatientHistory from "./PatientHistory";
 import { saveClinicalRecord, type ClinicalRecord } from "../../lib/clinical-records";
 import { useInactivity } from "./InactivityFilter";
+import { SupportClientHistory } from "./SupportClientHistory";
 import { ContactJourney, CrmContactFollowups, readJourneys, journeyStatuses, findConversationJourney } from "./ContactJourney";
 import AssistantExperience from "./AssistantExperience";
 import ClientsExperience, { ClientForm, type Client, ClientSelect, StandardModuleTop } from "./ClientsExperience";
@@ -1066,7 +1067,7 @@ function HomeView({ setActive, onOpenClinical }: { setActive: (view: View) => vo
           <h2>Pendências do dia</h2>
           <PendingConfirmations onOpen={()=>setActive("Agenda")}/>
           {[
-            ["Contatos a responder", "Relacionamento", String(indicatorValue("Atendimento · A responder")), "Atendimento"],
+            ["Contatos a responder", "Relacionamento", String(readData<Array<{ stage?: string }>>("gest-support-contacts", []).filter(row => row.stage === "Responder hoje").length), "Atendimento"],
             ["Valores vencidos", "Confira os lançamentos", String(readData<import("./finance-model").FinanceTransaction[]>("gest-finance-transactions", []).flatMap(row=>row.installments).filter(part=>!part.settledAt && part.status!=="cancelled" && part.dueDate<new Date().toLocaleDateString("en-CA")).length), "Financeiro"],
             ["Ordens pendentes", "Operação", String(readData<string[][]>(moduleKey("Ordens de Serviço"), []).filter(row=>row[5]!=="Concluída").length), "Ordens de Serviço"],
             ["Propostas pendentes", "Comercial", String(readData<string[][]>(moduleKey("Propostas"), []).filter(pendingProposal).length), "Propostas"],
@@ -2072,6 +2073,8 @@ function SettingsView({
     [Database, "Dados"],
   ] as const;
   const notify = (message: string) => {
+    // Só a aba Negócio mostra o aviso dentro do cartão.
+    if (tab !== "Negócio") return showAppToast(message);
     setNotice(message);
     window.setTimeout(() => setNotice(""), 2600);
   };
@@ -2399,9 +2402,9 @@ const modules: Record<
     label: "Nova comunicação",
     metrics: [
       ["Leads ativos", "36", "em acompanhamento", "blue"],
-      ["Sem resposta", "8", "precisam de retorno", "orange"],
-      ["Conversão", "24%", "nos últimos 30 dias", "green"],
-      ["Lucro gerado", "R$ 18.900", "pelo CRM", "green"],
+      ["Valor em aberto", "R$ 42.600", "nas etapas do funil", "orange"],
+      ["Conversão", "24%", "de todos os leads", "green"],
+      ["Valor convertido", "R$ 18.900", "pelo CRM", "green"],
     ],
     filters: ["Canal", "Etapa", "Responsável"],
     tabs: ["Comunicação", "Resposta", "Resultado", "Histórico"],
@@ -2660,7 +2663,7 @@ function SupplierQuotes({record}:{record:string[]}) {
 
 function FullDetailView({
   view,
-  record,
+  record: openedRecord,
   onBack,
   onOpenClinical,
 }: {
@@ -2669,6 +2672,8 @@ function FullDetailView({
   onBack: () => void;
   onOpenClinical?: (record: string[]) => void;
 }) {
+  const [record, setRecord] = useState(openedRecord);
+  const recordsKey = view === "CRM" ? "gest-crm-leads" : view === "Clientes" ? "gest-clients" : moduleKey(view as View);
   const access = useAccess();
   const config = modules[view] ?? modules["Vendas"];
   const [tab, setTab] = useState(config.tabs[0]);
@@ -3028,6 +3033,7 @@ function FullDetailView({
   const sampleContent = contents[tab] ?? contents["Dados"];
   const fields=readRecordFields(record);
   const content=isRemoteStorage()?{...sampleContent,items:sampleContent.items.map(([label])=>[label,fields[label]??({"Nº":record[0],"Nome":record[1],"Categoria / tipo":record[2],"Status":record[5],"Valor":record[4]} as Record<string,string>)[label]??"Não informado"] as [string,string])}:sampleContent;
+  if (view === "CRM") content.items = [["Nº",record[0]],["Nome / título",record[1]],["Origem",record[2]],["Objetivo",fields.Objetivo ?? "Não informado"],["Valor",record[4]],["Etapa",record[5]]];
   const clientRank = view === "Clientes" && !isRemoteStorage() ? getClientRanking(record[0]) : null;
   // Mantém todas as subabas completas, sem repetir o mesmo conteúdo entre módulos.
   const maintenanceAlert = view === "Manutenção" && tab === "Alertas" ? maintenanceStatus(record) : "";
@@ -3051,6 +3057,30 @@ function FullDetailView({
     ["Última sincronização", isRemoteStorage()?"Registro salvo":"Hoje, 09:20"],
   ].slice(0, completedWorkOrder ? 9 : 6).map(([label, value]) => [label, maintenanceAlert ? value : editedValues[`${tab}:${label}`] ?? value] as [string, string]);
   const originalInputs=readData<Record<string,string>>(`gest-record-inputs-${view}-${record[0]}`,{});
+  const saveLead = (values: Record<string, string>) => {
+    const value = money(numberValue(values.Valor));
+    const leads = readData<Array<Record<string, unknown> & { id: string }>>(recordsKey, []);
+    appStorage.setItem(recordsKey, JSON.stringify(leads.map((lead) => lead.id !== record[0] ? lead : {
+      ...lead, name: values["Nome / título"], source: values.Origem, objective: values.Objetivo, value, owner: values.Responsável,
+      initials: values["Nome / título"].split(" ").map((part) => part[0]).join("").slice(0, 2).toUpperCase(),
+    })));
+    setRecord([record[0], values["Nome / título"], values.Origem, record[3], value, record[5], `__fields:${JSON.stringify({ Objetivo: values.Objetivo, Responsável: values.Responsável })}`]);
+    setEditOpen(false);
+  };
+  // Nome e categoria pertencem ao registro: precisam mudar também na lista, não só nesta ficha.
+  const saveDetail = () => {
+    const nameKey = `${tab}:Nome`, categoryKey = `${tab}:Categoria / tipo`;
+    const { [nameKey]: name, [categoryKey]: category, ...others } = detailDraft;
+    if (name !== undefined && !name.trim()) return showAppToast("Informe o nome.");
+    const change = (row: string[]) => row.map((value, index) => index === 1 && name ? name.trim() : index === 2 && category ? category.trim() : value);
+    if (name || category) {
+      const rows = readData<string[][]>(recordsKey, []);
+      appStorage.setItem(recordsKey, JSON.stringify(rows.map((row) => Array.isArray(row) && row[0] === record[0] ? change(row) : row)));
+      setRecord(change(record));
+    }
+    setEditedValues(others);
+    setEditOpen(false);
+  };
   const responsible=originalInputs.Responsável || fields.Responsável || "Não informado";
   return (
     <section className="module-detail-page" data-module={view}>
@@ -3080,7 +3110,7 @@ function FullDetailView({
             </button>
           ) : null}
           {view === "Clientes" && onOpenClinical && access.allowed("Prontuário") ? <button type="button" className="lab-create-activity" onClick={() => onOpenClinical(record)}><Heart size={16} />Abrir prontuário</button> : null}
-          <button className="danger" disabled={view === "Ordens de Serviço" && fields._completion === "true"} onClick={async()=>{if(!window.confirm(`Excluir ${record[1]}?`))return;const key=view === "Clientes"?"gest-clients":view === "Estoque"?"gest-stock-records":view === "Catálogo"?"gest-catalog-records":view === "Documentos"?"gest-document-records":`state:${view}:records`;try{const rows=JSON.parse(appStorage.getItem(key)??"[]");appStorage.setItem(key,JSON.stringify(rows.filter((row:any)=>(Array.isArray(row)?row[0]:row.id)!==(view==="Clientes"?(record[7]??record[0]):record[0]))));await flushStorage();showAppToast("Registro excluído.");onBack();}catch(cause){showAppToast(cause instanceof Error?cause.message:"Não foi possível excluir.");}}}>
+          <button className="danger" disabled={view === "Ordens de Serviço" && fields._completion === "true"} onClick={async()=>{if(!window.confirm(`Excluir ${record[1]}?`))return;try{const rows=JSON.parse(appStorage.getItem(recordsKey)??"[]");appStorage.setItem(recordsKey,JSON.stringify(rows.filter((row:any)=>(Array.isArray(row)?row[0]:row.id)!==(view==="Clientes"?(record[7]??record[0]):record[0]))));await flushStorage();showAppToast("Registro excluído.");onBack();}catch(cause){showAppToast(cause instanceof Error?cause.message:"Não foi possível excluir.");}}}>
             <Trash2 size={17} />
             Excluir
           </button>
@@ -3154,11 +3184,11 @@ function FullDetailView({
           onSave={values => void convertProposal(values)}
         />
       ) : null}
-      {editOpen ? <div className="v2-record-drawer" onMouseDown={(event) => { if (event.target === event.currentTarget) setEditOpen(false); }}>
+      {editOpen && view === "CRM" ? <RecordDialog title="Editar lead" fields={["Nome / título", "Origem", "Objetivo", "Valor", "Responsável"]} initialValues={{ "Nome / título": record[1], Origem: record[2], Objetivo: fields.Objetivo ?? "", Valor: record[4], Responsável: responsible }} onClose={() => setEditOpen(false)} onSave={saveLead} /> : editOpen ? <div className="v2-record-drawer" onMouseDown={(event) => { if (event.target === event.currentTarget) setEditOpen(false); }}>
         <section className="v2-dialog detail-edit-dialog" role="dialog" aria-modal="true" aria-label={`Editar ${tab.toLowerCase()}`}>
           <header><div><small>{view.toUpperCase()}</small><h2>Editar {tab.toLowerCase()}</h2><p>Atualize os dados deste registro.</p></div><button type="button" className="v2-icon-button" onClick={() => setEditOpen(false)} aria-label="Fechar"><X size={17} /></button></header>
-          <div>{detailedItems.map(([label, value]) => <label key={label}><span>{label}</span><input value={detailDraft[`${tab}:${label}`] ?? value} onChange={(event) => setDetailDraft((current) => ({ ...current, [`${tab}:${label}`]: event.target.value }))} /></label>)}</div>
-          <footer><button type="button" onClick={() => setEditOpen(false)}>Cancelar</button><button type="button" className="v2-primary" onClick={() => { setEditedValues(detailDraft); setEditOpen(false); }}><CheckCircle2 size={15} />Salvar alterações</button></footer>
+          <div>{detailedItems.map(([label, value]) => <label key={label}><span>{label}</span><input readOnly={label === "Nº" || label === "Última sincronização"} value={detailDraft[`${tab}:${label}`] ?? value} onChange={(event) => setDetailDraft((current) => ({ ...current, [`${tab}:${label}`]: event.target.value }))} /></label>)}</div>
+          <footer><button type="button" onClick={() => setEditOpen(false)}>Cancelar</button><button type="button" className="v2-primary" onClick={saveDetail}><CheckCircle2 size={15} />Salvar alterações</button></footer>
         </section>
       </div> : null}
     </section>
@@ -3678,7 +3708,7 @@ function RecordDialog({
               ) : field === "Descrição" ? (
                 <textarea name={field} required={!documentForm} placeholder={`Informe ${field.toLowerCase()}`} value={values[field] ?? ""} onChange={(event) => setValues((current) => ({ ...current, [field]: event.target.value }))} />
               ) : (
-                <input name={field} type={["Validade", "Data", "Vencimento (opcional)"].includes(field) ? "date" : "text"} required={!(documentForm && ["Cliente","Venda / serviço","Categoria"].includes(field)) && !field.includes("opcional") && !["Lote", "Validade"].includes(field)} placeholder={field.includes("Duração") ? "Ex.: 60 minutos" : field} value={values[field] ?? ""} onChange={(event) => setValues((current) => ({ ...current, [field]: event.target.value }))} />
+                <input name={field} type={["Validade", "Data", "Vencimento (opcional)", "Data prevista para retorno"].includes(field) ? "date" : "text"} required={!(documentForm && ["Cliente","Venda / serviço","Categoria"].includes(field)) && !field.includes("opcional") && !["Lote", "Validade"].includes(field)} placeholder={field.includes("Duração") ? "Ex.: 60 minutos" : field} value={values[field] ?? ""} onChange={(event) => setValues((current) => ({ ...current, [field]: event.target.value }))} />
               )}
             </label>
           ))}
@@ -4132,7 +4162,7 @@ function StageSettingsDialog({ title, stages, onClose, onSave, showTaskOptions =
   const [newStage, setNewStage] = useState("");
   const [requireOwner, setRequireOwner] = useState(() => readData("gest-task-options",{requireOwner:true}).requireOwner);
   const [deadlineAlerts, setDeadlineAlerts] = useState(() => readData("gest-task-options",{deadlineAlerts:true}).deadlineAlerts);
-  return <div className="lab-agenda-modal" role="dialog" aria-modal="true" aria-label={title} onClick={onClose}><form className="workflow-settings-dialog" onClick={(event) => event.stopPropagation()} onSubmit={(event) => { event.preventDefault(); const clean=draft.map(value=>value.trim()); if (clean.length && clean.every(Boolean) && new Set(clean).size===clean.length) onSave(clean, {requireOwner,deadlineAlerts}, Object.fromEntries(origins.map((old,index)=>[old,clean[index]]).filter(([old])=>Boolean(old)))); }}>
+  return <div className="lab-agenda-modal" role="dialog" aria-modal="true" aria-label={title} onClick={onClose}><form className="workflow-settings-dialog" onClick={(event) => event.stopPropagation()} onSubmit={(event) => { event.preventDefault(); const clean=draft.map(value=>value.trim()); if (!clean.every(Boolean)) return showAppToast("Dê um nome para cada etapa."); if (new Set(clean).size!==clean.length) return showAppToast("Duas etapas não podem ter o mesmo nome."); onSave(clean, {requireOwner,deadlineAlerts}, Object.fromEntries(origins.map((old,index)=>[old,clean[index]]).filter(([old])=>Boolean(old)))); }}>
     <header><div><small>CONFIGURAÇÃO</small><h2>{title}</h2><p>Organize as etapas usadas no quadro.</p></div><button type="button" aria-label="Fechar" onClick={onClose}><X size={18} /></button></header>
     <section><strong>Etapas do fluxo</strong><div className="workflow-stage-list">{draft.map((stage, index) => <label key={stageIds[index]}><span>{index + 1}</span><input value={stage} onChange={(event) => setDraft((current) => current.map((item, itemIndex) => itemIndex === index ? event.target.value : item))} /><button type="button" aria-label={`Remover ${stage}`} disabled={draft.length <= 2} onClick={() => { setDraft((current) => current.filter((_, itemIndex) => itemIndex !== index)); setOrigins(current=>current.filter((_, itemIndex)=>itemIndex!==index)); setStageIds(current => current.filter((_, itemIndex) => itemIndex !== index)); }}><X size={15} /></button></label>)}</div><div className="workflow-stage-add"><input value={newStage} onChange={(event) => setNewStage(event.target.value)} placeholder="Nova etapa" /><button type="button" onClick={() => { const value = newStage.trim(); if (!value || draft.includes(value)) return; setDraft((current) => [...current, value]); setOrigins(current=>[...current, ""]); const id = nextStageId.current++; setStageIds(current => [...current, id]); setNewStage(""); }}><Plus size={15} />Adicionar</button></div></section>
     {showTaskOptions ? <section className="workflow-extra-options"><strong>Parâmetros das tarefas</strong><label><span><b>Responsável obrigatório</b><small>Solicita um responsável ao criar a tarefa.</small></span><button type="button" className={requireOwner ? "switch on" : "switch"} onClick={() => setRequireOwner((value) => !value)}><i /></button></label><label><span><b>Alertas de prazo</b><small>Destaca tarefas próximas do vencimento.</small></span><button type="button" className={deadlineAlerts ? "switch on" : "switch"} onClick={() => setDeadlineAlerts((value) => !value)}><i /></button></label></section> : null}
@@ -4151,9 +4181,20 @@ function CrmKanban({ onDetails }: { onDetails: (record: string[]) => void }) {
   const kanbanRef = useRef<HTMLElement>(null);
   const kanbanOverflow = useHorizontalOverflow(kanbanRef);
   const [scrollPosition, setScrollPosition] = useState(0);
+  // A etapa de conversão pode ter sido renomeada: nesse caso, vale a última do funil.
+  const wonStage = stages.includes("Convertido") ? "Convertido" : stages[stages.length - 1];
+  const won = leads.filter((lead) => lead.stage === wonStage);
+  const active = leads.filter((lead) => lead.stage !== wonStage);
+  const total = (rows: typeof leads) => money(rows.reduce((sum, lead) => sum + numberValue(lead.value), 0));
+  const summary: Record<string, string> = {
+    "Leads ativos": String(active.length),
+    "Valor em aberto": total(active),
+    "Conversão": `${leads.length ? Math.round(won.length / leads.length * 100) : 0}%`,
+    "Valor convertido": total(won),
+  };
   return <>
     <StandardModuleTop title="CRM" help="Acompanhe cada oportunidade da captação até a conversão." action={<div className="workflow-top-actions"><button type="button" className="lab-create-activity" onClick={() => { setNewLeadStage(stages[0]); setNewLeadOpen(true); }}><Plus size={16} />Novo lead</button><button type="button" className="module-settings-trigger" aria-label="Configurar etapas do CRM" onClick={() => setSettingsOpen(true)}><Settings size={17} /></button></div>}>
-      {modules.CRM.metrics.map((metric) => <Metric key={metric[0]} label={metric[0]} value={/pipeline|valor/i.test(metric[0]) ? money(leads.filter(row=>row.stage!=="Convertido").reduce((sum,row)=>sum+numberValue(row.value),0)) : /conversão/i.test(metric[0]) ? (leads.length ? Math.round(leads.filter(row=>row.stage==="Convertido").length/leads.length*100):0)+"%" : String(leads.length)} detail="Registros cadastrados" tone={metric[3]} />)}
+      {modules.CRM.metrics.map((metric) => <Metric key={metric[0]} label={metric[0]} value={summary[metric[0]]} detail={metric[2]} tone={metric[3]} />)}
     </StandardModuleTop>
     <CrmContactFollowups/>
     <div className="crm-kanban-shell"><section ref={kanbanRef} onScroll={(event) => { const element = event.currentTarget; const max = element.scrollWidth - element.clientWidth; setScrollPosition(max > 0 ? element.scrollLeft / max * 100 : 0); }} style={{ "--kanban-columns": stages.length } as React.CSSProperties} className="shelf-kanban shelf-kanban-crm" aria-label="Funil comercial em Kanban">
@@ -4161,7 +4202,7 @@ function CrmKanban({ onDetails }: { onDetails: (record: string[]) => void }) {
         const stageLeads = leads.filter((lead) => lead.stage === stage);
         return <article className={`stage-${stageIndex + 1}${dropStage === stage ? " is-over" : ""}`} key={stage} onDragOver={(event) => { event.preventDefault(); setDropStage(stage); }} onDragLeave={(event) => { if (!event.currentTarget.contains(event.relatedTarget as Node)) setDropStage(null); }} onDrop={() => { if (dragged) setLeads((current) => current.map((lead) => lead.id === dragged ? { ...lead, stage } : lead)); setDragged(null); setDropStage(null); }}>
           <header><span className="shelf-kanban-dot" aria-hidden="true" /><strong>{stage}</strong><b>{stageLeads.length}</b></header>
-          <div className="shelf-kanban-stack">{stageLeads.map((lead) => <button className={`shelf-kanban-card tone-${lead.priority.toLowerCase()}`} key={lead.id} draggable onDragStart={() => setDragged(lead.id)} onDragEnd={() => { setDragged(null); setDropStage(null); }} onClick={() => onDetails([lead.id, lead.name, lead.source, "Hoje", lead.value, stage])}>
+          <div className="shelf-kanban-stack">{stageLeads.map((lead) => <button className={`shelf-kanban-card tone-${lead.priority.toLowerCase()}`} key={lead.id} draggable onDragStart={() => setDragged(lead.id)} onDragEnd={() => { setDragged(null); setDropStage(null); }} onClick={() => onDetails([lead.id, lead.name, lead.source, lead.createdAt ? new Date(lead.createdAt).toLocaleDateString("pt-BR") : "Sem data", lead.value, stage, `__fields:${JSON.stringify({ Objetivo: lead.objective, Responsável: lead.owner })}`])}>
             <span className="shelf-kanban-band">{lead.priority === "Alta" ? <Siren size={13} /> : lead.priority === "Média" ? <Clock3 size={13} /> : <CheckCircle2 size={13} />}{lead.priority === "Alta" ? "Retorno urgente" : lead.priority === "Média" ? "Atenção moderada" : "Tudo em dia"}</span>
             <span className="shelf-kanban-body">
               <small>{lead.source}</small><strong>{lead.name}</strong><span>{lead.objective} · {lead.value}</span>
@@ -4176,7 +4217,7 @@ function CrmKanban({ onDetails }: { onDetails: (record: string[]) => void }) {
     <p className="crm-kanban-help">Arraste os cards entre as etapas. Clique para ver os detalhes do contato.</p>
     {newLeadOpen ? <RecordDialog title="Novo lead" fields={["Nome / título", "Origem", "Objetivo", "Valor", "Responsável"]} onClose={() => setNewLeadOpen(false)} onSave={(values) => {
       const name = values["Nome / título"] || "Novo lead";
-      setLeads((current) => [{ id: `CRM-${String(309 + current.length).padStart(3, "0")}`, name, initials: name.split(" ").map((part) => part[0]).join("").slice(0, 2).toUpperCase(), source: values["Origem"] || "Manual", objective: values["Objetivo"] || "Nova oportunidade", value: values["Valor"] || "R$ 0,00", stage: newLeadStage, priority: "Normal", createdAt: new Date().toISOString(), progress: 0, comments: 0, files: 0, owner: values["Responsável"] || "Mariana" }, ...current]);
+      setLeads((current) => [{ id: `CRM-${crypto.randomUUID().slice(0, 8).toUpperCase()}`, name, initials: name.split(" ").map((part) => part[0]).join("").slice(0, 2).toUpperCase(), source: values["Origem"] || "Manual", objective: values["Objetivo"] || "Nova oportunidade", value: money(numberValue(values["Valor"])), stage: newLeadStage, priority: "Normal", createdAt: new Date().toISOString(), progress: 0, comments: 0, files: 0, owner: values["Responsável"] || "Sem responsável" }, ...current]);
       setNewLeadOpen(false);
     }} /> : null}
     {settingsOpen ? <StageSettingsDialog title="Etapas do CRM" stages={stages} onClose={() => setSettingsOpen(false)} onSave={(next,_options,renamed) => { setStages(next); setLeads((current) => current.map((lead) => ({...lead,stage:renamed[lead.stage] || (next.includes(lead.stage) ? lead.stage : next[0])}))); setSettingsOpen(false); }} /> : null}
@@ -4551,7 +4592,7 @@ function moduleFilterValue(row: string[], filter: string, view?: string) {
 }
 
 const supportStages = ["Novos", "Responder hoje", "Em atendimento", "Aguardando cliente", "Intensificar", "Resolvidos", "Aguardando equipe", "Retorno agendado", "Sem resposta"];
-type SupportContact = { number: number; person: string; phone: string; subject: string; channel: string; updated: string; owner: string; stage: string; priority: string; returnDate: string; clientId?: string; createdAt?:string };
+type SupportContact = { number: number; person: string; phone: string; subject: string; detail?: string; channel: string; updated: string; owner: string; stage: string; priority: string; returnDate: string; clientId?: string; createdAt?:string };
 const supportSeed: SupportContact[] = [];
 
 type AnnualCampaign = { patientIds?: string[]; automaticSend?: boolean; image?: string; id: string; title: string; dateKey: string; dateLabel: string; enabled: boolean; offset: string; audience: string; customAudience: string; message: string };
@@ -4667,6 +4708,7 @@ function SupportView() {
     return [{ id: event.id, patient: event.client, date: date.toLocaleDateString("en-CA") }];
   }).sort((a, b) => a.date.localeCompare(b.date));
   const canManageJourney = useAccess().allowed("CRM");
+  const metrics = useBusinessMetrics();
   const [templateEditor,setTemplateEditor] = useState<number | null>(null);
   const [items, setItems] = useStoredData<SupportContact[]>("gest-support-contacts", []);
   const [clientDirectory, setClientDirectory] = useState<Array<{ id: string; name: string; email: string; type: string; contact: string; total: string; status: string; birthday?: string }>>([]);
@@ -4755,9 +4797,10 @@ function SupportView() {
     clientName.addEventListener("click", open); clientName.addEventListener("keydown", keydown);
     return () => { clientName.removeEventListener("click", open); clientName.removeEventListener("keydown", keydown); clientName.removeAttribute("role"); clientName.removeAttribute("tabindex"); clientName.removeAttribute("aria-label"); clientName.removeAttribute("title"); clientName.style.cursor = ""; };
   }, [selectedNumber, linkedClient, workspaceTab, mode]);
+  const needsProvider = () => Boolean(selected) && isRemoteStorage() && /whatsapp|e-mail|email|instagram/i.test(selected!.channel);
   const sendMessage = () => {
     if (!draft.trim() || !selected) return;
-    if(isRemoteStorage() && /whatsapp|e-mail|email|instagram/i.test(selected.channel)){showAppToast("Conecte o provedor de mensagens para enviar por este canal. O texto foi mantido.");return;}
+    if(needsProvider()){showAppToast("Conecte o provedor de mensagens para enviar por este canal. O texto foi mantido.");return;}
     setMessages((current) => ({ ...current, [selected.number]: [...(current[selected.number] ?? []), { from: "team", text: draft.trim(), time: "Agora" }] }));
     const contacts=readData<Record<string,string>>("gest-contact-last-interaction",{}); contacts[selected.person.trim().toLocaleLowerCase("pt-BR")]=new Date().toISOString(); appStorage.setItem("gest-contact-last-interaction",JSON.stringify(contacts));
     setDraft("");
@@ -4823,10 +4866,10 @@ function SupportView() {
         <button type="button" aria-pressed={workspaceTab === "templates"} onClick={() => setWorkspaceTab("templates")}><CalendarClock size={15} />Mensagens automáticas</button>
         <InfoHint fitViewport text="Mensagens automáticas. Configure lembretes, cobranças, aniversários e campanhas sazonais." />
       </div></>}
-    </nav>{workspaceTab === "conversations" && isRemoteStorage() && <nav className="support-workspace-tabs" aria-label="Caixas de entrada"><button type="button" className={clinicInbox ? "active" : ""} onClick={() => setClinicInbox(true)}>WhatsApp da clínica</button><button type="button" className={!clinicInbox ? "active" : ""} onClick={() => setClinicInbox(false)}>Atendimentos registrados</button></nav>}{workspaceTab === "conversations" ? isRemoteStorage() && clinicInbox ? <ClinicWhatsAppInbox /> : <div className="support-inbox-shell"><aside className="support-contact-list"><header><div className="lab-search-form client-local-search"><Search size={17} /><input value={conversationSearch} onChange={(event) => setConversationSearch(event.target.value)} placeholder="Buscar conversa..." /></div><span>{visible.length} conversas</span></header><div>{visible.map((item) => <button type="button" className={selected?.number === item.number ? "active" : ""} key={item.number} onClick={() => setSelectedNumber(item.number)}><i>{item.person.split(" ").map((part) => part[0]).join("").slice(0, 2)}</i><span><strong>{item.person}</strong><small>{item.subject}</small><em className={`support-stage-${item.stage.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/\s+/g, "-")}`}>{item.stage}</em></span><time>{item.updated.replace("Hoje, ", "")}</time></button>)}</div></aside>{selected ? <article className="support-chat" style={{ "--chat-font-size": `${chatFontSize}px` } as React.CSSProperties}><header><i>{selected.person.split(" ").map((part) => part[0]).join("").slice(0, 2)}</i><span><strong>{selected.person}</strong><small>{selected.phone} · {selected.owner==='DOC IA'?'DOC IA':'Demonstração local'}</small></span><ClientSelect compact hideLabel label="Etapa do atendimento" value={selected.stage} onChange={(value) => setItems((current) => current.map((entry) => entry.number === selected.number ? { ...entry, stage: value } : entry))} options={supportStages} /><div className="support-font-controls" role="group" aria-label="Tamanho da fonte da conversa"><button type="button" aria-label="Diminuir fonte" onClick={() => setChatFontSize((size) => Math.max(12, size - 1))}>A−</button><button type="button" aria-label="Aumentar fonte" onClick={() => setChatFontSize((size) => Math.min(22, size + 1))}>A+</button></div></header>{canManageJourney && <ContactJourney conversation={selected} conversations={items} onChange={()=>setContactJourneys(readJourneys())}/>}<div className="support-chat-history"><small>HOJE</small>{(messages[selected.number] ?? [{ from: "client" as const, text: selected.subject, time: selected.updated.replace("Hoje, ", "") }]).map((message, index) => <div className={message.from} key={`${message.time}-${index}`}><span>{message.from === "ai" ? <b><Bot size={13} />Atendente virtual</b> : null}{message.text}{"attachment" in message && message.attachment ? <a href={message.attachment.url || `data:text/plain;charset=utf-8,${encodeURIComponent(message.attachment.content??"")}`} download={message.attachment.name} className="chat-attachment-link">Abrir / salvar anexo</a> : null}<time>{message.time}</time></span></div>)}</div><footer><MessageAttachments onAttach={file=>setMessages(current=>({...current,[selected.number]:[...(current[selected.number]??[]),{from:"team",text:`📎 ${file.name}`,time:"Agora",attachment:file}]}))}/><textarea className="support-message-draft" rows={draft.includes("\n")?4:1} aria-label="Mensagem preparada" value={draft} onChange={(event) => setDraft(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter" && !event.shiftKey) { event.preventDefault(); sendMessage(); } }} placeholder="Digite uma mensagem (simulação local)..." /><button type="button" className="support-send" onClick={sendMessage} aria-label="Enviar mensagem"><ArrowUpRight size={18} /></button></footer></article> : null}</div> : workspaceTab === "assistant" ? receptionMember&&isRemoteStorage()?<DocReception business={receptionMember.businessId} key={receptionMember.businessId}><div className="support-rule-grid">{[["greeting", "Saudação inicial", "Envia boas-vindas à primeira mensagem do paciente, inclusive áudio ou imagem."], ["away", "Fora do horário", "Informa o horário de atendimento e registra a solicitação."]].map(([key, title, detail]) => <article key={key}><span><strong>{title}</strong><small>{detail}</small></span><button type="button" className={automaticRules[key] ? "switch on" : "switch"} onClick={() => setAutomaticRules((current) => ({ ...current, [key]: !current[key] }))} aria-pressed={automaticRules[key]}><i /></button></article>)}</div></DocReception> : <div className="support-rule-grid">{readyMessageCards(true)}</div> : <section className="support-automation-panel support-templates"><header><i><CalendarClock size={22} /></i><div><small>MENSAGENS DE UTILIDADE</small><h2>Mensagens pré-programadas</h2><p>Configure os textos e os prazos de envio pelo WhatsApp.</p></div></header><MessageAutomationSettings embedded readyMessages={templates.length > 4 ? readyMessageCards(false) : undefined}/><SupportAutomaticCampaigns/></section>}</section>}
-    {clientHistoryOpen && linkedClient ? <div className="support-client-history-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setClientHistoryOpen(false); }}><section className="support-client-history" role="dialog" aria-modal="true" aria-label={`Histórico de ${linkedClient[2]}`}><header><button type="button" className="lab-create-activity" onClick={() => setClientHistoryOpen(false)}><ChevronLeft size={16} />Voltar à conversa</button><div><small>HISTÓRICO DO CLIENTE</small><h2>{linkedClient[2]}</h2><p>{linkedClient[0]} · {linkedClient[4]} · {linkedClient[3]}</p></div></header><div className="support-client-history-summary"><article><small>Data de nascimento</small><strong>{linkedClient[9] ? new Date(`${linkedClient[9]}T12:00:00`).toLocaleDateString("pt-BR") : "Não informada"}</strong></article><article><small>Total comprado</small><strong>{linkedClient[7]}</strong></article><article><small>Status</small><strong>{linkedClient[8]}</strong></article></div><h3>Atendimentos e pagamentos</h3><div className="support-client-history-list">{[["23/05/2025 · 14:20", "Serviço realizado · Avaliação e limpeza", "R$ 3.250,00 · Crédito Visa · 2 parcelas · Concluída"], ["21/05/2025 · 10:15", "Atendimento · Procedimento estético", "R$ 12.800,00 · Pix à vista · Pendente"], ["12/05/2025 · 16:00", "Pagamento recebido", "R$ 3.250,00 · Pix · Venda #VND-1278"]].map(([date, title, detail]) => <article key={date}><i /><div><strong>{title}</strong><small>{detail}</small></div><time>{date}</time></article>)}</div><footer><button type="button" className="lab-create-activity" onClick={() => setClientHistoryOpen(false)}>Voltar à conversa</button></footer></section></div> : null}
+    </nav>{workspaceTab === "conversations" && isRemoteStorage() && <nav className="support-workspace-tabs" aria-label="Caixas de entrada"><button type="button" className={clinicInbox ? "active" : ""} onClick={() => setClinicInbox(true)}>WhatsApp da clínica</button><button type="button" className={!clinicInbox ? "active" : ""} onClick={() => setClinicInbox(false)}>Atendimentos registrados</button></nav>}{workspaceTab === "conversations" ? isRemoteStorage() && clinicInbox ? <ClinicWhatsAppInbox /> : <div className="support-inbox-shell"><aside className="support-contact-list"><header><div className="lab-search-form client-local-search"><Search size={17} /><input value={conversationSearch} onChange={(event) => setConversationSearch(event.target.value)} placeholder="Buscar conversa..." /></div><span>{visible.length} conversas</span></header><div>{visible.map((item) => <button type="button" className={selected?.number === item.number ? "active" : ""} key={item.number} onClick={() => setSelectedNumber(item.number)}><i>{item.person.split(" ").map((part) => part[0]).join("").slice(0, 2)}</i><span><strong>{item.person}</strong><small>{item.subject}</small><em className={`support-stage-${item.stage.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/\s+/g, "-")}`}>{item.stage}</em></span><time>{item.updated.replace("Hoje, ", "")}</time></button>)}</div></aside>{selected ? <article className="support-chat" style={{ "--chat-font-size": `${chatFontSize}px` } as React.CSSProperties}><header><i>{selected.person.split(" ").map((part) => part[0]).join("").slice(0, 2)}</i><span><strong>{selected.person}</strong><small>{selected.phone} · {selected.owner==='DOC IA'?'DOC IA':isRemoteStorage()?selected.channel:'Demonstração local'}</small></span><ClientSelect compact hideLabel label="Etapa do atendimento" value={selected.stage} onChange={(value) => setItems((current) => current.map((entry) => entry.number === selected.number ? { ...entry, stage: value } : entry))} options={supportStages} /><div className="support-font-controls" role="group" aria-label="Tamanho da fonte da conversa"><button type="button" aria-label="Diminuir fonte" onClick={() => setChatFontSize((size) => Math.max(12, size - 1))}>A−</button><button type="button" aria-label="Aumentar fonte" onClick={() => setChatFontSize((size) => Math.min(22, size + 1))}>A+</button></div></header>{canManageJourney && <ContactJourney conversation={selected} conversations={items} onChange={()=>setContactJourneys(readJourneys())}/>}<div className="support-chat-history"><small>HOJE</small>{(messages[selected.number] ?? [{ from: "client" as const, text: [selected.subject, selected.detail].filter(Boolean).join("\n"), time: selected.updated.replace("Hoje, ", "") }]).map((message, index) => <div className={message.from} key={`${message.time}-${index}`}><span>{message.from === "ai" ? <b><Bot size={13} />Atendente virtual</b> : null}{message.text}{"attachment" in message && message.attachment ? <a href={message.attachment.url || `data:text/plain;charset=utf-8,${encodeURIComponent(message.attachment.content??"")}`} download={message.attachment.name} className="chat-attachment-link">Abrir / salvar anexo</a> : null}<time>{message.time}</time></span></div>)}</div><footer><MessageAttachments onAttach={file=>needsProvider()?showAppToast("Conecte o provedor de mensagens para enviar arquivos por este canal."):setMessages(current=>({...current,[selected.number]:[...(current[selected.number]??[]),{from:"team",text:`📎 ${file.name}`,time:"Agora",attachment:file}]}))}/><textarea className="support-message-draft" rows={draft.includes("\n")?4:1} aria-label="Mensagem preparada" value={draft} onChange={(event) => setDraft(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter" && !event.shiftKey) { event.preventDefault(); sendMessage(); } }} placeholder={isRemoteStorage() ? "Digite uma mensagem..." : "Digite uma mensagem (simulação local)..."} /><button type="button" className="support-send" onClick={sendMessage} aria-label="Enviar mensagem"><ArrowUpRight size={18} /></button></footer></article> : null}</div> : workspaceTab === "assistant" ? receptionMember&&isRemoteStorage()?<DocReception business={receptionMember.businessId} key={receptionMember.businessId}><div className="support-rule-grid">{[["greeting", "Saudação inicial", "Envia boas-vindas à primeira mensagem do paciente, inclusive áudio ou imagem."], ["away", "Fora do horário", "Informa o horário de atendimento e registra a solicitação."]].map(([key, title, detail]) => <article key={key}><span><strong>{title}</strong><small>{detail}</small></span><button type="button" className={automaticRules[key] ? "switch on" : "switch"} onClick={() => setAutomaticRules((current) => ({ ...current, [key]: !current[key] }))} aria-pressed={automaticRules[key]}><i /></button></article>)}</div></DocReception> : <div className="support-rule-grid">{readyMessageCards(true)}</div> : <section className="support-automation-panel support-templates"><header><i><CalendarClock size={22} /></i><div><small>MENSAGENS DE UTILIDADE</small><h2>Mensagens pré-programadas</h2><p>Configure os textos e os prazos de envio pelo WhatsApp.</p></div></header><MessageAutomationSettings embedded readyMessages={templates.length > 4 ? readyMessageCards(false) : undefined}/><SupportAutomaticCampaigns/></section>}</section>}
+    {clientHistoryOpen && isRemoteStorage() ? savedClient ? <SupportClientHistory patient={savedClient} transactions={metrics.transactions} onClose={() => setClientHistoryOpen(false)} /> : null : clientHistoryOpen && linkedClient ? <div className="support-client-history-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setClientHistoryOpen(false); }}><section className="support-client-history" role="dialog" aria-modal="true" aria-label={`Histórico de ${linkedClient[2]}`}><header><button type="button" className="lab-create-activity" onClick={() => setClientHistoryOpen(false)}><ChevronLeft size={16} />Voltar à conversa</button><div><small>HISTÓRICO DO CLIENTE</small><h2>{linkedClient[2]}</h2><p>{linkedClient[0]} · {linkedClient[4]} · {linkedClient[3]}</p></div></header><div className="support-client-history-summary"><article><small>Data de nascimento</small><strong>{linkedClient[9] ? new Date(`${linkedClient[9]}T12:00:00`).toLocaleDateString("pt-BR") : "Não informada"}</strong></article><article><small>Total comprado</small><strong>{linkedClient[7]}</strong></article><article><small>Status</small><strong>{linkedClient[8]}</strong></article></div><h3>Atendimentos e pagamentos</h3><div className="support-client-history-list">{[["23/05/2025 · 14:20", "Serviço realizado · Avaliação e limpeza", "R$ 3.250,00 · Crédito Visa · 2 parcelas · Concluída"], ["21/05/2025 · 10:15", "Atendimento · Procedimento estético", "R$ 12.800,00 · Pix à vista · Pendente"], ["12/05/2025 · 16:00", "Pagamento recebido", "R$ 3.250,00 · Pix · Venda #VND-1278"]].map(([date, title, detail]) => <article key={date}><i /><div><strong>{title}</strong><small>{detail}</small></div><time>{date}</time></article>)}</div><footer><button type="button" className="lab-create-activity" onClick={() => setClientHistoryOpen(false)}>Voltar à conversa</button></footer></section></div> : null}
     {templateEditor !== null ? <RecordDialog title="Editar mensagem pronta" fields={["Nome", "Descrição"]} initialValues={{Nome:templates[templateEditor][0],Descrição:templates[templateEditor][1]}} onClose={()=>setTemplateEditor(null)} onSave={values=>{if(!values.Nome?.trim() || !values.Descrição?.trim())return; const next:[string,string]=[values.Nome.trim(),values.Descrição.trim()];setTemplates(current=>current.map((row,index)=>index===templateEditor?next:row));setTemplateEditor(null);}} /> : null}
-    {creating ? <RecordDialog title="Novo atendimento" onClose={() => setCreating(false)} onSave={(values) => { setItems((current) => [{ createdAt: new Date().toISOString(), number: Math.max(0,...current.map(row=>row.number))+1, person: values.Pessoa || "Novo contato", phone: values.WhatsApp || "WhatsApp não informado", subject: values.Registro || "Novo atendimento", channel: "WhatsApp", updated: "Agora", owner: values.Responsável || "Sem responsável", stage: "Novos", priority: "Normal", returnDate: values["Data prevista para retorno"] || "A definir" }, ...current]); setCreating(false); }} fields={["Pessoa", "WhatsApp", "Registro", "Responsável", "Data prevista para retorno", "Descrição"]} /> : null}
+    {creating ? <RecordDialog title="Novo atendimento" onClose={() => setCreating(false)} onSave={(values) => { setItems((current) => [{ createdAt: new Date().toISOString(), number: Math.max(0,...current.map(row=>row.number))+1, person: values.Pessoa || "Novo contato", phone: values.WhatsApp || "WhatsApp não informado", subject: values.Registro || "Novo atendimento", detail: values.Descrição, channel: "WhatsApp", updated: "Agora", owner: values.Responsável || "Sem responsável", stage: "Novos", priority: "Normal", returnDate: values["Data prevista para retorno"] || "A definir" }, ...current]); setCreating(false); }} fields={["Pessoa", "WhatsApp", "Registro", "Responsável", "Data prevista para retorno", "Descrição"]} /> : null}
   </>;
 }
 
@@ -5303,6 +5346,15 @@ function EnhancedModuleView({ view }: { view: View }) {
 }
 // Loja da Noro/DOCCLIN: por enquanto mostra apenas os planos, mantendo a mesma linguagem visual da V2.
 function StoreView() {
+  const access = useAccess();
+  const businessId = access.member?.businessId;
+  const [currentPlan, setCurrentPlan] = useState<string | null>(null);
+  useEffect(() => {
+    if (access.mode !== "supabase" || !businessId) { setCurrentPlan("standard"); return; }
+    let active = true;
+    void getSupabase()!.from("businesses").select("plan").eq("id", businessId).single().then(({ data }) => { if (active) setCurrentPlan(data?.plan ?? null); });
+    return () => { active = false; };
+  }, [access.mode, businessId]);
   const plans: Array<{
     name: string;
     tone: string;
@@ -5312,13 +5364,12 @@ function StoreView() {
     features: string[];
     cta: string;
     icon: LucideIcon;
-    current?: boolean;
     featured?: boolean;
   }> = [
     {
       name: "Standard",
       tone: "standard",
-      badge: "Plano atual",
+      badge: "Inicial",
       price: "R$ 79/mês",
       description: "Base completa para organizar clientes, vendas, estoque e rotina.",
       features: [
@@ -5327,14 +5378,13 @@ function StoreView() {
         "500 produtos/serviços",
         "1.000 vendas por mês",
       ],
-      cta: "Plano atual",
+      cta: "Falar sobre o Standard",
       icon: Crown,
-      current: true,
     },
     {
       name: "Plus",
       tone: "plus",
-      badge: "Upgrade",
+      badge: "Crescimento",
       price: "R$ 149/mês",
       description: "Mais capacidade para equipes em crescimento e operação diária.",
       features: [
@@ -5343,7 +5393,7 @@ function StoreView() {
         "2.000 produtos/serviços",
         "Relatórios ampliados",
       ],
-      cta: "Ver Plus",
+      cta: "Falar sobre o Plus",
       icon: PackageCheck,
       featured: true,
     },
@@ -5360,7 +5410,7 @@ function StoreView() {
         "Automações operacionais",
         "Integrações externas",
       ],
-      cta: "Ver Pro",
+      cta: "Falar sobre o Pro",
       icon: BriefcaseBusiness,
     },
     {
@@ -5389,10 +5439,11 @@ function StoreView() {
       <section className="v2-store-grid">
         {plans.map((plan) => {
           const Icon = plan.icon;
+          const current = plan.name.toLowerCase() === currentPlan;
           return (
             <article
               className={`v2-card v2-store-plan ${plan.tone}${plan.featured ? " featured" : ""}${
-                plan.current ? " current" : ""
+                current ? " current" : ""
               }`}
               key={plan.name}
             >
@@ -5400,7 +5451,7 @@ function StoreView() {
                 <i>
                   <Icon size={20} strokeWidth={1.8} />
                 </i>
-                <span>{plan.badge}</span>
+                <span>{current ? "Plano atual" : plan.badge}</span>
               </header>
               <div>
                 <h2>{plan.name}</h2>
@@ -5415,9 +5466,9 @@ function StoreView() {
                   </li>
                 ))}
               </ul>
-              <button className="v2-store-cta" disabled={plan.current}>
-                {plan.cta}
-              </button>
+              {current
+                ? <button type="button" className="v2-store-cta" disabled>Plano atual</button>
+                : <a className="v2-store-cta" href={`mailto:${supportEmail}?subject=${encodeURIComponent(`DOCCLIN: plano ${plan.name}`)}`}>{plan.cta}</a>}
             </article>
           );
         })}

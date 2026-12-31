@@ -2414,7 +2414,7 @@ button {
 }
 
 /* Ajustes finais de hierarquia visual. */
-.v2-detail-head > div:last-child button:first-child:not(.proposal-convert-button):not([data-module="Fornecedores"] .danger) {
+.v2-detail-head > div:last-child button:first-child:not(.proposal-convert-button):not([data-module="Fornecedores"] .danger):not([data-module="CRM"] .danger) {
   display: none;
 }
 @media (max-width: 680px) {
@@ -8712,7 +8712,7 @@ button {
 .support-chat > header strong { font-size:calc(var(--chat-font-size,14px) + 1px); }
 .support-chat > header small { font-size:calc(var(--chat-font-size,14px) - 3px); }
 .support-chat > header .lab-select-trigger { font-size:calc(var(--chat-font-size,14px) - 3px); }
-.support-chat-history > div > span { font-size:var(--chat-font-size,14px); }
+.support-chat-history > div > span { font-size:var(--chat-font-size,14px); white-space:pre-line; }
 .support-chat-history b { font-size:calc(var(--chat-font-size,14px) - 2px); }
 .support-chat-history time { font-size:calc(var(--chat-font-size,14px) - 2px); }
 .support-chat > footer input { font-size:var(--chat-font-size,14px); }
@@ -11461,3 +11461,5 @@ body .gest-compact-page .tutorial-storyboard-unified .tutorial-unified-frame > p
 .account-devices button {background:transparent;border:1px solid var(--gest-divider,#dce5ef);border-radius:22px;padding:8px 12px;font-size:12px;color:inherit;cursor:pointer}
 .account-devices>div {border-top:1px solid var(--gest-divider,#dce5ef);padding-top:12px;font-size:13px;gap:7px}
 @media(max-width:600px){.settings-profile-summary{flex-wrap:wrap}.settings-profile-summary>span{max-width:calc(100% - 58px)}}
+.v2-store-plan a.v2-store-cta { display:grid; place-items:center; text-decoration:none; }
+.v2-store-plan.v2-card .v2-store-cta:disabled { background:#dbeaff !important; color:var(--v2-blue) !important; border:0; }
