@@ -40,15 +40,15 @@ test('Negócio: salva os dados da clínica, Cancelar desfaz e o plano aparece ce
   await page.context().close();
 });
 
-test('Integrações e Aparência: avisos aparecem, a venda integrada fica salva e o tema permanece', async () => {
+test('Integrações e Aparência: só há conexões que funcionam, a venda integrada fica salva e o tema permanece', async () => {
   const page = await screens.signIn('owner');
   await settings(page, 'Integrações');
-  await page.getByRole('button', { name: /^Agenda externa/ }).click();
-  await page.getByText(/aguarda credenciais do provedor de calendário/).waitFor();
   await page.getByRole('button', { name: /^Vendas integradas/ }).click();
   await page.getByText('1 conexão ativa').waitFor();
   await page.getByRole('button', { name: 'Salvar integrações' }).click();
   await page.getByText('Integrações atualizadas.').waitFor();
+  // A sincronização com calendário externo não existe; a chave não pode prometer isso.
+  assert.equal(await page.getByRole('button', { name: /^Agenda externa/ }).count(), 0);
   assert.deepEqual(await db.stored('state:Configurações:integrations'), { sales: true, calendar: false });
   await settings(page, 'Aparência');
   await page.locator('.gest-theme-setting').click();

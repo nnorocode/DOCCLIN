@@ -5,6 +5,7 @@ import { createHash } from 'node:crypto';
 import vm from 'node:vm';
 import ts from 'typescript';
 import { patientChoices } from '../lib/patient-choices.ts';
+import { plans as catalog } from '../lib/plans.ts';
 import { agendaConflict, occursOn } from '../lib/agenda-conflicts.ts';
 
 // Production callbacks/hooks, not browser/UI tests. Child components are opaque
@@ -40,7 +41,7 @@ function runtime(name = 'AgendaPreview', store = new Map(), props = {}) {
     useRef(initial) { const [ref] = context.useState(() => ({ current: initial })); return ref; },
     useEffect(callback, deps) { const index = cursor++, old = slots[index]; if (!old || deps.some((value, i) => !Object.is(value, old[i]))) { slots[index] = deps; effects.push(callback); } },
     appStorage: { getItem: key => store.get(key) ?? null, setItem: (key, value) => { writes.push([key, value]); store.set(key, value); } },
-    agendaConflict, occursOn, canWrite: () => true, patientChoices, patientIdForName: () => undefined,
+    catalog, agendaConflict, occursOn, canWrite: () => true, patientChoices, patientIdForName: () => undefined,
     announceAppAction: message => messages.push(message), setInterval: () => 1, clearInterval() {},
     document: { addEventListener() {}, removeEventListener() {} },
   };

@@ -863,3 +863,8 @@
   padding: 0;
   accent-color: var(--access-accent);
 }
+
+.access-lab-terms { align-items: flex-start; line-height: 1.45; }
+.access-lab-terms a { color: var(--access-link); text-decoration: underline; text-underline-offset: 3px; }
+/* O foco vai ao título para o leitor de tela; não é um controle, então não recebe contorno. */
+.access-lab h1:focus { outline: none; }

@@ -1,11 +1,11 @@
 /* This workflow reuses module-detail-page, clinical-tabs, ClientSelect and ClientForm. */
 /* Outer spacing follows the Maintenance page's shared spacing tokens. */
 .gest-redesign .patient-record-workspace .client-record-photo { display:flex; align-items:center; gap:16px; margin-bottom:24px; }
-.gest-redesign .patient-record-workspace .client-record-avatar { width:72px; height:72px; min-width:72px; font-size:24px; border-radius:50%; overflow:hidden; display:grid; place-items:center; background:#edf3f8; color:#59718a; }
+.gest-redesign .patient-record-workspace .client-record-avatar { width:72px; height:72px; min-width:72px; font-size:24px; border-radius:50%; overflow:hidden; display:grid; place-items:center; background:#edf3f8; color:#576e86; }
 .gest-redesign .patient-record-workspace .client-record-avatar img { width:100%; height:100%; object-fit:cover; }
 .gest-redesign .patient-record-workspace .client-record-photo > div:nth-child(2) { display:grid; gap:5px; }
 .gest-redesign .patient-record-workspace .client-record-photo strong { color:#35649b; font-size:18px; }
-.gest-redesign .patient-record-workspace .client-record-photo span { color:#8291a1; font-size:12px; }
+.gest-redesign .patient-record-workspace .client-record-photo span { color:#5e6d7d; font-size:12px; }
 .gest-redesign .patient-saved-review > header { display:flex; align-items:center; justify-content:space-between; gap:16px; }
 .gest-redesign .patient-saved-review > header > .client-select { width:240px; max-width:100%; }
 .gest-redesign .clinical-images > header > .client-select { width:180px; max-width:100%; }
@@ -17,16 +17,16 @@
 .gest-redesign .patient-history-payment > strong { color:#35649b; }
 .gest-redesign .patient-history-date > h3 { display:inline-block; padding:7px 14px; background:#eaf2fa; border-radius:20px; color:#35649b; font-weight:600; }
 .gest-redesign .patient-history .clinical-timeline article > strong { display:block; color:#35649b; }
-.gest-redesign .patient-history .clinical-timeline time { font-size:12px; color:#8190a0; }
+.gest-redesign .patient-history .clinical-timeline time { font-size:12px; color:#5f6e7e; }
 .gest-redesign .patient-history-payment { display:flex; align-items:center; gap:14px; }
-.gest-redesign .patient-history-payment span { color:#718396; font-size:13px; }
+.gest-redesign .patient-history-payment span { color:#5e6e7f; font-size:13px; }
 .gest-redesign .patient-document-register { display:grid; gap:12px; }
 .gest-redesign .patient-document-register article { display:flex; align-items:center; gap:16px; padding:14px 16px; border:1px solid #e2eaf2; border-radius:18px; }
 .gest-redesign .patient-document-register article > div { flex:1; display:grid; gap:6px; }
-.gest-redesign .patient-document-register small { color:#8190a0; }
+.gest-redesign .patient-document-register small { color:#5f6e7e; }
 .gest-redesign .patient-document-register strong { color:#526b82; }
 .gest-redesign .patient-document-create { display:flex; align-items:center; justify-content:space-between; gap:16px; }
-.gest-redesign .patient-document-create p { color:#8190a0; font-size:13px; }
+.gest-redesign .patient-document-create p { color:#5f6e7e; font-size:13px; }
 .gest-redesign .anatomy-lab[data-readonly="true"] :is(.al-face-tools,.al-tooth-menu,.al-style-picker,.al-procedure-entry,.al-manual-entry,.al-material-config) { display:none; }
 .gest-redesign .anatomy-lab[data-readonly="true"] > .lab-create-activity,
 .gest-redesign .anatomy-lab[data-readonly="true"] .al-note > .lab-create-activity { display:none; }
@@ -35,16 +35,16 @@
 .gest-redesign .v2-ranked-client-table > header .client-local-search { flex:1 1 240px; min-width:200px; }
 .gest-redesign .v2-ranked-client-table > header > .client-select { flex:0 1 145px; width:145px; min-width:125px; }
 .gest-redesign .v2-ranked-client-table > header > .lab-create-activity { flex:none; }
-.gest-redesign .patient-inactivity-custom { flex:0 1 100px; width:100px; min-width:90px; margin:0; font-size:12px; color:#60758a; }
+.gest-redesign .patient-inactivity-custom { flex:0 1 100px; width:100px; min-width:90px; margin:0; font-size:12px; color:#5a6e82; }
 .gest-redesign .patient-inactivity-custom input { width:100%; min-height:38px; border:1px solid #e2eaf2; border-radius:20px; padding:8px 12px; font:inherit; color:inherit; background:var(--chart-tooltip-background,#fff); }
 .gest-redesign .client-directory-table .patient-ficha-action,
 .gest-redesign .client-grid-card .patient-ficha-action { height:34px!important; min-height:34px!important; min-width:84px; padding:6px 18px!important; font-size:13px!important; background:linear-gradient(145deg,#eff6ff,#dfecfb)!important; color:#35649b!important; }
 .gest-redesign .client-grid-avatar { border:2px solid rgba(255,255,255,.76); border-radius:50%; color:#535963; background:rgba(255,255,255,.62); font-size:11px!important; font-weight:650; }
-.gest-redesign .patient-record-workspace .client-record-fields dt { color:#8291a1; font-size:12px; font-weight:400; }
+.gest-redesign .patient-record-workspace .client-record-fields dt { color:#5e6d7d; font-size:12px; font-weight:400; }
 .gest-redesign .patient-record-workspace .client-record-fields dd { color:#526b82; font-size:14px; font-weight:600; margin-top:6px; white-space:pre-wrap; }
-.gest-redesign .patient-attachments > summary { cursor:pointer; font-size:13px; font-weight:650; color:#60758a; }
+.gest-redesign .patient-attachments > summary { cursor:pointer; font-size:13px; font-weight:650; color:#5a6e82; }
 .gest-redesign .patient-attachments > .client-record-panel { margin-top:16px; box-shadow:none; }
-.gest-redesign .patient-history :is(p,details,li) { color:#60758a; }
+.gest-redesign .patient-history :is(p,details,li) { color:#5a6e82; }
 .gest-redesign .patient-history summary { cursor:pointer; }
 .gest-redesign .patient-document-content { white-space:pre-wrap; overflow-wrap:anywhere; }
 .gest-redesign .patient-history-image { margin:12px 0 0; }
@@ -58,13 +58,13 @@
 .gest-redesign .clinical-image-grid figure { margin:0; border:1px solid #e2eaf2; border-radius:20px; overflow:hidden; background:#f6f8fa; }
 .gest-redesign .clinical-image-thumbnail { display:block; width:100%; border:0; padding:12px; background:transparent; cursor:zoom-in; }
 .gest-redesign .clinical-image-grid img { display:block; width:100%; height:180px; object-fit:contain; }
-.gest-redesign .clinical-image-grid figcaption { display:grid; gap:6px; padding:12px; color:#60758a; font-size:13px; }
-.gest-redesign .clinical-image-grid :is(time,p) { margin:0; font-size:12px; color:#738295; overflow-wrap:anywhere; }
-.gest-redesign .clinical-images-empty { margin:16px 0 0; padding:24px; text-align:center; border:1px dashed #dce5ef; border-radius:18px; color:#738295; font-size:13px; }
-.gest-redesign .clinical-image-preview .v2-dialog { width:min(880px,94vw); padding:20px; border-radius:24px; background:var(--chart-tooltip-background,#fff); color:#60758a; }
+.gest-redesign .clinical-image-grid figcaption { display:grid; gap:6px; padding:12px; color:#5a6e82; font-size:13px; }
+.gest-redesign .clinical-image-grid :is(time,p) { margin:0; font-size:12px; color:#5f6d7e; overflow-wrap:anywhere; }
+.gest-redesign .clinical-images-empty { margin:16px 0 0; padding:24px; text-align:center; border:1px dashed #dce5ef; border-radius:18px; color:#5f6d7e; font-size:13px; }
+.gest-redesign .clinical-image-preview .v2-dialog { width:min(880px,94vw); padding:20px; border-radius:24px; background:var(--chart-tooltip-background,#fff); color:#5a6e82; }
 .gest-redesign .clinical-image-preview header { display:flex; justify-content:space-between; align-items:center; gap:12px; margin-bottom:16px; }
 .gest-redesign .clinical-image-preview img { display:block; width:100%; max-height:65vh; object-fit:contain; }
-.gest-redesign .workflow-helper { display:block; margin:0; color:#738295; font-size:12px; line-height:1.6; }
+.gest-redesign .workflow-helper { display:block; margin:0; color:#5f6d7e; font-size:12px; line-height:1.6; }
 .gest-redesign .purchase-market-detail > header > .client-select { display:block!important; position:relative; flex:0 1 132px; width:132px; max-width:100%; min-width:0!important; }
 .gest-redesign .purchase-market-detail > header .client-select .lab-select { width:100%!important; min-width:0!important; max-width:100%; }
 .gest-redesign .message-automation-panels { display:grid; gap:var(--module-section-space,16px); min-width:0; }
@@ -79,12 +79,12 @@
   .support-automation-panel:has(> .support-attendant-messages) > .support-rule-grid { grid-template-columns:repeat(2,minmax(0,1fr)); }
 }
 .gest-redesign .message-automation-settings h2 { display:flex; align-items:center; gap:8px; }
-.gest-redesign .message-automation-settings .lab-select-trigger { height:36px; min-height:36px; color:#607d98; font-size:13px; border-radius:18px; }
+.gest-redesign .message-automation-settings .lab-select-trigger { height:36px; min-height:36px; color:#556f86; font-size:13px; border-radius:18px; }
 .gest-redesign .message-automation-settings .lab-select-trigger span { color:inherit; }
-.gest-redesign .message-automation-settings .lab-select-menu button { font-size:13px; color:#607d98; }
-.gest-redesign .message-automation-settings .client-select > label { color:#60758a; font-size:12px; text-transform:none; letter-spacing:normal; }
+.gest-redesign .message-automation-settings .lab-select-menu button { font-size:13px; color:#556f86; }
+.gest-redesign .message-automation-settings .client-select > label { color:#5a6e82; font-size:12px; text-transform:none; letter-spacing:normal; }
 .gest-redesign .automation-rule-fields { display:grid; gap:16px; padding:16px; }
-.gest-redesign .automation-rule-heading { display:flex; align-items:center; justify-content:space-between; gap:12px; color:#60758a; font-size:13px; }
+.gest-redesign .automation-rule-heading { display:flex; align-items:center; justify-content:space-between; gap:12px; color:#5a6e82; font-size:13px; }
 .gest-redesign .automation-rule-heading .switch { flex:none; background:#d4deea; }
 .gest-redesign .automation-rule-heading .switch.on { background:#648bb7; }
 .gest-redesign .automation-rule-fields .client-select { width:100%; min-width:0; }
@@ -95,7 +95,7 @@
 .gest-redesign .settings-modern .settings-whatsapp-connection > header h3 { font-size:var(--gest-font-body,12px)!important; }
 .settings-modern .settings-whatsapp-connection p { margin:0; line-height:1.5; }
 .settings-whatsapp-status { display:grid; gap:8px; }
-.support-tools-tabs > div { flex:1 0 auto; display:flex; align-items:center; justify-content:center; gap:6px; padding:0 12px; border-radius:20px; color:#687684; white-space:nowrap; }
+.support-tools-tabs > div { flex:1 0 auto; display:flex; align-items:center; justify-content:center; gap:6px; padding:0 12px; border-radius:20px; color:#606d7a; white-space:nowrap; }
 .support-tools-tabs > div.active { color:#315d91; background:#fff; box-shadow:0 7px 18px rgba(57,67,73,.08),inset 0 1px 1px #fff; }
 .dark .support-tools-tabs > div.active { background:#2a3b4f; box-shadow:none; }
 .dark .support-tools-tabs > div.active > button:not(.v2-info-hint) { color:#dbeeff!important; }
@@ -129,3 +129,15 @@
 .gest-redesign .settings-modern .settings-whatsapp-connection > .clinic-template-actions > button { margin: 0; }
 .gest-redesign .settings-plan-usage .settings-section-head button.switch { flex: none; background: #c7d3e2; }
 .gest-redesign .settings-plan-usage .settings-section-head button.switch.on { background: #7ba5ce; }
+
+.client-erase { margin-top: 16px; padding-top: 14px; display: flex; flex-wrap: wrap; align-items: center; gap: 10px; border-top: 1px solid rgba(216,222,229,.86); }
+.client-erase p { flex-basis: 100%; margin: 0; font-size: 13px; line-height: 1.5; }
+.client-erase button { min-height: 38px; padding: 0 15px; border: 1px solid #e3b9b5; border-radius: 19px; color: #a3271c; background: transparent; font-size: 13px; }
+.dark .client-erase button { color: #ffb4ab; border-color: #7a3b36; }
+.account-privacy a { color: #315d91; text-decoration: underline; }
+.dark .account-privacy a { color: #a9cbf5; }
+.account-privacy label { display: grid; gap: 6px; font-size: 13px; }
+.account-privacy :is(input, textarea) { width: 100%; padding: 10px 13px; border: 1px solid #cbd9e7; border-radius: 14px; color: inherit; background: transparent; font: inherit; }
+.account-privacy footer { margin-top: 10px; display: flex; gap: 8px; }
+.settings-side-card.settings-section-card > small { color: #566b80; }
+.dark .settings-side-card.settings-section-card > small { color: #a9bdd2; }

@@ -13,7 +13,7 @@ function comparison(now:number,before:number|undefined,format:(value:number)=>st
  if(now===before)return "Igual à semana anterior";
  return format(Math.abs(now-before))+(now>before?" a mais":" a menos")+" que na semana anterior";
 }
-export function report(data:Report,week:string){
+export function report(data:Report,week:string,cancel="https://docclin.nnorocode.com/inicio"){
  const totals=summarize(data.ledger,{start:data.start,end:data.end},"cash");
  const before=data.previous&&summarize(data.ledger,{start:data.previous.start,end:data.previous.end},"cash");
  const open=(kind:string,start:string,end:string)=>data.ledger.filter(row=>row.kind===kind).flatMap(row=>row.installments)
@@ -38,5 +38,6 @@ export function report(data:Report,week:string){
  heading("Esta semana","De "+date(week)+" a "+date(data.until)+". "+agenda)+chart+
  table+' style="margin-bottom:24px">'+line("Contas a vencer",bills)+(lateBills?line("Contas em atraso",lateBills,true):"")+line("A receber em atraso",late,true)+'</table>'+
  button("https://docclin.nnorocode.com/inicio","Abrir DOCCLIN"),
- "Este resumo chega toda segunda-feira. Para desativar, acesse Configurações → Conta.");
+ "Este resumo chega toda segunda-feira porque você o ativou em Configurações. "+
+ '<a href="'+escape(cancel)+'" style="color:#315c89">Cancelar este e-mail</a>');
 }

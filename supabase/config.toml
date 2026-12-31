@@ -55,3 +55,7 @@ verify_jwt = false
 [functions.pilot-invite]
 # Uso interno: confere a chave de serviço na própria função.
 verify_jwt = false
+
+[functions.privacy-request]
+# O login é conferido na própria função com auth.getUser().
+verify_jwt = false

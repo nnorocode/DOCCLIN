@@ -1,7 +1,7 @@
 /* Approved Maintenance reference. See DESIGN_SYSTEM.md before changing these rules. */
 /* Home uses the shared page inset, without a second centered width constraint. */
 .gest-redesign .gest-ai-home { max-width:none; margin-inline:0; }
-.gest-redesign .gest-dashboard-grid .home-empty-indicator { box-sizing:border-box; height:100%; min-height:132px; padding:14px; border:1px solid #e0e5ea; border-radius:30px; background:#f1f3f5; color:#697581; display:flex; flex-direction:column; gap:var(--module-content-space,12px); }
+.gest-redesign .gest-dashboard-grid .home-empty-indicator { box-sizing:border-box; height:100%; min-height:132px; padding:14px; border:1px solid #e0e5ea; border-radius:30px; background:#f1f3f5; color:#626d78; display:flex; flex-direction:column; gap:var(--module-content-space,12px); }
 .gest-redesign .home-empty-indicator > header { padding-right:56px; min-width:0; }
 .gest-redesign .home-empty-indicator h3 { margin:0; font-family:inherit; font-weight:560; font-size:15px; line-height:1.35; overflow-wrap:anywhere; }
 .gest-redesign .home-empty-indicator > [role="status"] { margin:auto 0; font-size:12px; line-height:1.5; }
@@ -23,8 +23,8 @@
 .gest-redesign .clinical-attendance-day.is-today > .lab-timeline-card { background:#fff; border-color:#e2e8ee; box-shadow:none; }
 .gest-redesign .clinical-draft-grid > article { background:#fff; border-color:#e2e8ee; }
 .gest-redesign .clinical-draft-profile strong { color:#526a80; }
-.gest-redesign .clinical-draft-profile > i { background:#f0f3f6; color:#758596; }
-.gest-redesign .clinical-draft-state { padding:4px 8px; border-radius:12px; background:#f0f3f6; color:#758596; font-size:11.5px; font-weight:570; }
+.gest-redesign .clinical-draft-profile > i { background:#f0f3f6; color:#5f6e7d; }
+.gest-redesign .clinical-draft-state { padding:4px 8px; border-radius:12px; background:#f0f3f6; color:#5f6e7d; font-size:11.5px; font-weight:570; }
 .gest-redesign .clinical-draft-grid > article.is-overdue { background:#fff7e7; border-color:#eadfc9; }
 .gest-redesign .clinical-draft-grid > article.is-overdue .clinical-draft-state { color:#86632c; background:#f5dfb3; }
 .gest-redesign.dark .clinical-draft-grid > article,.gest-redesign.dark .clinical-attendance-day.is-today > .lab-timeline-card { background:var(--gest-surface); border-color:var(--gest-divider); }
@@ -297,16 +297,16 @@
 .gest-redesign .clinical-commission-list :is(.client-select,.clinical-field) { min-width:0; width:100%; margin:0; }
 .gest-redesign .clinical-payment-columns .workflow-helper { margin-top:12px; }
 .gest-redesign .clinical-payment-totals { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:12px; margin-top:16px; }
-.gest-redesign .clinical-payment-totals > span { display:grid; gap:6px; padding:12px; border:1px solid #e2eaf2; border-radius:16px; color:#738295; background:#f7f9fb; font-size:12px; }
+.gest-redesign .clinical-payment-totals > span { display:grid; gap:6px; padding:12px; border:1px solid #e2eaf2; border-radius:16px; color:#5f6d7e; background:#f7f9fb; font-size:12px; }
 .gest-redesign .clinical-payment-totals strong { color:#35649b; font-size:18px; font-weight:600; }
 .gest-redesign :is(.clinical-receipt-schedule,.clinical-treatment-plan) > summary { cursor:pointer; color:#526b82; font-size:14px; font-weight:600; }
 .gest-redesign .clinical-receipt-schedule { margin-top:16px; }
 .gest-redesign .clinical-receipt-schedule > div { display:grid; gap:8px; margin:12px 0; }
-.gest-redesign .clinical-receipt-schedule article { display:flex; align-items:center; gap:16px; padding:10px 12px; border-radius:14px; background:#f7f9fb; color:#60758a; font-size:13px; }
+.gest-redesign .clinical-receipt-schedule article { display:flex; align-items:center; gap:16px; padding:10px 12px; border-radius:14px; background:#f7f9fb; color:#5a6e82; font-size:13px; }
 .gest-redesign .clinical-receipt-schedule article strong { margin-left:auto; color:#35649b; font-weight:600; }
 .gest-redesign .clinical-commission-list { display:grid; gap:12px; margin-top:16px; }
 .gest-redesign .clinical-commission-list article > header { display:flex; align-items:center; flex-wrap:wrap; justify-content:space-between; gap:8px; margin-bottom:16px; color:#526b82; font-size:14px; }
-.gest-redesign .clinical-commission-list article > header span { font-size:12px; color:#738295; }
+.gest-redesign .clinical-commission-list article > header span { font-size:12px; color:#5f6d7e; }
 .gest-redesign .clinical-commission-list .clinical-form-grid { grid-template-columns:minmax(180px,1.3fr) minmax(90px,.6fr) minmax(160px,1.2fr) minmax(130px,.9fr); gap:16px; margin:0; }
 .gest-redesign .clinical-commission-list .workflow-helper { margin-top:12px; }
 .gest-redesign .clinical-payment-plan-content { display:grid; gap:16px; margin-top:16px; }
@@ -316,7 +316,7 @@
 .gest-redesign .clinical-payment-summary { margin-block:16px; }
 .gest-redesign .clinical-payment-summary .client-record-fields { grid-template-columns:repeat(2,minmax(0,1fr)); }
 .gest-redesign .clinical-payment-summary-commissions { margin-top:16px; }
-.gest-redesign .clinical-payment-summary-commissions p { display:grid; gap:6px; margin:0 0 12px; color:#60758a; font-size:13px; }
+.gest-redesign .clinical-payment-summary-commissions p { display:grid; gap:6px; margin:0 0 12px; color:#5a6e82; font-size:13px; }
 .gest-redesign.dark :is(.clinical-payment-columns > section,.clinical-commission-list > article,.clinical-payment-totals > span,.clinical-receipt-schedule article) { background:#1f3043; border-color:#364b60; }
 .gest-redesign.dark :is(.clinical-payment-columns h3,.clinical-payment-summary h3,.clinical-commission-list header,.clinical-treatment-plan > summary,.clinical-receipt-schedule > summary) { color:#b8d5f1; }
 @media(max-width:1100px) { .gest-redesign .clinical-commission-list .clinical-form-grid { grid-template-columns:repeat(2,minmax(0,1fr)); } }
@@ -361,7 +361,7 @@
 .gest-redesign .settings-plan-option h2 { display:flex; align-items:center; gap:8px; font-size:16px; }
 .gest-redesign .settings-plan-option ul { margin:0; padding:0; list-style:none; display:grid; gap:10px; }
 .gest-redesign .settings-plan-option li { display:flex; align-items:flex-start; gap:8px; font-size:12px; line-height:1.5; }
-.gest-redesign .settings-plan-option li svg { flex:none; margin-top:2px; color:#5d8aab; }
+.gest-redesign .settings-plan-option li svg { flex:none; margin-top:2px; color:#49708c; }
 .gest-redesign .settings-plan-option footer { margin-top:auto; padding-top:var(--module-content-space); }
 .gest-redesign .settings-plan-option footer .lab-create-activity { width:100%; height:auto; min-height:var(--module-heading-action-height); white-space:normal; text-align:center; }
 .gest-redesign .settings-plan-badge { display:inline-block; padding:5px 9px; border-radius:14px; color:#526a80; background:#edf1f5; font-size:11px; }

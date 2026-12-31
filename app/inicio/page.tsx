@@ -39,6 +39,8 @@ import ClinicalImages from "./ClinicalImages";
 import PendingConfirmations from "./PendingConfirmations";
 import ScrollableTabBar from "./ScrollableTabBar";
 import PatientHistory from "./PatientHistory";
+import { company } from "../../lib/company";
+import { plans, pricesNotice } from "../../lib/plans";
 import { saveClinicalRecord, type ClinicalRecord } from "../../lib/clinical-records";
 import { useInactivity } from "./InactivityFilter";
 import { SupportClientHistory } from "./SupportClientHistory";
@@ -447,7 +449,7 @@ function NotificationBell({business,manage,open,onCount}:{business:string;manage
     }))]}/>;
 }
 
-const supportEmail = "contact@nnorocode.com";
+const supportEmail = company.email;
 const searchKey = (value: string) => value.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim();
 const moduleNames: Partial<Record<View,string>> = {
   "Prontuário": "Consultas", Clientes: "Pacientes", Atendimento: "Mensagens", Equipe: "Colaboradores",
@@ -2032,9 +2034,8 @@ function SettingsView({
   const businessLogo = safeAttachmentUrl(business.logoUrl) && business.logoUrl.startsWith("data:image/") ? business.logoUrl : "";
   const logoInputRef = useRef<HTMLInputElement>(null);
   const [integrations,setIntegrations]=usePersistentState("state:Configurações:integrations",{sales:true,calendar:false},{sales:false,calendar:false});
-  const salesIntegration=integrations.sales,calendarIntegration=integrations.calendar;
+  const salesIntegration=integrations.sales;
   const setSalesIntegration=(sales:boolean)=>setIntegrations(current=>({...current,sales}));
-  const setCalendarIntegration=(calendar:boolean)=>{if(isRemoteStorage()&&calendar){notify("A sincronização externa aguarda credenciais do provedor de calendário.");return;}setIntegrations(current=>({...current,calendar}));};
   const [plan, setPlan] = useState<{ businessId: string; name: string } | null>(null);
   const currentPlan = access.mode === "supabase" ? (plan?.businessId === businessId ? plan?.name ?? null : null) : "Standard";
   useEffect(() => {
@@ -2303,7 +2304,7 @@ function SettingsView({
           <article className="v2-card settings-section-card settings-side-card"><small>ESCOPO ATUAL</small><h2><Settings size={18} />Dados locais da prévia</h2><p>A limpeza afeta somente chaves do DOCCLIN neste navegador e não altera outros sites.</p></article>
         </section>
       ) : (
-        <section className="settings-content-grid"><article className="v2-card settings-section-card"><header className="settings-section-head"><div><small>CONEXÕES</small><h2><Settings size={18} />Integrações do DOCCLIN</h2></div><Settings size={21} /></header><Toggle label="Vendas integradas" detail="Envie vendas concluídas automaticamente ao Financeiro." checked={salesIntegration} onChange={setSalesIntegration} /><Toggle label="Agenda externa" detail="Sincronize a agenda do DOCCLIN com seu calendário." checked={calendarIntegration} onChange={setCalendarIntegration} /><ClinicWhatsAppSettings /></article><article className="v2-card settings-section-card settings-side-card"><small>INTEGRAÇÕES ATIVAS</small><h2>{salesIntegration ? "1 conexão ativa" : "Nenhuma conexão ativa"}</h2><p>Você pode ativar ou desativar integrações a qualquer momento.</p><button type="button" onClick={async()=>{try{await flushStorage();notify("Integrações atualizadas.");}catch{notify("Não foi possível salvar as integrações.");}}}>Salvar integrações</button></article></section>
+        <section className="settings-content-grid"><article className="v2-card settings-section-card"><header className="settings-section-head"><div><small>CONEXÕES</small><h2><Settings size={18} />Integrações do DOCCLIN</h2></div><Settings size={21} /></header><Toggle label="Vendas integradas" detail="Envie vendas concluídas automaticamente ao Financeiro." checked={salesIntegration} onChange={setSalesIntegration} /><ClinicWhatsAppSettings /></article><article className="v2-card settings-section-card settings-side-card"><small>INTEGRAÇÕES ATIVAS</small><h2>{salesIntegration ? "1 conexão ativa" : "Nenhuma conexão ativa"}</h2><p>Você pode ativar ou desativar integrações a qualquer momento.</p><button type="button" onClick={async()=>{try{await flushStorage();notify("Integrações atualizadas.");}catch{notify("Não foi possível salvar as integrações.");}}}>Salvar integrações</button></article></section>
       )}
     </section>
   );
@@ -4007,7 +4008,7 @@ function ClientDetailPage({ onBack, record, onMessage }: {
           : section === "Histórico" ? <PatientHistory record={clinical} /> : null,
         attachments: <ClientDetailContent tab="Documentos" record={current} initialDocuments={[]} />,
       }} />
-    {editing && <ClientForm client={editing} onClose={() => setEditing(null)} onSave={client => void savePatient(client)} />}
+    {editing && <ClientForm client={editing} onClose={() => setEditing(null)} onErased={() => { setEditing(null); onBack(); }} onSave={client => void savePatient(client)} />}
   </>;
 }
 
@@ -4111,7 +4112,7 @@ function DocumentCards({
       <div className={previewRow ? "document-browser has-preview" : "document-browser"} style={{ "--document-preview-width": `${previewWidth}%` } as React.CSSProperties}>
       <div className="document-results">
       {viewMode === "grid" && visibleRows.length === 0 ? <div className="gest-empty-list-panel" role="status">Sem registro</div> : null}
-      {viewMode === "grid" ? <div className="document-lab-grid" aria-label="Documentos organizáveis">
+      {viewMode === "grid" ? <div className="document-lab-grid" role="group" aria-label="Documentos organizáveis">
         {visibleRows.map((row) => (
           <div
             className="document-lab-item"
@@ -5364,7 +5365,7 @@ function StoreView() {
     void getSupabase()!.from("businesses").select("plan").eq("id", businessId).single().then(({ data }) => { if (active) setCurrentPlan(data?.plan ?? null); });
     return () => { active = false; };
   }, [access.mode, businessId]);
-  const plans: Array<{
+  const options: Array<{
     name: string;
     tone: string;
     badge: string;
@@ -5375,53 +5376,12 @@ function StoreView() {
     icon: LucideIcon;
     featured?: boolean;
   }> = [
-    {
-      name: "Standard",
-      tone: "standard",
-      badge: "Inicial",
-      price: "R$ 79/mês",
-      description: "Base completa para organizar clientes, vendas, estoque e rotina.",
-      features: [
-        "Até 2 usuários",
-        "500 clientes",
-        "500 produtos/serviços",
-        "1.000 vendas por mês",
-      ],
-      cta: "Falar sobre o Standard",
-      icon: Crown,
-    },
-    {
-      name: "Plus",
-      tone: "plus",
-      badge: "Crescimento",
-      price: "R$ 149/mês",
-      description: "Mais capacidade para equipes em crescimento e operação diária.",
-      features: [
-        "Até 5 usuários",
-        "2.000 clientes",
-        "2.000 produtos/serviços",
-        "Relatórios ampliados",
-      ],
-      cta: "Falar sobre o Plus",
-      icon: PackageCheck,
-      featured: true,
-    },
-    {
-      name: "Pro",
-      tone: "pro",
-      badge: "Avançado",
-      price: "R$ 249/mês",
-      description: "Plano para gestão mais robusta, com automações e integrações.",
-      features: [
-        "Até 10 usuários",
-        "5.000 clientes e 2.000 produtos ou serviços",
-        "5 GB de arquivos",
-        "Automações operacionais",
-        "Integrações externas",
-      ],
-      cta: "Falar sobre o Pro",
-      icon: BriefcaseBusiness,
-    },
+    ...plans.map(plan => ({
+      name: plan.name, tone: plan.id, price: plan.price, description: plan.description, features: [...plan.limits],
+      badge: { standard: "Inicial", plus: "Crescimento", pro: "Avançado" }[plan.id],
+      cta: `Falar sobre o ${plan.name}`, featured: plan.id === "plus",
+      icon: { standard: Crown, plus: PackageCheck, pro: BriefcaseBusiness }[plan.id],
+    })),
     {
       name: "Consultoria",
       tone: "consulting",
@@ -5443,10 +5403,10 @@ function StoreView() {
     <>
       <PageIntro
         title="Loja"
-        subtitle="Compare planos e produtos da nossa empresa. Por enquanto, veja as opções de plano do DOCCLIN."
+        subtitle={pricesNotice}
       />
       <section className="v2-store-grid">
-        {plans.map((plan) => {
+        {options.map((plan) => {
           const Icon = plan.icon;
           const current = plan.name.toLowerCase() === currentPlan;
           return (

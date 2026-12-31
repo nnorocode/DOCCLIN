@@ -97,4 +97,11 @@ export function summary(cfg:Config){
  const facts=[cfg.greeting,cfg.faq?.split('\n').map((x:string)=>x.split('|').pop()?.trim()).join(' '),cfg.service&&'Consulta · '+cfg.service,cfg.professional&&'Responsável · '+cfg.professional,cfg.prices&&'Preços · '+cfg.prices.split('\n').length+' cadastrados',cfg.schedule&&'Horários · '+cfg.schedule].filter(Boolean)
  return facts.length?'Encontrei estas informações na clínica.\n'+facts.join('\n'):'Ainda não encontrei dados suficientes na clínica. Posso receber orientações específicas.'
 }
-
+/** Confere a sugestão da IA antes de ela chegar à revisão do gestor. */
+export function acceptable(field:string,value:string){
+ if(!value||value.length>700)return false
+ if(['faq','prices','rules'].includes(field))return /^[^|\n]+\|[^|\n]+$/.test(value)
+ if(field==='duration')return [15,30,45,60,90,120].includes(+value)
+ if(field==='schedule')return value.split('\n').every(line=>/^[0-6](,[0-6])* ([01]\d|2[0-3]):[0-5]\d-([01]\d|2[0-3]):[0-5]\d$/.test(line))
+ return ['service','professional','greeting'].includes(field)
+}

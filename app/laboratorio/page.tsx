@@ -1185,7 +1185,7 @@ export function AgendaPreview({ onOpenClinical }: { onOpenClinical?: (event: { i
           <div className="lab-agenda-toolbar-actions"><div className="lab-agenda-zoom" role="group" aria-label="Altura dos horários da agenda"><button type="button" aria-label="Diminuir altura da agenda" disabled={slotHeight <= 16} onClick={() => setSlotHeight((value) => Math.max(16, value - 4))}><ZoomOut size={17} /></button><button type="button" aria-label="Aumentar altura da agenda" disabled={slotHeight >= 40} onClick={() => setSlotHeight((value) => Math.min(40, value + 4))}><ZoomIn size={17} /></button></div><button type="button" className="lab-create-activity" onClick={() => setCreatingEvent(true)}><Plus size={17} /> Adicionar</button></div>
         </header>
 
-        <div className={`lab-agenda-board view-${view}`} style={{ "--agenda-days": visibleDays.length } as React.CSSProperties} ref={boardRef}>
+        <div className={`lab-agenda-board view-${view}`} role="region" aria-label="Horários da agenda" tabIndex={0} style={{ "--agenda-days": visibleDays.length } as React.CSSProperties} ref={boardRef}>
           {view === "month" ? (
             <div className="lab-agenda-month-grid">
               {["Seg", "Ter", "Qua", "Qui", "Sex", "Sáb", "Dom"].map((day) => <strong key={day}>{day}</strong>)}

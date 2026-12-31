@@ -30,12 +30,19 @@ Estados: `livre`, `fazendo`, `em revisão`, `pronto`. Atualize a sua linha no me
 | 19 | Loja mostrava sempre Standard como plano atual, e os botões não faziam nada | Provado na tela | Claude | Claude | corrigido | `app/inicio/page.tsx`, `tests/telas/configuracoes.test.mjs` |
 | 20 | Início: contato a responder registrado no mês anterior sumia das pendências | Provado na tela | Claude | Claude | corrigido | `app/inicio/page.tsx`, `tests/telas/inicio.test.mjs` |
 | 21 | Ficha dos módulos: mudar o nome não mudava a lista, e nome e categoria apareciam como "Não informado" em clínica real | Provado na tela | Claude | Claude | corrigido | `app/inicio/page.tsx`, `tests/telas/operacao.test.mjs` |
+| 22 | Com o tema escuro, listas sem registro ficavam com fundo branco e texto quase invisível | Provado na tela | Claude | Claude | corrigido | `app/globals.css` |
+| 23 | Página inicial anunciava recursos e números sem comprovação, e o preço do Pro divergia da Loja | Leitura e tela | Claude | Claude | corrigido | `app/page.tsx`, `lib/plans.ts` |
+| 24 | Sugestões da DOC IA com horário, duração ou resposta válidos eram recusadas na conferência | Provado | Claude | Claude | corrigido | `supabase/functions/doc-reception/training.ts` |
+| 25 | Itens de LGPD e segurança pedidos pela Carol em 30/12/2026 | `SECURITY_REVIEW.md` | Claude | Claude | testado localmente, aguarda publicar | `app/privacidade`, `app/termos`, `20261231060000_data_rights.sql` |
 
 ## Falta fora do código
 
-1. Ok da Carol para mesclar, aplicar as migrações `20261231010000` a `20261231050000`, publicar as funções `weekly-digest` e `pilot-invite`, os modelos de e-mail e o site.
-2. Chaves de Google, Microsoft e Apple no Supabase.
-3. Envio real de cada e-mail e repetição dos fluxos principais no ambiente publicado.
+As migrações até `20261231050000` e as funções `weekly-digest` e `pilot-invite` foram publicadas em 30/12/2026, com o ok da Carol. Cadastro, confirmação, entrada, recuperação, convite e troca de e-mail foram testados no ambiente publicado.
+
+1. Ok da Carol para publicar segurança e LGPD, **nesta ordem**: migração `20261231060000`, depois as funções `privacy-request`, `weekly-digest` e `doc-reception`, depois o site. A função `weekly-digest` nova não envia o resumo sem a migração.
+2. Chaves de Google, Microsoft e Apple no Supabase; chave da OpenAI para a DOC IA.
+3. Dados da empresa em `lib/company.ts` (razão social, CNPJ, endereço e encarregado) e revisão dos textos por advogado.
+4. Envio real do convite Pro e do resumo semanal.
 
 ## Próxima fase
 
