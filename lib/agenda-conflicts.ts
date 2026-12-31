@@ -2,7 +2,8 @@ export type AgendaSlot = {
   id?: number; client?: string; responsible?: string; date?: string; startMinutes: number; durationSlots: number;
   status?: string; attendanceOutcome?: string; repeat?: string;
 };
-const name = (value?: string) => value?.trim().replace(/\s+/g, " ").toLocaleLowerCase("pt-BR") ?? "";
+// A DOC IA compara responsáveis sem acento. A Agenda precisa enxergar os mesmos conflitos.
+const name = (value?: string) => value?.normalize("NFD").replace(/\p{M}/gu, "").trim().replace(/\s+/g, " ").toLocaleLowerCase("pt-BR") ?? "";
 const repeats = (slot: AgendaSlot) => ["Diariamente", "Semanalmente", "Mensalmente"].includes(slot.repeat ?? "");
 const DAY = 86400000;
 
@@ -21,7 +22,7 @@ export function occursOn(slot: AgendaSlot, date: string): boolean {
 /** Primeiro horário ocupado do mesmo responsável. Repetições são conferidas por um ano. */
 export function agendaConflict<T extends AgendaSlot>(events: T[], draft: AgendaSlot, ignoreId?: number): { event: T; date: string } | undefined {
   const responsible = name(draft.responsible);
-  if (!draft.date || draft.status === "canceled" || !responsible || responsible === "sem responsável") return undefined;
+  if (!draft.date || draft.status === "canceled" || !responsible || responsible === "sem responsavel") return undefined;
   const end = draft.startMinutes + draft.durationSlots * 15;
   const busy = events.filter(event => event.id !== ignoreId && event.status !== "canceled" && event.attendanceOutcome !== "missed"
     && name(event.responsible) === responsible
