@@ -7528,6 +7528,7 @@ button {
 .lab-agenda-time-grid article span { font-size:10.5px; }
 .lab-agenda-time-grid article footer small,.lab-agenda-time-grid article footer small em { font-size:10.5px; }
 .lab-agenda-event-tooltip { width:250px; padding:14px 15px; }
+.lab-agenda-time-grid > article.is-last-day .lab-agenda-event-tooltip { left:auto; right:8px; }
 .lab-agenda-event-tooltip strong { font-size:13px !important; }
 .lab-agenda-event-tooltip span,.lab-agenda-event-tooltip small { margin-top:6px !important; font-size:10.5px !important; line-height:1.35; }
 

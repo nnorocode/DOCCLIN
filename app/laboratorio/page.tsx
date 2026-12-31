@@ -1217,7 +1217,7 @@ export function AgendaPreview({ onOpenClinical }: { onOpenClinical?: (event: { i
                   const eventColumn = column;
                   const eventTime = `${agendaTime(event.startMinutes)} – ${agendaTime(event.startMinutes + event.durationSlots * 15)}`;
                   return (
-                    <article key={`${event.id}:${date}`} className={`tone-${event.tone} ${event.durationSlots < 5 ? "is-compact" : ""} ${isComplete ? "is-complete" : ""}`} style={{ gridColumn: `${eventColumn} / span ${view === "day" ? 1 : Math.min(event.daySpan, visibleDays.length + 2 - eventColumn)}`, gridRow: `${Math.floor(event.startMinutes / 15) + 1} / span ${event.durationSlots}` }} onDoubleClick={() => setEditingEvent(event)}>
+                    <article key={`${event.id}:${date}`} className={`tone-${event.tone} ${event.durationSlots < 5 ? "is-compact" : ""} ${isComplete ? "is-complete" : ""} ${view === "week" && eventColumn === visibleDays.length + 1 ? "is-last-day" : ""}`} style={{ gridColumn: `${eventColumn} / span ${view === "day" ? 1 : Math.min(event.daySpan, visibleDays.length + 2 - eventColumn)}`, gridRow: `${Math.floor(event.startMinutes / 15) + 1} / span ${event.durationSlots}` }} onDoubleClick={() => setEditingEvent(event)}>
                       <button
                         type="button"
                         className="lab-agenda-event-check"
