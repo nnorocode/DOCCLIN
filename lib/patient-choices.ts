@@ -10,7 +10,7 @@ const fold = (value: string) => value.toLocaleLowerCase("pt-BR");
 export function patientChoices(rows: unknown): PatientChoice[] {
   if (!Array.isArray(rows)) return [];
   const patients = (rows as Array<{ id?: unknown; name?: unknown; phone?: unknown; birthday?: unknown; email?: unknown } | null>)
-    .flatMap(row => typeof row?.id === "string" && text(row.name) ? [{ id: row.id, name: text(row.name), details: [text(row.phone), text(row.birthday), text(row.email)] }] : []);
+    .flatMap(row => typeof row?.id === "string" && text(row.name) ? [{ id: row.id, name: text(row.name), details: [text(row.phone), text(row.birthday).replace(/^(\d{4})-(\d{2})-(\d{2})$/, "$3/$2/$1"), text(row.email)] }] : []);
   const groups = new Map<string, typeof patients>();
   for (const row of patients) groups.set(fold(row.name), [...(groups.get(fold(row.name)) ?? []), row]);
   const key = (value: string, field: number) => field === 0 ? value.replace(/\D/g, "") || value : fold(value);
