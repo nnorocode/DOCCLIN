@@ -2151,7 +2151,8 @@ function SettingsView({
         ))}
       </StandardModuleTop>
       <ScrollableTabBar className="v2-settings-tabs settings-modern-tabs" label="Seções de configurações">
-        {tabs.filter(([, label]) => access.manage || ["Conta", "Aparência"].includes(label)).map(([Icon, label]) => (
+        {/* A limpeza da aba Dados só existe na prévia: na conta real as informações ficam no banco. */}
+        {tabs.filter(([, label]) => (access.manage || ["Conta", "Aparência"].includes(label)) && !(label === "Dados" && isRemoteStorage())).map(([Icon, label]) => (
           <button
             key={label}
             className={tab === label ? "active" : ""}
@@ -5451,7 +5452,8 @@ function TeamAttendanceView({ onOpenClock }: { onOpenClock: () => void }) {
     records.forEach((record, index) => { if (record.type === "entrada" && records[index + 1]?.type === "saída") total += new Date(records[index + 1].at).getTime() - new Date(record.at).getTime(); });
     return `${Math.max(0, total / 3600000).toLocaleString("pt-BR", { maximumFractionDigits: 1 })}h`;
   };
-  const people = clock.workers.map(worker => ({ ...worker, birth:"Não informado", admission:"Não informado", role:"Não informado", worked:workedHours(worker.id),workedDays:days(worker.id),lateDays:late(worker.id,worker.start),status:late(worker.id,worker.start)?"Acompanhar":"Em dia" }));
+  const roleOf = (id: string) => { const role = access.members.find((member) => member.id === id)?.role; return role ? roleLabels[role] : "Não informado"; };
+  const people = clock.workers.map(worker => ({ ...worker, birth:"Não informado", admission:"Não informado", role:roleOf(worker.id), worked:workedHours(worker.id),workedDays:days(worker.id),lateDays:late(worker.id,worker.start),status:late(worker.id,worker.start)?"Acompanhar":"Em dia" }));
   const visiblePeople = people.filter((person) => `${person.name} ${person.role}`.toLocaleLowerCase("pt-BR").includes(query.toLocaleLowerCase("pt-BR"))).filter((person) => statusFilter === "Todos" || person.status === statusFilter).filter((person) => shiftFilter === "Todas as jornadas" || `${person.start}–${person.end}` === shiftFilter).sort((a, b) => sort === "Z–A" ? b.name.localeCompare(a.name) : a.name.localeCompare(b.name));
   const presentToday = clock.workers.filter((worker) => entries(worker.id).some((entry) => new Date(entry.at).toLocaleDateString("pt-BR") === new Date().toLocaleDateString("pt-BR"))).length;
   return <section className="clock-page"><StandardModuleTop title="Equipe" help="Resumo de presença e atrasos. Cadastros, horários e marcação ficam em Ponto." action={<button type="button" className="lab-create-activity" onClick={onOpenClock}><Clock3 size={16} />Configurar ponto</button>}>

@@ -213,6 +213,12 @@ export async function startBackend({ port = 0, plan } = {}) {
     return `${target}#access_token=${opened.access_token}&expires_at=${opened.expires_at}&expires_in=36000&refresh_token=${opened.refresh_token}&token_type=bearer&type=${link.type}`;
   };
 
+  const files = new Map();
+  const asPerson = (claims, service, action) => f.db.transaction(async tx => {
+    await tx.query("select set_config('request.jwt.claim.sub',$1,true),set_config('request.jwt.claims',$2,true)", [claims.sub ?? '', JSON.stringify(claims)]);
+    await tx.exec(`set local role ${service ? 'service_role' : claims.sub ? 'authenticated' : 'anon'}`);
+    return action(tx);
+  });
   const server = http.createServer(async (request, response) => {
     const send = (status, body) => {
       response.writeHead(status, { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': '*', 'content-type': 'application/json' });
@@ -223,7 +229,8 @@ export async function startBackend({ port = 0, plan } = {}) {
     let body;
     try {
       const chunks = []; for await (const chunk of request) chunks.push(chunk);
-      body = chunks.length ? JSON.parse(Buffer.concat(chunks).toString()) : undefined;
+      const file = url.pathname.startsWith('/storage/v1/object/app-files/');
+      body = !chunks.length ? undefined : file ? Buffer.concat(chunks) : JSON.parse(Buffer.concat(chunks).toString());
       const bearer = (request.headers.authorization ?? '').replace('Bearer ', ''), service = bearer === serviceKey;
       const claims = service ? {} : JSON.parse(Buffer.from(bearer.split('.')[1] ?? '', 'base64url').toString() || '{}');
       if (url.pathname === '/auth/v1/verify') { response.writeHead(303, { location: await verify(url) }); return response.end(); }
@@ -237,16 +244,25 @@ export async function startBackend({ port = 0, plan } = {}) {
         const reply = await functions.invite(new Request(url, { method: 'POST', headers: { authorization: request.headers.authorization ?? '', origin: request.headers.origin ?? '', 'content-type': 'application/json' }, body: JSON.stringify(body) }));
         return send(reply.status, await reply.json());
       }
+      if (file) {
+        const path = decodeURIComponent(url.pathname.slice('/storage/v1/object/app-files/'.length));
+        const rows = await asPerson(claims, service, tx => request.method === 'POST'
+          ? tx.query("insert into storage.objects(bucket_id,name,metadata) values('app-files',$1,$2)", [path, { size: body.length }]).then(() => [path])
+          : tx.query("select name from storage.objects where bucket_id='app-files' and name=$1", [path]).then(result => result.rows));
+        if (!rows.length) return send(404, { statusCode: '404', error: 'not_found', message: 'Object not found' });
+        if (request.method === 'POST') { files.set(path, { body, type: request.headers['content-type'] }); return send(200, { Key: `app-files/${path}`, Id: path }); }
+        response.writeHead(200, { 'access-control-allow-origin': '*', 'content-type': files.get(path).type });
+        return response.end(request.method === 'HEAD' ? undefined : files.get(path).body);
+      }
       const [, kind, name] = url.pathname.match(/^\/rest\/v1\/(rpc\/)?(\w+)$/) ?? [];
       if (!name) return send(503, { message: 'Serviço ausente no ambiente de teste' });
-      const result = await f.db.transaction(async tx => {
-        await tx.query("select set_config('request.jwt.claim.sub',$1,true),set_config('request.jwt.claims',$2,true)", [claims.sub ?? '', JSON.stringify(claims)]);
-        await tx.exec(`set local role ${service ? 'service_role' : claims.sub ? 'authenticated' : 'anon'}`);
+      const result = await asPerson(claims, service, tx => {
         return kind ? callRoutine(tx, name, body ?? {}) : table(tx, request.method, name, url.searchParams, body, /vnd\.pgrst\.object/.test(request.headers.accept ?? ''));
       });
       if (request.method !== 'GET') calls.push({ name, user: claims.email, ok: true });
       send(200, result);
     } catch (error) {
+      if (error.code === '23505' && url.pathname.startsWith('/storage/')) return send(400, { statusCode: '409', error: 'Duplicate', message: 'The resource already exists' });
       calls.push({ name: url.pathname, user: request.headers.authorization ? 'autenticado' : 'anônimo', ok: false, message: error.message, code: error.code });
       send(error.status ?? (error.code === '42501' ? 403 : 400), { code: error.code ?? 'TESTE', error_code: error.code, message: error.message, details: null, hint: null });
     }
