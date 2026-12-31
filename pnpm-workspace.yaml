@@ -7,15 +7,19 @@ allowBuilds:
   workerd: true
 overrides:
   'esbuild@<0.28.1': '0.28.1'
-  'undici@>=7.0.0 <7.29.1': '7.29.1'
-  'ws@>=8.0.0 <8.21.0': '8.21.0'
-  'fast-uri@>=3.0.0 <3.1.8': '3.1.8'
-  'js-yaml@>=4.0.0 <4.3.2': '4.3.2'
+  'undici@>=7.0.0 <7.30.5': '7.30.5'
+  'ws@>=8.0.0 <8.23.4': '8.23.4'
+  'fast-uri@>=3.0.0 <3.1.9': '3.1.9'
+  'js-yaml@>=4.0.0 <4.3.3': '4.3.3'
   'image-size@>=2.0.0 <2.0.3': '2.0.3'
   'sharp@>=0.34.0 <0.35.5': '0.35.5'
   'source-map-js@<1.2.2': '1.2.2'
   'brace-expansion@<1.1.21': '1.1.21'
   'brace-expansion@>=4.0.0 <5.0.12': '5.0.12'
-  'react-server-dom-webpack@>=19.2.0 <19.2.8': '19.2.8'
+  'react-server-dom-webpack@>=19.2.0 <19.2.9': '19.2.9'
+  'cross-spawn@>=7.0.0 <7.1.1': '7.1.1'
+  'es-toolkit@<1.53.1': '1.53.1'
+  'semver@>=6.0.0 <6.3.2': '6.3.2'
+  'zod@>=4.0.0 <4.6.6': '4.6.6'
 patchedDependencies:
   braces@3.0.3: patches/braces@3.0.3.patch
