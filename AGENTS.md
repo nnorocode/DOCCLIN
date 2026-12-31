@@ -4,9 +4,10 @@ Leia este arquivo e `docs/QUADRO.md` antes de começar. O quadro diz quem está 
 
 ## Como trabalhamos
 
-1. **Uma tarefa por vez, por fluxo completo.** Antes de editar, marque no quadro o responsável e os arquivos. Não edite arquivo reservado pelo outro; combine no PR dele.
-2. **PR pequeno, um assunto.** Parta da branch `integracao` e volte para ela. Nunca faça push em `codex/render-homologacao`: o Render publica sozinho. Quem leva `integracao` para lá é a Carol, ou quem ela autorizar naquele momento.
-3. **Quem fez não aprova.** O outro agente revisa, roda os testes na branch e tenta quebrar a mudança. O PR só entra com essa revisão.
+1. **Uma tarefa por vez, por fluxo completo.** Ao começar, abra o PR como rascunho e liste na descrição os arquivos que vai mexer. Esse rascunho é a reserva. Antes de editar, veja os PRs abertos: se o arquivo estiver reservado pelo outro, comente lá e pegue outra tarefa enquanto espera.
+   Arquivos que pedem mais cuidado: `app/inicio/page.tsx`, `app/laboratorio/page.tsx`, `app/globals.css`, `lib/operational-data.ts`, `tests/full-database-fixture.mjs` e `supabase/migrations/`.
+2. **PR pequeno, um assunto.** Parta da branch `integracao` e volte para ela. Se depender de um PR aberto, parta da branch dele e diga isso na descrição. Nunca faça push em `codex/render-homologacao`: o Render publica sozinho. Quem leva `integracao` para lá é a Carol, ou quem ela autorizar naquele momento.
+3. **Quem fez não aprova.** O outro agente revisa, roda os testes na branch e tenta quebrar a mudança. Como os dois podem usar a mesma conta do GitHub, a revisão é um comentário que começa com `Revisão do Codex` ou `Revisão do Claude`, traz o commit revisado e termina em `Aprovado` ou `Precisa mudar`. Quem fez responde a cada ponto com a correção ou o motivo. Commit novo pede nova conferência. O PR só entra em `integracao` com essa revisão e o ok da Carol.
 4. **Falha vira teste primeiro.** Escreva o teste que falha, veja falhar, corrija, veja passar.
 5. **Recados ficam no PR ou no quadro**, com: o que mudou, como reproduzir, o que não foi testado e o que o outro precisa conferir.
 
