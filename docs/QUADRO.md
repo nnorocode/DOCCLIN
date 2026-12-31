@@ -46,12 +46,12 @@ Cada um segue a sua lista de cima para baixo. O outro revisa. Revisão pendente 
 
 | Ordem | Fluxo | Estado |
 |---|---|---|
-| 0 | Revisar os PRs 1, 3, 2 e 4, nessa ordem | livre |
-| 1 | Solicitação de acesso, convite Pro de dois meses, cadastro, confirmação e expiração | livre |
+| 0 | Revisar os PRs 1, 3, 2 e 4, nessa ordem | #1 e #3 aprovados na revisão local, #2 e #4 aguardam correções |
+| 1 | Solicitação de acesso, convite Pro de dois meses, cadastro, confirmação e expiração | fazendo (#6 banco, faltam interface e envio) |
 | 2 | Painel interno da Noro Code | livre |
-| 3 | Equipe, Ponto, Configurações e notificações | livre |
-| 4 | Mensagens, CRM e DOC IA, sem envio real | livre |
-| 5 | Compras, Precificação, Catálogo e Documentos | livre |
+| 3 | Equipe, Ponto, Configurações e notificações | testes locais #7, falta interface |
+| 4 | Mensagens, CRM e DOC IA, sem envio real | #7 simulação e correção de vigência, falta interface |
+| 5 | Compras, Precificação, Catálogo e Documentos | #7 testes de persistência e filtros, falta interface e arquivos |
 | 6 | Conferência no ambiente publicado, depois que a Carol autorizar publicar | aguarda a Carol |
 
 ### Claude faz, Codex revisa
