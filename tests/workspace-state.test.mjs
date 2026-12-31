@@ -61,7 +61,7 @@ function runtime(file, name, props = {}, store = new Map(), extra = {}) {
     ts.forEachChild(node, bindJsx);
   }
   bindJsx(asts[file]);
-  let body = ['moduleAlertKey','moduleAlertDefaults','readModuleAlertSettings','alertLimit','calendarDay','localDateKey','maintenanceStatus','readData', 'useStoredData', 'numberValue', 'money'].map(key => declaration(operational, key)).join('\n');
+  let body = ['moduleAlertKey','moduleAlertDefaults','readModuleAlertSettings','alertLimit','calendarDay','localDateKey','maintenanceStatus','readData', 'useStoredData', 'numberValue', 'money', 'moduleKey'].map(key => declaration(operational, key)).join('\n');
   body += '\n' + declaration('lib/use-persistent-state.ts', 'usePersistentState');
   if (file === main) body += '\n' + ['workflowProjectLabel', 'readRecordFields'].map(key => declaration(main, key)).join('\n');
   if (file === agenda) body += '\n' + declaration(agenda, 'agendaStatusLabels');
@@ -151,7 +151,9 @@ test('PricingView adds original catalog details and deduplicates repeated saves'
 });
 test('FullDetailView Cancel discards a draft; Save persists only the edited record', () => {
   const key = 'state:Manutenção:detail:fict-1';
-  const store = new Map([[key, '{}'], ['state:Manutenção:detail:other', '{"keep":true}']]);
+  const other = ['fict-2', 'Outro equipamento', 'Categoria', '18/10/2026', 'R$ 20,00', 'Ativo'];
+  const rowsKey = 'gest-module-Manutenção', first = ['fict-1', 'Equipamento fictício', 'Categoria', '18/10/2026', 'R$ 10,00', 'Ativo'];
+  const store = new Map([[key, '{}'], [rowsKey, JSON.stringify([first, other])], ['state:Manutenção:detail:other', '{"keep":true}']]);
   const props = { view: 'Manutenção', record: ['fict-1', 'Equipamento fictício', 'Categoria', '18/10/2026', 'R$ 10,00', 'Ativo'], onBack() {} };
   let runner = runtime(main, 'FullDetailView', props, store);
   click(runner, button(runner, 'Editar equipamento'));
@@ -162,8 +164,10 @@ test('FullDetailView Cancel discards a draft; Save persists only the edited reco
   assert.equal(input(runner, 'Equipamento').props.value, 'Equipamento fictício');
   change(runner, input(runner, 'Equipamento'), 'Equipamento salvo');
   click(runner, button(runner, 'Salvar alterações'));
-  assert.deepEqual(json(store, key), { 'Equipamento:Equipamento': 'Equipamento salvo' });
-  runner = runtime(main, 'FullDetailView', props, store);
+  // O nome muda no próprio registro, que é o que a lista mostra.
+  assert.deepEqual(json(store, key), {});
+  assert.deepEqual(json(store, rowsKey), [first.with(1, 'Equipamento salvo'), other]);
+  runner = runtime(main, 'FullDetailView', { ...props, record: json(store, rowsKey)[0] }, store);
   assert.ok(text(runner.tree).includes('Equipamento salvo'));
   assert.deepEqual(json(store, 'state:Manutenção:detail:other'), { keep: true });
 });

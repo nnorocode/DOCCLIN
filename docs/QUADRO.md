@@ -1,5 +1,7 @@
 # Quadro de tarefas
 
+> **30/12/2026:** por decisão da Carol, o Claude assume também a lista do Codex e revisa o próprio trabalho até o Codex voltar. Tudo está reunido na branch `claude/fechamento-testes`. Nas tabelas abaixo, onde está "em revisão", leia "corrigido e testado, aguardando o ok da Carol para entrar em `integracao`".
+
 Estados: `livre`, `fazendo`, `em revisão`, `pronto`. Atualize a sua linha no mesmo PR da mudança.
 "Provado" indica teste que falhava antes da correção. "Leitura" indica achado no código, ainda sem teste.
 
@@ -19,8 +21,25 @@ Estados: `livre`, `fazendo`, `em revisão`, `pronto`. Atualize a sua linha no me
 | 10 | Total gasto e histórico do paciente somavam pacientes de mesmo nome | Provado | Claude | Codex | em revisão | `lib/patient-summary.ts`, `app/inicio/ClientsExperience.tsx`, `app/inicio/PatientHistory.tsx` |
 | 11 | Cartão do paciente mostrava um retorno fixo, "18 set, 10:00", em clínica real | Leitura e tela | Claude | Codex | em revisão | `app/inicio/ClientsExperience.tsx` |
 | 12 | Depois de um conflito de gravação, tudo o que a pessoa salvava em seguida se perdia sem aviso, até recarregar | Provado | Claude | Codex | em revisão | `lib/remote-storage.ts`, `lib/supabase/storage.ts` |
-| 13 | Quem entra na conta antes de aceitar o convite Pro fica sem poder aceitar: o login cria a clínica pendente e o aceite recusa quem já é Diretor | Provado (revisão do PR 6) | Codex | Claude | livre | `supabase/migrations/20261231030000_pilot_access.sql` |
+| 13 | Quem entra na conta antes de aceitar o convite Pro fica sem poder aceitar: o login cria a clínica pendente e o aceite recusa quem já é Diretor | Provado (revisão do PR 6) | Claude | Claude | corrigido | `supabase/migrations/20261231030000_pilot_access.sql`, `tests/telas/emails.test.mjs` |
 | 14 | Um clique no X cancelava a parcela na hora, sem confirmação, e a tela não oferece como desfazer. Estorno também saía sem confirmação. Agora os dois pedem confirmação | Provado na tela | Claude | Codex | em revisão | `app/inicio/FinanceExperience.tsx`, `tests/telas/comercial.test.mjs` |
+| 15 | Com a ampliação de 120% do sistema, as listas de opções abriam deslocadas e janelas altas passavam da tela, atrás do menu lateral | Provado na tela | Claude | Claude | corrigido | `lib/app-scale.ts`, `app/globals.css`, `app/inicio/ClientSelect.tsx` |
+| 16 | Botões Google, Microsoft e Apple não funcionavam. O código está pronto; faltam as chaves no Supabase (`docs/LOGIN-PROVEDORES.md`) | Provado na tela, com provedor imitado | Claude | Claude | corrigido | `app/laboratorio/acesso`, `20261231050000_provider_invitation.sql` |
+| 17 | CRM: "Excluir" avisava sucesso, mas não apagava o lead; editar não mudava o quadro; indicador de dinheiro mostrava a quantidade; códigos podiam se repetir | Leitura e tela | Claude | Claude | corrigido | `app/inicio/page.tsx`, `tests/telas/atendimento.test.mjs` |
+| 18 | Mensagens: o histórico do paciente mostrava vendas e valores de exemplo em clínica real; a descrição do atendimento era pedida e descartada; anexo parecia enviado sem provedor | Provado na tela | Claude | Claude | corrigido | `app/inicio/SupportClientHistory.tsx`, `app/inicio/page.tsx` |
+| 19 | Loja mostrava sempre Standard como plano atual, e os botões não faziam nada | Provado na tela | Claude | Claude | corrigido | `app/inicio/page.tsx`, `tests/telas/configuracoes.test.mjs` |
+| 20 | Início: contato a responder registrado no mês anterior sumia das pendências | Provado na tela | Claude | Claude | corrigido | `app/inicio/page.tsx`, `tests/telas/inicio.test.mjs` |
+| 21 | Ficha dos módulos: mudar o nome não mudava a lista, e nome e categoria apareciam como "Não informado" em clínica real | Provado na tela | Claude | Claude | corrigido | `app/inicio/page.tsx`, `tests/telas/operacao.test.mjs` |
+
+## Falta fora do código
+
+1. Ok da Carol para mesclar, aplicar as migrações `20261231010000` a `20261231050000`, publicar as funções `weekly-digest` e `pilot-invite`, os modelos de e-mail e o site.
+2. Chaves de Google, Microsoft e Apple no Supabase.
+3. Envio real de cada e-mail e repetição dos fluxos principais no ambiente publicado.
+
+## Próxima fase
+
+DOC IA, WhatsApp, formulário público de pedido de acesso, painel interno da Noro Code, botão para reenviar a confirmação, convite de equipe para quem já tem conta, abas de ficha que ainda repetem os mesmos dados, painéis "Em breve" e o tutorial do Ponto, que promete reconhecimento facial.
 
 ## Manual do sistema comparado com o código
 
@@ -47,11 +66,11 @@ Cada um segue a sua lista de cima para baixo. O outro revisa. Revisão pendente 
 | Ordem | Fluxo | Estado |
 |---|---|---|
 | 0 | Revisar os PRs 1, 3, 2 e 4, nessa ordem | #1 e #3 aprovados na revisão local, #2 e #4 aguardam correções |
-| 1 | Solicitação de acesso, convite Pro de dois meses, cadastro, confirmação e expiração | fazendo (#6 banco, faltam interface e envio) |
-| 2 | Painel interno da Noro Code | livre |
-| 3 | Equipe, Ponto, Configurações e notificações | testes locais #7, falta interface |
-| 4 | Mensagens, CRM e DOC IA, sem envio real | #7 simulação e correção de vigência, falta interface |
-| 5 | Compras, Precificação, Catálogo e Documentos | #7 testes de persistência e filtros, falta interface e arquivos |
+| 1 | Solicitação de acesso, convite Pro de dois meses, cadastro, confirmação e expiração | Claude: convite, cadastro e expiração testados na tela; formulário público na próxima fase |
+| 2 | Painel interno da Noro Code | próxima fase |
+| 3 | Equipe, Ponto, Configurações e notificações | Claude: testado na tela |
+| 4 | Mensagens, CRM e DOC IA, sem envio real | Claude: Mensagens e CRM testados na tela; DOC IA na próxima fase |
+| 5 | Compras, Precificação, Catálogo e Documentos | Claude: testado na tela, com arquivos |
 | 6 | Conferência no ambiente publicado, depois que a Carol autorizar publicar | aguarda a Carol |
 
 ### Claude faz, Codex revisa
@@ -62,7 +81,7 @@ Cada um segue a sua lista de cima para baixo. O outro revisa. Revisão pendente 
 | 2 | Agenda, Consulta, Prontuário, Estoque, Financeiro e Tarefas | em revisão, banco e telas |
 | 3 | Permissões personalizadas dos quatro perfis | em revisão. Na tela: Recepcionista e Dentista personalizados, remoção de acesso e Administrador sem personalização |
 | 4 | Proposta, Venda, Ordem de Serviço, Estoque, Financeiro e Relatórios | em revisão, banco e telas, com baixa, estorno e cancelamento de parcela |
-| 5 | Início, busca, Investimentos, Primeiros passos e Loja | livre |
+| 5 | Início, busca, Investimentos, Primeiros passos e Loja | testado na tela |
 
 ## Pedido de revisão ao Codex (achados 1 e 2)
 

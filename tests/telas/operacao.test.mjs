@@ -103,3 +103,24 @@ test('Documentos: o mesmo arquivo em dois cadastros ocupa um lugar só, reabre d
   assert.deepEqual(page.problems, []);
   await page.context().close();
 });
+
+test('Ficha: mudar o nome do equipamento também muda a lista', async () => {
+  await db.seed({ 'state:Manutenção:records': [['m1', 'Autoclave', 'Esterilização', '2099-01-01', 'R$ 100,00', 'Ativo'], ['m2', 'Compressor', 'Ar', '2099-01-01', 'R$ 50,00', 'Ativo']] });
+  const page = await screens.signIn('owner');
+  await open(page, 'Operação', 'Manutenção');
+  await page.locator('tbody tr').filter({ hasText: 'Autoclave' }).locator('button').first().click();
+  const details = page.locator('.client-record-fields');
+  await details.getByText('Autoclave').waitFor();
+  assert.match(await details.innerText(), /Esterilização/);
+  await page.getByRole('button', { name: 'Editar equipamento' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Editar equipamento' });
+  await dialog.locator('label').filter({ hasText: 'Equipamento' }).locator('input').first().fill('Autoclave 21 litros');
+  await dialog.getByRole('button', { name: 'Salvar alterações' }).click();
+  await page.getByRole('heading', { name: 'Autoclave 21 litros' }).waitFor();
+  await page.getByRole('button', { name: 'Voltar' }).click();
+  await page.locator('tbody tr').filter({ hasText: 'Autoclave 21 litros' }).waitFor();
+  await page.waitForTimeout(800);
+  assert.deepEqual((await db.stored('state:Manutenção:records')).map(row => row[1]), ['Autoclave 21 litros', 'Compressor']);
+  assert.deepEqual(page.problems, []);
+  await page.context().close();
+});

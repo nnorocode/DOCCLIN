@@ -3032,7 +3032,7 @@ function FullDetailView({
   };
   const sampleContent = contents[tab] ?? contents["Dados"];
   const fields=readRecordFields(record);
-  const content=isRemoteStorage()?{...sampleContent,items:sampleContent.items.map(([label])=>[label,fields[label]??({"Nº":record[0],"Nome":record[1],"Categoria / tipo":record[2],"Status":record[5],"Valor":record[4]} as Record<string,string>)[label]??"Não informado"] as [string,string])}:sampleContent;
+  const content=isRemoteStorage()?{...sampleContent,items:sampleContent.items.map(([label,value])=>[label,fields[label]??({"Nº":record[0],"Nome":record[1],"Categoria / tipo":record[2],"Status":record[5],"Valor":record[4]} as Record<string,string>)[label]??(value && record.includes(value) ? value : "Não informado")] as [string,string])}:sampleContent;
   if (view === "CRM") content.items = [["Nº",record[0]],["Nome / título",record[1]],["Origem",record[2]],["Objetivo",fields.Objetivo ?? "Não informado"],["Valor",record[4]],["Etapa",record[5]]];
   const clientRank = view === "Clientes" && !isRemoteStorage() ? getClientRanking(record[0]) : null;
   // Mantém todas as subabas completas, sem repetir o mesmo conteúdo entre módulos.
@@ -3069,14 +3069,23 @@ function FullDetailView({
   };
   // Nome e categoria pertencem ao registro: precisam mudar também na lista, não só nesta ficha.
   const saveDetail = () => {
-    const nameKey = `${tab}:Nome`, categoryKey = `${tab}:Categoria / tipo`;
-    const { [nameKey]: name, [categoryKey]: category, ...others } = detailDraft;
-    if (name !== undefined && !name.trim()) return showAppToast("Informe o nome.");
-    const change = (row: string[]) => row.map((value, index) => index === 1 && name ? name.trim() : index === 2 && category ? category.trim() : value);
-    if (name || category) {
+    const others = { ...detailDraft }, next = [...record];
+    let changed = false;
+    if (!completedWorkOrder) for (const [label, value] of content.items) {
+      const edited = detailDraft[`${tab}:${label}`], index = label === "Nº" ? 0 : [1, 2].find((column) => record[column] === value);
+      if (edited === undefined || !index) continue;
+      if (!edited.trim()) return showAppToast(`Informe: ${label}.`);
+      next[index] = edited.trim();
+      delete others[`${tab}:${label}`];
+      if (fields[label] !== undefined) next.forEach((column, position) => { if (column?.startsWith("__fields:")) next[position] = `__fields:${JSON.stringify({ ...readRecordFields(next), [label]: edited.trim() })}`; });
+      changed = true;
+    }
+    if (changed) {
+      // O Estoque abre com as colunas em outra ordem: só copia o que mudou.
       const rows = readData<string[][]>(recordsKey, []);
-      appStorage.setItem(recordsKey, JSON.stringify(rows.map((row) => Array.isArray(row) && row[0] === record[0] ? change(row) : row)));
-      setRecord(change(record));
+      appStorage.setItem(recordsKey, JSON.stringify(rows.map((row) => Array.isArray(row) && row[0] === record[0]
+        ? row.map((value, index) => index === 1 || index === 2 ? next[index] : value?.startsWith?.("__fields:") ? next.find((column) => column?.startsWith("__fields:")) ?? value : value) : row)));
+      setRecord(next);
     }
     setEditedValues(others);
     setEditOpen(false);
