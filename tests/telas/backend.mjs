@@ -173,6 +173,13 @@ export async function startBackend({ port = 0, plan } = {}) {
     }
     if (path === 'recover') { const row = await find('email', body.email); if (row) mail('recovery', row, redirect); return {}; }
     if (path === 'otp') { const row = await find('email', body.email); if (!row) fail(422, 'otp_disabled'); mail('magiclink', row, redirect); return {}; }
+    if (path.startsWith('admin/users/') && request.method === 'DELETE') {
+      if (!service || !body?.should_soft_delete) fail(403, 'not_admin');
+      const id = path.slice('admin/users/'.length);
+      await f.db.query("update auth.users set email=md5(email),encrypted_password='',raw_user_meta_data='{}',deleted_at=now() where id=$1", [id]);
+      await f.db.query('delete from auth.sessions where user_id=$1', [id]);
+      return {};
+    }
     if (path === 'invite') {
       if (!service) fail(403, 'not_admin');
       const existing = await find('email', body.email);
@@ -240,9 +247,11 @@ export async function startBackend({ port = 0, plan } = {}) {
         const result = await auth(request, url, url.pathname.slice(9), body, claims, service);
         return send(200, result);
       }
-      if (url.pathname === '/functions/v1/invite-member') {
-        const reply = await functions.invite(new Request(url, { method: 'POST', headers: { authorization: request.headers.authorization ?? '', origin: request.headers.origin ?? '', 'content-type': 'application/json' }, body: JSON.stringify(body) }));
-        return send(reply.status, await reply.json());
+      const edge = { '/functions/v1/invite-member': functions.invite, '/functions/v1/privacy-request': functions.privacy, '/functions/v1/weekly-digest': functions.digest }[url.pathname];
+      if (edge) {
+        const reply = await edge(new Request(url, { method: 'POST', headers: { authorization: request.headers.authorization ?? '', origin: request.headers.origin ?? '', 'content-type': 'application/json' }, body: JSON.stringify(body) }));
+        const text = await reply.text();
+        return send(reply.status, text ? JSON.parse(text) : undefined);
       }
       if (file) {
         const path = decodeURIComponent(url.pathname.slice('/storage/v1/object/app-files/'.length));
@@ -274,10 +283,10 @@ export async function startBackend({ port = 0, plan } = {}) {
   const endpoint = () => `http://127.0.0.1:${server.address().port}`;
   const env = { SUPABASE_URL: endpoint(), SUPABASE_ANON_KEY: publicKey, SUPABASE_SERVICE_ROLE_KEY: serviceKey, RESEND_API_KEY: 'chave-ficticia' };
   const service = (name, args) => f.db.transaction(async tx => { await tx.exec('set local role service_role'); return callRoutine(tx, name, args); });
-  const functions = { env, service, invite: await edgeFunction('invite-member', env), ...Object.fromEntries(await Promise.all([['digest', 'weekly-digest'], ['pilot', 'pilot-invite']].map(async ([type, name]) => [type, await edgeFunction(name, env, async (url, options) => {
+  const functions = { env, service, invite: await edgeFunction('invite-member', env), ...Object.fromEntries(await Promise.all([['digest', 'weekly-digest'], ['pilot', 'pilot-invite'], ['privacy', 'privacy-request']].map(async ([type, name]) => [type, await edgeFunction(name, env, async (url, options) => {
     if (url !== 'https://api.resend.com/emails') throw new Error('Destino inesperado');
     const message = JSON.parse(options.body);
-    sent.push({ type, to: message.to[0], subject: message.subject, html: message.html, key: options.headers['Idempotency-Key'] });
+    sent.push({ type, to: message.to[0], subject: message.subject, html: message.html, headers: message.headers, replyTo: message.reply_to, key: options.headers['Idempotency-Key'] });
     return Response.json({ id: 'ficticio' }, { status: functions.resendStatus ?? 200 });
   })]))) };
 

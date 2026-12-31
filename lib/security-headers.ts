@@ -9,8 +9,9 @@ export function contentSecurityPolicy(nonce?: string, development = false): stri
   if (development) connect.push("ws://localhost:*", "ws://127.0.0.1:*", "http://localhost:*", "http://127.0.0.1:*");
   const metaEnabled = process.env.NEXT_PUBLIC_CLINIC_WHATSAPP_SIGNUP === "true";
   if (metaEnabled) connect.push("https://www.facebook.com", "https://graph.facebook.com", "https://connect.facebook.net");
+  const captcha = process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY ? " https://challenges.cloudflare.com" : "";
   const scripts = development ? "'self' 'unsafe-inline' 'unsafe-eval'" : `'self'${nonce ? ` 'nonce-${nonce}'` : ""}`;
-  return `default-src 'self'; script-src ${scripts}${metaEnabled ? " https://connect.facebook.net" : ""}; script-src-attr 'none'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://tile.openstreetmap.org; font-src 'self' data:; connect-src ${connect.join(" ")}; frame-src 'self' data: blob:${metaEnabled ? " https://www.facebook.com https://web.facebook.com https://staticxx.facebook.com" : ""}; media-src 'self' data: blob:; worker-src 'self' blob:; form-action 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'self'`;
+  return `default-src 'self'; script-src ${scripts}${metaEnabled ? " https://connect.facebook.net" : ""}${captcha}; script-src-attr 'none'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://tile.openstreetmap.org; font-src 'self' data:; connect-src ${connect.join(" ")}; frame-src 'self' data: blob:${captcha}${metaEnabled ? " https://www.facebook.com https://web.facebook.com https://staticxx.facebook.com" : ""}; media-src 'self' data: blob:; worker-src 'self' blob:; form-action 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'self'`;
 }
 export const securityHeaders: Record<string,string> = {
   "X-Content-Type-Options": "nosniff",
@@ -19,6 +20,7 @@ export const securityHeaders: Record<string,string> = {
   "Content-Security-Policy": contentSecurityPolicy(undefined, process.env.NODE_ENV === "development"),
   "Permissions-Policy": "camera=(self), microphone=(self), geolocation=(self)",
 };
+export const strictTransport = "max-age=31536000; includeSubDomains";
 export function secureResponse(response: Response, request: Request) {
   const headers = new Headers(response.headers);
   for (const [name,value] of Object.entries(securityHeaders)) {
@@ -26,6 +28,6 @@ export function secureResponse(response: Response, request: Request) {
     if (name === "Content-Security-Policy" && headers.has(name)) continue;
     headers.set(name,value);
   }
-  if (new URL(request.url).protocol === "https:") headers.set("Strict-Transport-Security","max-age=31536000; includeSubDomains");
+  if (new URL(request.url).protocol === "https:") headers.set("Strict-Transport-Security",strictTransport);
   return new Response(response.body,{ status: response.status, statusText: response.statusText, headers });
 }

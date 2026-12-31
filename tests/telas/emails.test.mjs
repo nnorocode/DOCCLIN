@@ -22,6 +22,8 @@ const invite = async (panel, name, email) => {
 const createPassword = async (page, button) => {
   await page.locator('#access-lab-new-password').fill(secret);
   await page.locator('#access-lab-confirm').fill(secret);
+  const terms = page.locator('input[name=terms]');
+  if (await terms.count()) await terms.check();
   await page.getByRole('button', { name: button }).click();
 };
 
@@ -90,6 +92,7 @@ test('convite: e-mail em português, senha criada pelo link, acesso à clínica 
   assert.match(back.html, /Seu convite continua disponível/);
   const returning = await screens.visit(back.link);
   await returning.getByRole('heading', { name: 'Convite para a equipe' }).waitFor();
+  await returning.locator('input[name=terms]').check();
   await returning.getByRole('button', { name: 'Aceitar convite e entrar' }).click();
   await returning.waitForURL('**/inicio');
   assert.equal((await db.admin('select active from public.business_members where id=$1', [member.id]))[0].active, true);

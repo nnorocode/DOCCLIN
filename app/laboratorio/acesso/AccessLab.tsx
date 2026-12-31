@@ -6,6 +6,8 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ClientSelect } from "../../inicio/ClientSelect";
 import AccountProviders from "./AccountProviders";
+import { useCaptcha } from "../../components/Captcha";
+import { legalVersion } from "../../../lib/company";
 import { authEmailRedirect, clearLocalAuthSession, getSupabase, setSessionPersistence, signInWithProvider, supabaseConfigured, type AccountProvider } from "../../../lib/supabase/client";
 import type { User } from "@supabase/supabase-js";
 import { useEffect, useId, useRef, useState, type FormEvent } from "react";
@@ -28,6 +30,10 @@ function useAuthRequest() {
     finally { pending.current = false; setBusy(false); }
   }
   return { busy, message, setMessage, run };
+}
+
+function TermsField() {
+  return <label className="access-lab-remember access-lab-terms"><input type="checkbox" name="terms" required /><span>Li e aceito os <a href="/termos" target="_blank">termos de uso</a> e a <a href="/privacidade" target="_blank">política de privacidade</a></span></label>;
 }
 
 function FieldMessage({ message }: { message: string }) {
@@ -190,6 +196,8 @@ function useProviderAccess({ run, setMessage }: ReturnType<typeof useAuthRequest
 /** Depois do login: ativa o convite Pro ou cria a clínica do cadastro. "cadastro" indica que faltam os dados da clínica. */
 async function openAccount(user: User, linked?: string): Promise<"inicio" | "cadastro" | "convite"> {
   const db = getSupabase()!;
+  // Guarda a data do aceite no servidor. Se falhar, o próximo login tenta de novo.
+  if (user.user_metadata.terms_version) await db.rpc("accept_terms", { version: user.user_metadata.terms_version }).then(() => undefined, () => undefined);
   const { data: members, error: memberError } = await db.from("business_members").select("id").eq("user_id", user.id).limit(1);
   if (memberError) throw memberError;
   const metadata = user.user_metadata;
@@ -211,13 +219,14 @@ function Login({ notice }: { notice: string }) {
   const { busy, setMessage, run } = request, message = request.message || notice;
   const form = useRef<HTMLFormElement>(null);
   const choose = useProviderAccess(request);
+  const captcha = useCaptcha();
   async function signIn(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const fields = valuesOf(event.currentTarget);
     await run(async () => {
       const db = getSupabase()!;
       setSessionPersistence(fields.has("remember"));
-      const { data, error } = await db.auth.signInWithPassword({ email: valueOf(fields, "email"), password: String(fields.get("login-password") ?? "") });
+      const { data, error } = await db.auth.signInWithPassword({ email: valueOf(fields, "email"), password: String(fields.get("login-password") ?? ""), options: { captchaToken: await captcha.take() } });
       if (error || !data.user) {
         setMessage(error?.code === "email_not_confirmed" ? "Confirme seu e-mail antes de entrar."
           : error?.code === "invalid_credentials" ? "E-mail ou senha incorretos."
@@ -240,6 +249,7 @@ function Login({ notice }: { notice: string }) {
         <label className="access-lab-remember"><input type="checkbox" name="remember" defaultChecked /> Manter conectado</label>
         <Link className="access-lab-forgot" href={recoveryPath}>Esqueci minha senha</Link>
         <FieldMessage message={message} />
+        {captcha.widget}
         <button className="access-lab-primary" type="submit" disabled={busy}>Entrar <ArrowRight size={17} aria-hidden /></button>
       </form>
       <AccountProviders disabled={busy} onChoose={provider => { setSessionPersistence(new FormData(form.current!).has("remember")); choose(provider); }} />
@@ -286,6 +296,7 @@ function Signup({ clinic, setClinic }: { clinic: boolean; setClinic: (value: boo
   const request = useAuthRequest();
   const { busy, message, setMessage, run } = request;
   const choose = useProviderAccess(request);
+  const captcha = useCaptcha();
   const [pilot, setPilot] = useState<string>();
   // Conta aberta pelo provedor: nome e e-mail já vieram de lá e não há senha para criar.
   const [providerUser, setProviderUser] = useState<User>();
@@ -347,7 +358,7 @@ function Signup({ clinic, setClinic }: { clinic: boolean; setClinic: (value: boo
       document: valueOf(fields, "document"), company_phone: valueOf(fields, "company_phone"),
       company_email: valueOf(fields, "company_email"), city: valueOf(fields, "city"),
       state: valueOf(fields, "Estado"), requested_plan: "pro",
-      pilot_invitation: pilot,
+      pilot_invitation: pilot, terms_version: legalVersion,
       onboarding_priorities: fields.getAll("priority"),
       onboarding_schedule: hours,
       onboarding_profile: Object.fromEntries(profileLabels.map(label => [label, valueOf(fields, label)])),
@@ -367,6 +378,7 @@ function Signup({ clinic, setClinic }: { clinic: boolean; setClinic: (value: boo
         password: account.password,
         options: {
           emailRedirectTo: authEmailRedirect(),
+          captchaToken: await captcha.take(),
           data: { full_name: account.name, ...details },
         },
       });
@@ -395,6 +407,7 @@ function Signup({ clinic, setClinic }: { clinic: boolean; setClinic: (value: boo
         </button>
       )}
       <img className="access-lab-logo" src="/brand/doclin-transparent.png" width="2170" height="725" alt="DOCCLIN" />
+      {captcha.widget}
     </div>
   );
 
@@ -438,7 +451,7 @@ function Signup({ clinic, setClinic }: { clinic: boolean; setClinic: (value: boo
           <PasswordField id="access-lab-signup-password" isNew />
           <PasswordConfirmation id="access-lab-signup-confirm" error={error} />
         </div>
-        <label className="access-lab-remember"><input type="checkbox" name="terms" required /> Aceito os termos de uso e a política de privacidade</label>
+        <TermsField />
         <div className="access-lab-signup-actions access-lab-step-actions">
           <p className="access-lab-signup-login">Já tem uma conta? <Link href={pilot ? `${loginPath}?convite=${pilot}` : loginPath}>Entrar</Link></p>
           <button className="access-lab-primary" type="submit">Continuar <ArrowRight size={17} aria-hidden /></button>
@@ -493,7 +506,7 @@ function Signup({ clinic, setClinic }: { clinic: boolean; setClinic: (value: boo
             <SelectField label="Pacientes por semana" options={["Ainda não comecei", "Até 10", "11 a 25", "26 a 50", "Mais de 50", "Prefiro informar depois"]} />
           </div>
         </details>
-        {providerUser && <label className="access-lab-remember"><input type="checkbox" name="terms" required /> Aceito os termos de uso e a política de privacidade</label>}
+        {providerUser && <TermsField />}
         <div className="access-lab-signup-actions access-lab-step-actions">
           <p className="access-lab-signup-login">Já tem uma conta? <Link href={pilot ? `${loginPath}?convite=${pilot}` : loginPath}>Entrar</Link></p>
           <button className="access-lab-primary" type="submit" disabled={busy}>Concluir cadastro <ArrowRight size={17} aria-hidden /></button>
@@ -579,6 +592,7 @@ function Recovery({ reset, invite, onReset }: { reset: boolean; invite?:Invitati
   const [error, setError] = useState(false);
   const resetHeading = useRef<HTMLHeadingElement>(null);
   const { busy, message, setMessage, run } = useAuthRequest();
+  const captcha = useCaptcha();
 
   useEffect(() => { if (reset) resetHeading.current?.focus(); }, [reset]);
 
@@ -586,7 +600,7 @@ function Recovery({ reset, invite, onReset }: { reset: boolean; invite?:Invitati
     event.preventDefault();
     const email = valueOf(valuesOf(event.currentTarget), "email");
     await run(async () => {
-      const { error } = await getSupabase()!.auth.resetPasswordForEmail(email, { redirectTo: authEmailRedirect() });
+      const { error } = await getSupabase()!.auth.resetPasswordForEmail(email, { redirectTo: authEmailRedirect(), captchaToken: await captcha.take() });
       if (error) throw error;
       setStep("mail");
     }, "Não foi possível solicitar o link agora. Tente novamente.");
@@ -613,6 +627,7 @@ function Recovery({ reset, invite, onReset }: { reset: boolean; invite?:Invitati
           setMessage("O convite não pôde ser aceito. Peça à clínica para conferir o prazo e o limite de usuários.");
           return;
         }
+        await getSupabase()!.rpc("accept_terms",{version:legalVersion}).then(()=>undefined,()=>undefined);
         window.location.replace("/inicio");
         return;
       }
@@ -658,6 +673,7 @@ function Recovery({ reset, invite, onReset }: { reset: boolean; invite?:Invitati
       {!reset ? (
         <form key="request" className="access-lab-form" onSubmit={requestLink}>
           <EmailField />
+          {captcha.widget}
           <button className="access-lab-primary" type="submit" disabled={busy}>Solicitar link <ArrowRight size={17} aria-hidden /></button>
         </form>
       ) : (
@@ -666,6 +682,7 @@ function Recovery({ reset, invite, onReset }: { reset: boolean; invite?:Invitati
             <PasswordField id="access-lab-new-password" label="Nova senha" isNew />
             <PasswordConfirmation id="access-lab-confirm" error={error} />
           </>}
+          {invite && <TermsField />}
           <button className="access-lab-primary" type="submit" disabled={busy}>{invite ? "Aceitar convite e entrar" : "Redefinir senha"}</button>
         </form>
       )}

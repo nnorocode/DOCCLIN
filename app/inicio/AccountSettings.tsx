@@ -3,6 +3,7 @@ import {useEffect,useState,type FormEvent} from "react";
 import {Settings,UserRound,Monitor,CheckCircle2} from "lucide-react";
 import {authEmailRedirect,getSupabase} from "../../lib/supabase/client";
 import {useAccess} from "./AccessControl";
+import PrivacySettings from "./PrivacySettings";
 
 type Device={id:string;agent:string|null;current:boolean;seen:string};
 function describe(agent=""){
@@ -156,5 +157,6 @@ export default function AccountSettings(){
    {notice&&<p className="workflow-helper" role="status">{notice}</p>}
   </article>
   <Sessions/>
+  <PrivacySettings/>
  </section>;
 }

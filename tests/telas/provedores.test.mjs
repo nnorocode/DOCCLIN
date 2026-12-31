@@ -81,6 +81,7 @@ test('convite para a equipe aceito com Google: sem criar senha e só depois do a
   await page.getByRole('heading', { name: 'Convite para a equipe' }).waitFor();
   const members = () => db.admin('select role,active from public.business_members where email=$1', [to]);
   assert.deepEqual(await members(), []);
+  await page.locator('input[name=terms]').check();
   await page.getByRole('button', { name: 'Aceitar convite e entrar' }).click();
   await home(page);
   assert.deepEqual(await members(), [{ role: 'reception', active: true }]);

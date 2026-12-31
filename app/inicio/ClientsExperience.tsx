@@ -1,4 +1,5 @@
 "use client";
+import ErasePatient from "./ErasePatient";
 import { canAccess, canWrite } from "../../lib/access-control";
 import { nextAppointment, patientReceived } from "../../lib/patient-summary";
 import { useAccess } from "./AccessControl";
@@ -46,6 +47,9 @@ export type Client = {
   status: string;
   source: string;
   birthday?: string;
+  /** Responsável legal de paciente menor de 18 anos e a confirmação de que ele autorizou o cadastro. */
+  guardian?: string;
+  guardianConsent?: boolean;
   photo?: string;
   createdAt?: string;
   taxId?: string;
@@ -342,7 +346,7 @@ export default function ClientsExperience({
           </div>
         </header>
 
-        {viewMode === "list" ? <div className="client-directory-scroll"><table className="client-directory-table">
+        {viewMode === "list" ? <div className="client-directory-scroll" role="region" aria-label="Lista de pacientes" tabIndex={0}><table className="client-directory-table">
           <thead>
             <tr>
               {[
@@ -553,15 +557,26 @@ function ClientGridCard({ client, nextReturn, rank, tone, onDetails, onEdit, onA
   );
 }
 
+function minor(birthday: string) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(birthday)) return false;
+  const [year, month, day] = birthday.split("-").map(Number);
+  return new Date(year + 18, month - 1, day) > new Date();
+}
+
 export function ClientForm({
   client,
   onClose,
+  onErased = onClose,
   onSave,
 }: {
   client?: Client;
   onClose: () => void;
+  onErased?: () => void;
   onSave: (client: Client) => void;
 }) {
+  const access = useAccess();
+  const [guardian, setGuardian] = useState(client?.guardian ?? "");
+  const [guardianConsent, setGuardianConsent] = useState(client?.guardianConsent === true);
   const [name, setName] = useState(client?.name ?? "");
   const [photo, setPhoto] = useState(client?.photo ?? "");
   const [email, setEmail] = useState(client?.email ?? "");
@@ -577,6 +592,7 @@ export function ClientForm({
   const [address,setAddress]=useState(client?.address??"");
   const [city,setCity]=useState(client?.city??client?.cityState??"");
   const [photoError,setPhotoError]=useState("");
+  const underage = type === "Pessoa Física" && minor(birthday);
 
   return (
     <aside className="v2-record-drawer client-form-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}>
@@ -606,6 +622,8 @@ export function ClientForm({
             status,
             source,
             birthday,
+            guardian: underage ? guardian.trim() : undefined,
+            guardianConsent: underage ? guardianConsent : undefined,
             photo,
             taxId,phone,address,city,cityState:city,whatsappReminderOptIn: Boolean(phone.trim() && whatsappReminderOptIn),
             whatsappCampaignOptIn: Boolean(phone.trim() && whatsappCampaignOptIn),
@@ -632,7 +650,7 @@ export function ClientForm({
               required
               value={name}
               onChange={(event) => setName(event.target.value)}
-              placeholder="Ex.: Bella Café"
+              placeholder="Nome completo"
             />
           </label>
           <label>
@@ -655,6 +673,13 @@ export function ClientForm({
             Data de nascimento
             <input type="date" value={birthday} onChange={(event) => setBirthday(event.target.value)} />
           </label>
+          {underage && <>
+            <label>
+              Responsável legal *
+              <input required pattern={String.raw`.*\S.*`} maxLength={160} value={guardian} onChange={event => { setGuardian(event.target.value); setGuardianConsent(false); }} placeholder="Nome completo do responsável" />
+            </label>
+            <label><input type="checkbox" required checked={guardianConsent} onChange={event => setGuardianConsent(event.target.checked)} />O responsável autorizou o cadastro e o uso dos dados do paciente, que é menor de 18 anos</label>
+          </>}
           <ClientSelect compact label="Origem do paciente" value={source} onChange={setSource} options={["Indicação", "Instagram", "Facebook", "Google", "WhatsApp", "Outro"]} />
           <label>
             Endereço
@@ -666,6 +691,7 @@ export function ClientForm({
           </label>
           <ClientSelect compact label="Status" value={status} onChange={setStatus} showDot options={["Ativo", "Inativo"]} />
         </div>
+        {client && access.mode === "supabase" && access.manage && <ErasePatient business={access.member!.businessId} patient={client.id} name={client.name} onErased={onErased} />}
         <footer>
           <button type="button" onClick={onClose}>
             Cancelar

@@ -1,3 +1,48 @@
+# Avaliação de segurança e LGPD
+
+Data: 31/12/2026. Substitui, onde divergir, a revisão de 29/09/2026 que segue abaixo. "Painel" indica o que só a Carol ou a Noro Code pode concluir fora do código. Isto não é uma certificação nem substitui a revisão de um advogado.
+
+## LGPD e site
+
+| Item | Situação |
+|---|---|
+| Política de privacidade, termos, cookies | Páginas `/privacidade`, `/termos` e `/cookies`, com links no rodapé, no cadastro e no convite. Falta: revisão de advogado |
+| Política de reembolso | `/termos#pagamentos`. O site não cobra; valores e condições são confirmados antes da contratação |
+| Dados da empresa | Faltam razão social, CNPJ, endereço e encarregado (`lib/company.ts`). Campo vazio não aparece na página |
+| Avaliações falsas | Não havia |
+| Afirmações sem comprovação | Removidas da página inicial. As telas de exemplo estão identificadas como ilustrativas |
+| Custos ocultos, padrões enganosos | Um só cadastro de planos para o site e a Loja. Removida a chave "Agenda externa", que não funcionava |
+| Aviso de cookies | Só há armazenamento necessário. O aviso informa; não há o que recusar |
+| Consentimento nos formulários | Aceite desmarcado por padrão, com versão e data gravadas no banco |
+| Menores de idade | Paciente menor de 18 anos exige responsável e confirmação do consentimento |
+| Dados desnecessários | Cadastro pede nome, e-mail, telefone e senha |
+| Excluir ou pedir dados | Configurações, Conta: excluir a própria conta, pedir cópia ou encerramento da clínica. Página `/meus-dados`. Paciente sem atendimento nem lançamento pode ser excluído; com registro, a guarda do prontuário prevalece |
+| Cancelar e-mails | Link e cancelamento em um clique no resumo semanal, o único e-mail recorrente |
+| Contraste, teclado, texto alternativo | Conferidos com axe (WCAG 2.0 A e AA) nas páginas públicas e em 20 telas internas, nos dois temas. Verificação automática não cobre tudo |
+| Terceiros | Supabase, Render, Resend, Meta e OpenAI (quando ativados) e OpenStreetMap. Sem medição nem publicidade |
+| Fontes e imagens | Geist, licença aberta. Removidas duas imagens de livro sem licença conhecida |
+
+## Segurança
+
+| Item | Situação |
+|---|---|
+| Chaves e histórico do Git | Nenhum segredo encontrado. O navegador usa só a chave publicável |
+| RLS e acesso por registro | Ativa nas tabelas; gravações passam por funções que conferem empresa, perfil e versão |
+| Criptografia, senhas | Feitas pelo Supabase, em repouso e em trânsito |
+| Sessão | Token no navegador, renovado pelo Supabase, com CSP por nonce para reduzir roubo por script. Não usa cookie próprio |
+| Tentativas de login | Limites do Supabase Auth |
+| Robôs | Código pronto para o Cloudflare Turnstile. Painel: criar a chave e ativar no Supabase |
+| Senhas vazadas | Painel: ativar a proteção no Supabase Auth |
+| Consultas, validação, conteúdo digitado | Funções com parâmetros; React escapa o conteúdo; e-mails escapam o HTML |
+| Arquivos | Balde privado, 10 MB, PDF, PNG, JPG e WebP |
+| Cabeçalhos e HTTPS | CSP, HSTS, nosniff e bloqueio de enquadramento (`tests/published-headers.test.mjs`) |
+| Telas de laboratório | Respondem 404 no site publicado |
+| Dependências | Next, React e Vite atualizados por falhas conhecidas. `pnpm audit --prod` sem achados; restam 5 avisos moderados em ferramentas de desenvolvimento (`semver`) |
+
+Sugestão para depois: verificação em duas etapas para Diretor e Administrador.
+
+---
+
 # Revisão de segurança e preparação Supabase
 
 Data: 29/09/2026. Escopo: frontend, acessos, armazenamento, anexos, dependências, infraestrutura inicial e legibilidade no modo escuro. Alterações anteriores do projeto foram preservadas.

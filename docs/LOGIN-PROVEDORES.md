@@ -31,3 +31,11 @@ Exige conta paga no Apple Developer. O segredo precisa ser gerado de novo a cada
 3. Em Keys, crie a chave de Sign in with Apple e guarde o arquivo `.p8`.
 4. Gere o segredo na ferramenta da página https://supabase.com/docs/guides/auth/social-login/auth-apple (não funciona no Safari).
 5. No Supabase, em Providers, Apple: ligue e cole o Services ID e o segredo.
+
+## Proteção contra robôs (Cloudflare Turnstile)
+
+1. Em https://dash.cloudflare.com/?to=/:account/turnstile, crie um widget para `docclin.nnorocode.com`.
+2. No Render, adicione `NEXT_PUBLIC_TURNSTILE_SITE_KEY` com a chave do site e publique de novo.
+3. Só depois, no Supabase, em Authentication, Attack Protection, ative o CAPTCHA, escolha Turnstile e cole a chave secreta.
+
+Se o passo 3 vier antes do 2, ninguém consegue entrar.
