@@ -22,6 +22,8 @@ Leia este arquivo e `docs/QUADRO.md` antes de começar. O quadro diz quem está 
 
 `tests/full-database-fixture.mjs` aplica todas as migrações, em ordem, e cria os quatro perfis pelo convite real. Use-a para qualquer fluxo que grave no banco. `tests/database-fixture.mjs` para em 11/12/2026 e não enxerga gatilhos, limites e permissões posteriores.
 
+`pnpm test:telas` abre o sistema no navegador, com cada perfil, sobre esse mesmo banco local e só com dados fictícios. Precisa do Chromium do Playwright instalado. `tests/telas/dados.mjs` tem os cadastros de exemplo. Não cobre anexos, envio de mensagens nem as funções do Supabase.
+
 ## Limites
 
 - Só dados sintéticos. Não abra arquivos de ambiente, credenciais ou dados reais.

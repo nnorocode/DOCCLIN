@@ -10,7 +10,8 @@ export const stock = (id, name, quantity, price, lot) => [id, name, 'Produto', q
 /** Abre uma tela pelo menu lateral. */
 export async function open(page, section, name) {
   await page.locator('nav').getByRole('button', { name: 'Início', exact: true }).waitFor();
-  const item = page.locator('nav').getByRole('button', { name, exact: true }).first();
+  // Só o menu: Relatórios também tem uma aba "Estoque" dentro de um nav.
+  const item = page.locator('nav').filter({ has: page.getByRole('button', { name: 'Início', exact: true }) }).getByRole('button', { name, exact: true }).first();
   if (section && !await item.isVisible()) await page.locator('nav').getByRole('button', { name: section, exact: true }).first().click();
   await item.click();
 }

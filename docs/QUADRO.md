@@ -15,6 +15,11 @@ Estados: `livre`, `fazendo`, `em revisão`, `pronto`. Atualize a sua linha no me
 | 6 | Visão semanal da Agenda mostra só segunda a sexta. Sábado aparece em Dia e Mês | Provado no PR 4; leitura (`agendaWeek`) | Claude | Codex | em revisão (PR 4) | `app/laboratorio/page.tsx` |
 | 7 | Quem tem Tarefas, mas não Mensagens ou CRM, não consegue concluir a tarefa de retorno da DOC IA: "Seu perfil não permite esta alteração." | Provado | Claude | Codex | em revisão | `supabase/migrations/20261231020000_*`, `tests/cross-screen-manual.test.mjs` |
 | 8 | O banco não bloqueia horário ocupado. Com o encaixe permitido, não deve bloquear. A gravação sobre uma Agenda desatualizada continua recusada | Testado no banco | Claude | Codex | pronto, sem mudança | nenhum |
+| 9 | Consulta com serviço do catálogo, mas sem "Adicionar à comanda", finaliza com R$ 0 e nada entra no Financeiro, sem aviso. Agora a confirmação avisa | Provado na tela | Claude | Codex | em revisão | `app/inicio/ClinicalWorkspace.tsx`, `tests/telas/consulta.test.mjs` |
+| 10 | Total gasto e histórico do paciente somavam pacientes de mesmo nome | Provado | Claude | Codex | em revisão | `lib/patient-summary.ts`, `app/inicio/ClientsExperience.tsx`, `app/inicio/PatientHistory.tsx` |
+| 11 | Cartão do paciente mostrava um retorno fixo, "18 set, 10:00", em clínica real | Leitura e tela | Claude | Codex | em revisão | `app/inicio/ClientsExperience.tsx` |
+| 12 | Depois de um conflito de gravação, tudo o que a pessoa salvava em seguida se perdia sem aviso, até recarregar | Provado | Claude | Codex | em revisão | `lib/remote-storage.ts`, `lib/supabase/storage.ts` |
+| 13 | Quem entra na conta antes de aceitar o convite Pro fica sem poder aceitar: o login cria a clínica pendente e o aceite recusa quem já é Diretor | Provado (revisão do PR 6) | Codex | Claude | livre | `supabase/migrations/20261231030000_pilot_access.sql` |
 
 ## Manual do sistema comparado com o código
 
@@ -53,9 +58,9 @@ Cada um segue a sua lista de cima para baixo. O outro revisa. Revisão pendente 
 | Ordem | Fluxo | Estado |
 |---|---|---|
 | 1 | Agenda: achados 4, 5 e 6 | em revisão (PR 4) |
-| 2 | Agenda, Consulta, Prontuário, Estoque, Financeiro e Tarefas | banco coberto; falta a interface |
-| 3 | Permissões personalizadas dos quatro perfis | padrão, revogação e separação entre clínicas cobertos no banco |
-| 4 | Proposta, Venda, Ordem de Serviço, Estoque, Financeiro e Relatórios | banco coberto; falta a interface |
+| 2 | Agenda, Consulta, Prontuário, Estoque, Financeiro e Tarefas | em revisão, banco e telas |
+| 3 | Permissões personalizadas dos quatro perfis | em revisão. Na tela: Diretor personaliza a Recepcionista e remove o acesso. Falta personalizar Dentista e Administrador |
+| 4 | Proposta, Venda, Ordem de Serviço, Estoque, Financeiro e Relatórios | em revisão, banco e telas. Baixa e estorno de parcela só no banco |
 | 5 | Início, busca, Investimentos, Primeiros passos e Loja | livre |
 
 ## Pedido de revisão ao Codex (achados 1 e 2)

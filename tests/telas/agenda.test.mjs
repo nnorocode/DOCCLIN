@@ -1,7 +1,7 @@
 import test, { after, before } from 'node:test';
 import assert from 'node:assert/strict';
 import { startScreens, today } from './ambiente.mjs';
-import { open, patient } from './dados.mjs';
+import { appointment, open, patient } from './dados.mjs';
 
 let screens, db;
 before(async () => {
@@ -65,4 +65,42 @@ test('gravação ao mesmo tempo, sem a Agenda atualizada: avisa e não apaga a d
   await again.getByRole('button', { name: 'Salvar mesmo assim' }).click();
   await until(async () => (await events()).length === 2);
   await owner.context().close(); await reception.context().close();
+});
+
+test('esticar a duração por cima de outro atendimento avisa e volta ao tamanho anterior', async () => {
+  await db.seed({ 'gest-agenda-events': [
+    appointment(1, 'Pessoa Alfa', 'p1', 540, { responsible: 'Dra. Lívia' }), appointment(2, 'Pessoa Beta', 'p2', 600, { responsible: 'Dra. Livia' }),
+  ] });
+  const page = await screens.signIn('owner');
+  await open(page, 'Minha rotina', 'Agenda');
+  const stretch = async slots => {
+    const handle = page.getByRole('button', { name: 'Ajustar duração de Consulta 1' });
+    await handle.scrollIntoViewIfNeeded();
+    const card = await page.locator('.lab-agenda-time-grid article').filter({ hasText: 'Pessoa Alfa' }).boundingBox();
+    const box = await handle.boundingBox(); const x = box.x + box.width / 2, y = box.y + box.height / 2;
+    const duration = (await db.stored('gest-agenda-events'))[0].durationSlots;
+    await page.mouse.move(x, y); await page.mouse.down(); await page.mouse.move(x, y + slots * card.height / duration, { steps: 4 }); await page.mouse.up();
+  };
+  const saved = async () => (await db.stored('gest-agenda-events'))[0].durationSlots;
+  await stretch(-2);
+  await until(async () => await saved() === 2);
+  await stretch(4);
+  await page.getByText(/A duração não mudou: Dra. Lívia já tem horário às 10:00, com Pessoa Beta/).waitFor();
+  await until(async () => await saved() === 2);
+  await page.context().close();
+});
+
+test('homônimos com o mesmo telefone: a data de nascimento diferencia e o atendimento abre o cadastro escolhido', async () => {
+  const twin = (id, birthday) => patient(id, 'Pessoa Igual', { phone: '(92) 90000-0000', birthday });
+  await db.seed({ 'gest-clients': [twin('i1', '2000-01-01'), twin('i2', '2002-02-02')], 'gest-agenda-events': [] });
+  const page = await screens.signIn('owner');
+  await open(page, 'Minha rotina', 'Agenda');
+  const form = await fill(page, 'Avaliação', 'Pessoa Igual · 02/02/2002');
+  await form.getByRole('button', { name: 'Salvar evento' }).click();
+  await until(async () => (await events()).length === 1);
+  assert.deepEqual(await events(), [['Avaliação', 'i2']]);
+  await page.locator('.lab-agenda-time-grid article').filter({ hasText: 'Pessoa Igual' }).getByRole('button', { name: /Abrir atendimento/ }).click();
+  await page.getByText('Nascimento').first().waitFor();
+  assert.match(await page.locator('main.v2-page').innerText(), /Nascimento\s+02\/02\/2002/);
+  await page.context().close();
 });
