@@ -9,12 +9,12 @@ Estados: `livre`, `fazendo`, `em revisão`, `pronto`. Atualize a sua linha no me
 |---|---|---|---|---|---|---|
 | 1 | Dentista com permissões padrão não finaliza consulta com data de retorno ou material: "Seu perfil não permite esta alteração." | Provado | Claude | Codex | em revisão | `supabase/migrations/20261231010000_*`, `tests/cross-screen-clinical.test.mjs` |
 | 2 | Recepcionista com Financeiro liberado não dá baixa em parcela de consulta | Provado | Claude | Codex | em revisão | os mesmos do 1 |
-| 3 | Agenda aceita dois atendimentos do mesmo dentista no mesmo horário, sem aviso. O PR 2 avisa e permite encaixe, regra provisória; o manual diz que só um atendimento deve ser aceito. A Carol decide | Provado no PR 2 | Claude | Codex | em revisão (PR 2), regra depende da Carol | `app/laboratorio/page.tsx`, `lib/agenda-conflicts.ts` |
+| 3 | Agenda aceita dois atendimentos do mesmo dentista no mesmo horário, sem aviso. Regra confirmada pela Carol em 30/12/2026: avisar e permitir encaixe. Vale sobre o manual, que pede um único atendimento | Provado no PR 2 | Claude | Codex | em revisão (PR 2) | `app/laboratorio/page.tsx`, `lib/agenda-conflicts.ts` |
 | 4 | Paciente homônimo não é vinculado pela Agenda, e o atendimento não abre: o formulário guarda só o nome | Leitura (`saveEvent`, `patientIdForName`) | Claude | Codex | livre | `app/laboratorio/page.tsx`, `lib/patient-identity.ts` |
 | 5 | Formulário da Agenda oferece nomes de exemplo em clínica real: pacientes Ana Carolina, Bruno Lima e Camila Souza; responsáveis Marina Costa, Lucas Ferreira e Paulo Lima | Leitura (`EventCardPreview`) | Claude | Codex | livre | `app/laboratorio/page.tsx` |
 | 6 | Visão semanal da Agenda mostra só segunda a sexta. Sábado aparece em Dia e Mês | Leitura (`agendaWeek`) | Claude | Codex | livre | `app/laboratorio/page.tsx` |
 | 7 | Quem tem Tarefas, mas não Mensagens ou CRM, não consegue concluir a tarefa de retorno da DOC IA: "Seu perfil não permite esta alteração." | Provado | Claude | Codex | em revisão | `supabase/migrations/20261231020000_*`, `tests/cross-screen-manual.test.mjs` |
-| 8 | O banco recusa a gravação feita sobre uma Agenda desatualizada, mas não confere horário ocupado. Se o manual valer, a regra precisa existir também no banco | Leitura (`write_business_state`) | Claude | Codex | livre, depende do 3 | nova migração |
+| 8 | O banco não bloqueia horário ocupado. Com o encaixe permitido, não deve bloquear. A gravação sobre uma Agenda desatualizada continua recusada | Testado no banco | Claude | Codex | pronto, sem mudança | nenhum |
 
 ## Manual do sistema comparado com o código
 
@@ -22,7 +22,7 @@ O manual do Codex descreve a revisão c54be41. É referência do comportamento e
 
 | Regra do manual | Situação |
 |---|---|
-| Uma vaga, um atendimento | Diverge: achados 3 e 8 |
+| Uma vaga, um atendimento | Substituída pela decisão da Carol: avisar e permitir encaixe (achado 3) |
 | Retorno concluído por recepcionista atualiza Mensagens e CRM uma vez | Falhava para quem só tem Tarefas: achado 7 |
 | Gravação simultânea não apaga o trabalho do outro | Testado no banco |
 | Acesso revogado e novo convite sem permissões antigas | Testado no banco |
